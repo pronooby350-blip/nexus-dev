@@ -14,7 +14,7 @@ export const lessonArt: Record<string, [file: string, alt: string]> = {
 };
 export const gallery: [file: string, alt: string][] = [['05-cast-poster', 'Cast poster'], ['01-rivals-panels', 'Six rivals in panels'], ['26-isagi-smile', 'Isagi'], ['27-bachira-smile', 'Bachira'], ['03-bachira-portrait', 'Bachira, signed portrait'], ['09-kaiser-portrait', 'Kaiser'], ['15-kaiser-back', 'Kaiser from behind'], ['20-duo-overhead', 'Two players from above'], ['24-sae-numbers', 'Sae behind falling numbers'], ['25-trio-banner', 'Three strikers'], ['18-manga-second-best', 'Manga page: second-best is just another kind of ego']];
 // Fades through these on the home page: wide pictures on computers, tall ones on phones.
-export const slides = { wide: ['hero', '32-garou-clash', '06-puzzle-trio', '35-genos-fire', '36-sonic-purple'], tall: ['hero-m', '31-saitama-neon-fist', '30-garou-eye', '17-red-rain-dribble', '33-saitama-moon'] };
+export const slides = { wide: ['02-main-wide', '32-garou-clash', '06-puzzle-trio', '35-genos-fire', '36-sonic-purple'], tall: ['02-main-tall', '31-saitama-neon-fist', '30-garou-eye', '17-red-rain-dribble', '33-saitama-moon'] };
 export const cover = (name = '') => covers[name] || covers['in-striker'];
 // Lessons without their own picture take turns with these.
 export const pools: Record<string, [file: string, position: string][]> = {
