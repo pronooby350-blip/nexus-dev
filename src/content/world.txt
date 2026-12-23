@@ -1,0 +1,374 @@
+=== world-interaction | Interacting with the world
+level: 1
+mins: 9
+sum: Doors, chests and pickups with ProximityPrompt.
+docs: ui/proximity-prompts, tutorials/use-case-tutorials/ui/proximity-prompts, c:ProximityPrompt
+yt: world
+df: world
+q: Roblox ProximityPrompt tutorial
+rel: luau-events, world-npc
+---
+A **ProximityPrompt** shows "Hold E to open" when a player is near and works on every device. Its `Triggered` event runs on the server and tells you who did it.
+
+Tag every chest and use one script for all of them. Then a level designer can add chests without touching any code.
+
+>>> Chests | Script | ServerScriptService | Opening gives a reward, so the server handles it.
+local CollectionService = game:GetService("CollectionService")
+
+local REFILL = 30
+
+local function setup(chest: Instance)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Open"
+	prompt.ObjectText = "Chest"
+	prompt.HoldDuration = 0.4
+	prompt.MaxActivationDistance = 8
+	prompt.Parent = chest
+
+	prompt.Triggered:Connect(function(player: Player)
+		prompt.Enabled = false --> First thing: nobody else can open it now.
+		local stats = player:FindFirstChild("leaderstats")
+		local coins = stats and stats:FindFirstChild("Coins")
+		if coins and coins:IsA("IntValue") then
+			coins.Value += math.random(10, 25)
+		end
+		task.wait(REFILL)
+		prompt.Enabled = true
+	end)
+end
+
+for _, chest in CollectionService:GetTagged("Chest") do
+	setup(chest)
+end
+CollectionService:GetInstanceAddedSignal("Chest"):Connect(setup)
+<<<
+@expect Any part tagged Chest can be opened for 10 to 25 coins, then refills after 30 seconds.
+@bug The prompt is hidden behind the object. Turn off RequiresLineOfSight.
+@try Make a door that opens with a tween and closes by itself.
+
+=== world-npc | NPCs and pathfinding
+level: 3
+mins: 14
+sum: Characters that patrol, notice you, chase and give up.
+docs: characters/pathfinding, c:PathfindingService, resources/npc-kit
+yt: world
+df: state
+q: Roblox NPC AI pathfinding tutorial
+rel: movement-state, world-quests
+---
+**PathfindingService** finds a route around obstacles as a list of waypoints. Behaviour on top of it is a small state machine: patrol, chase, return.
+
+Recalculating a path is expensive. Only do it when the target has moved far enough. If there is a clear line to the target, skip pathfinding and walk straight.
+
+>>> Guard | Script | Workspace/Guard | Inside an NPC model with a Humanoid. The server owns NPCs.
+local PathfindingService = game:GetService("PathfindingService")
+local Players = game:GetService("Players")
+
+local npc = script.Parent :: Model
+local humanoid = npc:WaitForChild("Humanoid") :: Humanoid
+local root = npc:WaitForChild("HumanoidRootPart") :: BasePart
+local home = root.Position
+
+local SIGHT, GIVE_UP = 40, 70
+root:SetNetworkOwner(nil) --> Otherwise the nearest player simulates it, and it stutters when that changes.
+
+local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+
+local function nearestPlayer(range: number): BasePart?
+	local best: BasePart? = nil
+	local bestDistance = range
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local part = character and character.PrimaryPart
+		local other = character and character:FindFirstChildOfClass("Humanoid")
+		if part and other and other.Health > 0 then
+			local distance = (part.Position - root.Position).Magnitude
+			if distance < bestDistance then
+				best, bestDistance = part, distance
+			end
+		end
+	end
+	return best
+end
+
+local function walkTo(goal: Vector3, shouldStop: () -> boolean)
+	local ok = pcall(function()
+		path:ComputeAsync(root.Position, goal)
+	end)
+	if not ok or path.Status ~= Enum.PathStatus.Success then
+		humanoid:MoveTo(goal) --> No route found: try going straight.
+		task.wait(0.5)
+		return
+	end
+	for _, waypoint in path:GetWaypoints() do
+		if shouldStop() then
+			return
+		end
+		if waypoint.Action == Enum.PathWaypointAction.Jump then
+			humanoid.Jump = true
+		end
+		humanoid:MoveTo(waypoint.Position)
+		humanoid.MoveToFinished:Wait()
+	end
+end
+
+while humanoid.Health > 0 do
+	local target = nearestPlayer(SIGHT)
+	if target and (root.Position - home).Magnitude < GIVE_UP then --> Never led too far from home.
+		local aim = target.Position
+		walkTo(aim, function()
+			return (target.Position - aim).Magnitude > 8 --> The target moved: stop and plan again.
+		end)
+	else
+		local offset = Vector3.new(math.random(-15, 15), 0, math.random(-15, 15))
+		walkTo(home + offset, function()
+			return nearestPlayer(SIGHT) ~= nil
+		end)
+		task.wait(1)
+	end
+	task.wait(0.1)
+end
+<<<
+@expect The guard wanders near its post, chases anyone within 40 studs and goes home if led too far.
+@bug It freezes for eight seconds: MoveTo gives up after that time. Keep waypoints close together, or call it again.
+@try Add an attack when closer than 5 studs, using the hitbox lesson.
+
+=== world-quests | Quests and dialogue
+level: 3
+mins: 16
+sum: Describe quests as data and count progress in one place.
+docs: scripting/module, scripting/events/bindable, ui/proximity-prompts
+yt: world
+df: world
+q: Roblox quest system dialogue tutorial
+rel: world-interaction, world-npc, luau-saving
+---
+A quest is data: an objective, a target number and a reward. The game does not call quests by name. It reports what happened ("a goal was scored", "a wolf was defeated") and the quest system decides who that matters to. So you can add a quest without touching combat code.
+
+Dialogue is a table as well: each line has text and choices, and each choice leads to another line.
+
+>>> QuestService | ModuleScript | ServerStorage | Progress and rewards are decided by the server.
+local Players = game:GetService("Players")
+
+export type Quest = { title: string, event: string, goal: number, coins: number, nextQuest: string? }
+
+local QUESTS: { [string]: Quest } = {
+	FirstGoal = { title = "Score your first goal", event = "Goal", goal = 1, coins = 50, nextQuest = "Playmaker" },
+	Playmaker = { title = "Make five passes", event = "Pass", goal = 5, coins = 120 },
+}
+
+local QuestService = {}
+local active: { [Player]: { [string]: number } } = {}
+
+function QuestService.accept(player: Player, id: string): boolean
+	local list = active[player]
+	if not QUESTS[id] or not list or list[id] then
+		return false
+	end
+	list[id] = 0
+	return true
+end
+
+function QuestService.report(player: Player, event: string, amount: number?) --> The rest of the game only ever calls this.
+	local list = active[player]
+	if not list then
+		return
+	end
+	for id, progress in table.clone(list) do --> A copy, because finishing a quest changes the list while we go through it.
+		local quest = QUESTS[id]
+		if quest.event ~= event then
+			continue
+		end
+		local now = math.min(quest.goal, progress + (amount or 1))
+		list[id] = now
+		player:SetAttribute("Quest_" .. id, now)
+		if now >= quest.goal then
+			list[id] = nil
+			player:SetAttribute("Quest_" .. id, nil)
+			local stats = player:FindFirstChild("leaderstats")
+			local coins = stats and stats:FindFirstChild("Coins")
+			if coins and coins:IsA("IntValue") then
+				coins.Value += quest.coins
+			end
+			if quest.nextQuest then
+				QuestService.accept(player, quest.nextQuest) --> One line of data makes a whole questline.
+			end
+		end
+	end
+end
+
+Players.PlayerAdded:Connect(function(player)
+	active[player] = {}
+end)
+for _, player in Players:GetPlayers() do
+	active[player] = active[player] or {}
+end
+Players.PlayerRemoving:Connect(function(player)
+	active[player] = nil
+end)
+
+return QuestService
+
+>>> Dialogue | ModuleScript | ReplicatedStorage | Text and choices. The interface reads it, and the server checks any action.
+export type Choice = { text: string, goto: string?, action: string? }
+export type Line = { speaker: string, text: string, choices: { Choice } }
+
+local Dialogue: { [string]: Line } = {
+	Start = {
+		speaker = "Coach",
+		text = "New here? Show me you can finish.",
+		choices = {
+			{ text = "I'm ready.", goto = "Accept", action = "AcceptQuest:FirstGoal" }, --> Sent to the server, which decides whether it is allowed.
+			{ text = "Not today." }, --> No goto: the conversation ends.
+		},
+	},
+	Accept = {
+		speaker = "Coach",
+		text = "One goal. Then we talk.",
+		choices = { { text = "Got it." } },
+	},
+}
+
+return Dialogue
+<<<
+@expect Accept FirstGoal, call `QuestService.report(player, "Goal")` when they score, and they get 50 coins and the next quest.
+@bug Progress is lost on leaving. Save the active list with the player's data.
+@bug A cheater sends "AcceptQuest" from across the map. Check the distance to the NPC on the server.
+@try Add daily quests that reset based on `os.time() // 86400`.
+
+=== world-shop | Currency and shops
+level: 2
+mins: 11
+ui: inventory
+sum: Earn, spend and own, without ever trusting a price from the client.
+docs: scripting/events/remote, production/monetization/index, c:MarketplaceService
+yt: data
+df: data
+q: Roblox shop system tutorial coins
+rel: luau-remote-functions, luau-saving, ui-inventory
+---
+Every currency bug comes from changing the number in many places. Write one module with `add` and `spend`, and use nothing else.
+
+`spend` checks and subtracts in one step, with no waiting in between. If you check, then wait, then subtract, a player can buy two things with the same coins.
+
+>>> Wallet | ModuleScript | ServerStorage | Needs the PlayerData module from the saving lesson.
+local ServerStorage = game:GetService("ServerStorage")
+local PlayerData = require(ServerStorage:WaitForChild("PlayerData"))
+
+local Wallet = {}
+
+local function isValid(amount: number): boolean
+	return amount == amount and amount > 0 and amount % 1 == 0 --> Rejects NaN, negative amounts and fractions. A negative price would give coins away.
+end
+
+function Wallet.add(player: Player, amount: number): boolean
+	local data = PlayerData.get(player)
+	if not data or not isValid(amount) then
+		return false
+	end
+	data.coins += amount
+	player:SetAttribute("Coins", data.coins)
+	return true
+end
+
+function Wallet.spend(player: Player, amount: number): boolean
+	local data = PlayerData.get(player)
+	if not data or not isValid(amount) or data.coins < amount then
+		return false
+	end
+	data.coins -= amount --> No waiting between the check and this line.
+	player:SetAttribute("Coins", data.coins)
+	return true
+end
+
+return Wallet
+<<<
+@expect `if Wallet.spend(player, 50) then` give the item. If it returns false, nothing changed.
+@bug Giving the item before taking the coins. If the second step fails, it was free.
+@try Record every change with a reason ("goal", "shop"). You will be grateful when someone reports missing coins.
+
+=== world-simulator | Upgrades, pets and rewards
+level: 3
+mins: 15
+sum: The number growth, weighted rolls and followers behind simulator games.
+docs: reference/engine/datatypes/Random, c:AlignPosition, production/monetization/index
+yt: data
+df: world
+q: Roblox simulator game tutorial pets upgrades
+rel: world-shop, luau-saving, luau-oop
+---
+Simulators are a loop: act, earn, upgrade, earn faster. Costs grow by a fixed **percentage** per level while gains grow more slowly, so progress always feels close but never finished.
+
+Pet rolls are a **weighted random** choice: give each pet a weight, add them all up, pick a number and walk along until you pass it. Always roll on the server. If rolls can be bought with Robux, Roblox requires you to show the odds, so publish them from the same table.
+
+>>> Economy | ModuleScript | ReplicatedStorage | The interface shows costs and odds from the same formulas the server charges by.
+local Economy = {}
+
+function Economy.cost(level: number): number
+	return math.floor(25 * 1.15 ^ level) --> 15% more per level. Try 1.07 for relaxed, 1.3 for steep.
+end
+
+function Economy.power(level: number): number
+	return 1 + level * 2
+end
+
+Economy.pets = {
+	{ name = "Pup", weight = 70, bonus = 1.1 },
+	{ name = "Falcon", weight = 25, bonus = 1.4 },
+	{ name = "Dragon", weight = 5, bonus = 3 },
+}
+
+function Economy.chance(name: string): number
+	local total, own = 0, 0
+	for _, pet in Economy.pets do
+		total += pet.weight
+		if pet.name == name then
+			own = pet.weight
+		end
+	end
+	return own / total --> For the odds display. It can never disagree with the real roll.
+end
+
+function Economy.roll(random: Random): string
+	local total = 0
+	for _, pet in Economy.pets do
+		total += pet.weight
+	end
+	local pick = random:NextNumber() * total
+	for _, pet in Economy.pets do
+		pick -= pet.weight
+		if pick < 0 then
+			return pet.name
+		end
+	end
+	return Economy.pets[1].name
+end
+
+return Economy
+
+>>> PetFollow | LocalScript | StarterPlayer/StarterPlayerScripts | Purely visual, so each client moves the pets it can see. Tag pet models Pet and set an Owner attribute with the UserId.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+RunService.RenderStepped:Connect(function(dt: number)
+	local counts: { [number]: number } = {}
+	for _, pet in CollectionService:GetTagged("Pet") do
+		local id = pet:GetAttribute("Owner")
+		local owner = if typeof(id) == "number" then Players:GetPlayerByUserId(id) else nil
+		local root = owner and owner.Character and owner.Character.PrimaryPart
+		if not pet:IsA("Model") or not root or typeof(id) ~= "number" then
+			continue
+		end
+		counts[id] = (counts[id] or 0) + 1
+		local side = (counts[id] - 2) * 4 --> Three pets sit side by side behind the player.
+		local bob = math.sin(os.clock() * 4 + counts[id]) * 0.4
+		local goal = root.CFrame * CFrame.new(side, bob, 6)
+		pet:PivotTo(pet:GetPivot():Lerp(goal, 1 - math.exp(-7 * dt)))
+	end
+end)
+<<<
+@expect Level 10 costs 101 coins, dragons appear in 5% of rolls, and pets float along behind their owner.
+@bug Numbers become too long to read. Shorten them: 1.2K, 3.4M.
+@bug Very large numbers lose precision above about 9 quadrillion. Plan a rebirth system before then.
+@try Add rebirths: reset the level in return for a permanent 50% bonus.

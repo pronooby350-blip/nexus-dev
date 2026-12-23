@@ -1,0 +1,1094 @@
+=== luau-what-is | What is Luau?
+level: 1
+mins: 6
+sum: The language every Roblox game runs on, and where your first script goes.
+docs: luau/index, tutorials/fundamentals/coding-1/create-a-script, scripting/locations
+yt: basics
+df: start
+q: Roblox Luau scripting for beginners
+rel: luau-variables, luau-client-server
+---
+Luau (pronounced "loo-ow") is Roblox's own version of Lua. It is small, forgiving to learn and fast. A script is a list of instructions that Roblox runs from top to bottom.
+
+Code can live in three kinds of script. A **Script** runs on the server, the computer Roblox rents for your game. A **LocalScript** runs on each player's device. A **ModuleScript** runs nowhere on its own: other scripts ask for it.
+
+## Your first script
+- In Studio, open the Explorer window and find ServerScriptService.
+- Hover over it, press the plus button and choose Script.
+- Replace the contents with the code below and press Play.
+- Open the Output window to see what it printed.
+
+>>> HelloWorld | Script | ServerScriptService | Server scripts here run once, as soon as the server starts.
+local gameName = "My First Game" --> A named box holding a piece of text.
+print("Welcome to " .. gameName) --> The two dots join text together. print sends it to Output.
+
+-- Lines that start with two dashes are notes for humans. Luau skips them.
+print("2 + 3 is", 2 + 3)
+<<<
+@expect Welcome to My First Game
+2 + 3 is 5
+@bug Nothing prints: the Output window is closed. Open it from the Window menu, then press Play again.
+@bug The script sits in Workspace or StarterGui by accident. Keep server code in ServerScriptService so players can never see it.
+@try Print your own name and your age in ten years, letting Luau do the maths.
+
+=== luau-variables | Variables
+level: 1
+mins: 7
+sum: Name a value once, then use and change it anywhere.
+docs: luau/variables, luau/scope, tutorials/curriculums/coding/work-with-variables
+yt: basics
+df: start
+q: Roblox variables tutorial
+rel: luau-data-types, luau-functions
+---
+A variable is a name attached to a value. Write `local` the first time you create one. After that, use the name alone to change it.
+
+`local` also controls **scope**: a variable made inside a block (a function, loop or if) stops existing at that block's `end`. Leave `local` out and you create a global, which is slower and can be overwritten by mistake.
+
+>>> Variables | Script | ServerScriptService | Any server script works for practice.
+local coins = 10 --> Created here with local.
+coins = coins + 5 --> Changed here. No local, because it already exists.
+coins += 5 --> Shorthand for the line above.
+print("Coins:", coins)
+
+local MAX_COINS = 100 --> Capitals signal a value you never intend to change.
+
+if coins < MAX_COINS then
+	local room = MAX_COINS - coins --> room only exists until the end below.
+	print("Room left:", room)
+end
+
+print("Outside the block, room is", room) --> nil: that name is out of scope here.
+<<<
+@expect Coins: 20
+Room left: 80
+Outside the block, room is nil
+@bug Writing `local coins = coins + 5` inside a block makes a second variable with the same name. The original never changes.
+@bug Names are case sensitive. `Coins` and `coins` are two different variables.
+@try Track a player's level and XP. Add 250 XP, then print how much is missing until 1,000.
+
+=== luau-data-types | Data types
+level: 1
+mins: 8
+sum: Numbers, text, true/false, nil, and the Roblox types you will use every day.
+docs: luau/index, luau/strings, luau/numbers, luau/nil, reference/engine/datatypes/Vector3, reference/engine/datatypes/CFrame
+yt: basics
+df: start
+q: Roblox data types Vector3 CFrame explained
+rel: luau-variables, luau-tables
+---
+Every value has a type, and the type decides what you can do with it. Plain Luau gives you number, string, boolean, nil, table and function.
+
+Roblox adds its own. **Vector3** is a position or direction in the world. **CFrame** is a position plus a rotation. **Color3** is a colour, **UDim2** is a size or position on screen, and **Instance** is anything you see in the Explorer.
+
+>>> DataTypes | Script | ServerScriptService | Creates a part, so you can see typed values at work.
+local speed = 16 -- number
+local title = "Striker" -- string
+local isReady = false -- boolean
+local target = nil --> nil means "nothing here". It is the most common cause of errors.
+
+print(typeof(speed), typeof(title), typeof(isReady), typeof(target))
+
+local position = Vector3.new(0, 10, 0) --> X, Y, Z in studs. Y is up.
+local part = Instance.new("Part")
+part.Size = Vector3.new(4, 1, 4)
+part.CFrame = CFrame.new(position) * CFrame.Angles(0, math.rad(45), 0) --> Move first, then turn 45 degrees. CFrame angles use radians.
+part.Color = Color3.fromRGB(64, 120, 255)
+part.Anchored = true --> Anchored parts ignore physics and stay put.
+part.Parent = workspace --> Set Parent last, so every property is ready before the part appears.
+
+print(typeof(position), typeof(part))
+<<<
+@expect number string boolean nil
+Vector3 Instance
+A blue platform appears 10 studs up, turned 45 degrees.
+@bug `"5" + 5` works by converting the text, but `"five" + 5` errors. Use `tonumber(text)` and check for nil.
+@bug `type(part)` returns "userdata" for every Roblox object. Use `typeof` instead.
+@try Make a staircase of three parts by hand, each 2 studs higher and 3 studs further along than the last.
+
+=== luau-functions | Functions
+level: 1
+mins: 9
+sum: Package steps under a name so you can reuse them.
+docs: luau/functions, luau/tuples, tutorials/fundamentals/coding-2/code-a-function
+yt: basics
+df: start
+q: Roblox functions parameters return tutorial
+rel: luau-events, luau-modules
+---
+A function is a recipe. You define it once and call it whenever you need it. **Parameters** are the ingredients it takes in; **return** hands a result back.
+
+Good functions do one job and are named after it. If you copy the same five lines twice, they want to be a function.
+
+>>> Functions | Script | ServerScriptService | Pure logic: it runs anywhere.
+local function getDamage(base: number, isCritical: boolean): number --> The notes after the colons are types. They are optional, and Studio warns you when you break them.
+	if isCritical then
+		return base * 2 --> return stops the function immediately.
+	end
+	return base
+end
+
+print(getDamage(10, false))
+print(getDamage(10, true))
+
+local function splitTime(seconds: number)
+	return seconds // 60, seconds % 60 --> // divides and rounds down, % gives the remainder. A function can return several values.
+end
+
+local minutes, rest = splitTime(135)
+print(string.format("%d:%02d", minutes, rest)) --> %02d pads to two digits, so 5 seconds shows as 05.
+<<<
+@expect 10
+20
+2:15
+@bug Forgetting the brackets. `getDamage` is the function itself; `getDamage(10, false)` runs it.
+@bug Calling a local function above the line that defines it. Luau reads downwards, so define it first.
+@try Write `clampHealth(value)` that never returns less than 0 or more than 100. Then look up `math.clamp`.
+
+=== luau-tables | Tables
+level: 1
+mins: 10
+sum: Lists and lookups: the one structure behind inventories, settings and stats.
+docs: luau/tables, reference/engine/libraries/table, tutorials/fundamentals/coding-5/intro-to-dictionaries
+yt: basics
+df: start
+q: Roblox tables arrays dictionaries tutorial
+rel: luau-loops, luau-oop
+---
+A table stores many values under one name. Used as an **array**, it is an ordered list counted from 1. Used as a **dictionary**, each value has a key you choose.
+
+Tables are shared, not copied. If two variables point to the same table, changing one changes both.
+
+>>> Tables | Script | ServerScriptService | Practice script.
+local team = { "Kai", "Rin", "Sora" }
+print(team[1], #team) --> Counting starts at 1. # gives the length of an array.
+
+table.insert(team, "Juno")
+table.remove(team, 2) --> Removes Rin, and everyone after moves up one.
+print(table.concat(team, ", "))
+
+local stats = { speed = 80, shooting = 92 }
+stats.passing = 75 --> Adds a new key.
+print(stats.shooting, stats["speed"]) --> Dots and square brackets reach the same thing.
+
+local alias = stats
+alias.speed = 99
+print(stats.speed) --> 99: both names point to one table.
+
+local copy = table.clone(stats) --> A real, separate copy (one level deep).
+copy.speed = 1
+print(stats.speed)
+<<<
+@expect Kai 3
+Kai, Sora, Juno
+92 80
+99
+99
+@bug `#` only counts arrays. For a dictionary it returns 0; loop over it and count instead.
+@bug Setting an array slot to nil leaves a hole. Use `table.remove` so the list stays packed.
+@try Store three characters, each a table with a name and a speed. Print the name of the second one.
+
+=== luau-loops | Loops
+level: 1
+mins: 8
+sum: Repeat work for a count, a list, or as long as something is true.
+docs: luau/control-structures, tutorials/fundamentals/coding-4/intro-to-for-loops, reference/engine/libraries/task
+yt: basics
+df: start
+q: Roblox for loop while loop tutorial
+rel: luau-tables, luau-performance
+---
+Use a numeric `for` when you know how many times, a `for ... in` to walk through a table, and `while` when you do not know when it will end.
+
+Any loop that runs forever must wait. `task.wait()` pauses that script for at least a frame so the rest of the game can run. A loop that never waits freezes the server.
+
+>>> Loops | Script | ServerScriptService | Practice script.
+for i = 1, 3 do
+	print("Step", i)
+end
+
+for i = 10, 0, -5 do --> Start, end, step. A negative step counts down.
+	print("Countdown", i)
+end
+
+local prices = { "Sword", "Shield" }
+for index, name in prices do --> Luau can loop over a table directly. No ipairs needed.
+	print(index, name)
+end
+
+local energy = 0
+while energy < 100 do
+	energy += 40
+	if energy >= 80 then
+		break --> Leaves the loop straight away.
+	end
+	task.wait(0.1) --> Always wait inside a while loop.
+end
+print("Energy:", energy)
+<<<
+@expect Step 1
+Step 2
+Step 3
+Countdown 10
+Countdown 5
+Countdown 0
+1 Sword
+2 Shield
+Energy: 80
+@bug "Script timeout: exhausted allowed execution time" means a loop is running with no wait.
+@bug Removing items while looping forwards skips entries. Loop backwards with `for i = #list, 1, -1`.
+@try Build a spiral staircase: 30 parts in one loop, each higher and turned 15 degrees more than the last.
+
+=== luau-conditions | Conditional statements
+level: 1
+mins: 7
+sum: Make decisions with if, and, or and not.
+docs: luau/control-structures, luau/booleans, luau/operators, tutorials/fundamentals/coding-3/intro-to-if-statements
+yt: basics
+df: start
+q: Roblox if statements tutorial
+rel: luau-functions, luau-debugging
+---
+An `if` runs code only when its condition is true. `and` needs both sides, `or` needs one, `not` flips it. Only `false` and `nil` count as false; `0` and empty text count as true.
+
+Prefer **guard clauses**: check what would stop you first and return early. It keeps the real work flat and readable.
+
+>>> Conditions | Script | ServerScriptService | Practice script.
+local function canShoot(hasBall: boolean, stamina: number, stunned: boolean): (boolean, string)
+	if stunned then --> Guard clause: leave early when something rules it out.
+		return false, "stunned"
+	end
+	if not hasBall then
+		return false, "no ball"
+	end
+	if stamina < 20 then
+		return false, "too tired"
+	end
+	return true, "shoot!"
+end
+
+print(canShoot(true, 50, false))
+print(canShoot(true, 10, false))
+print(canShoot(false, 50, false))
+
+local score = 3
+local label = if score >= 3 then "Hat-trick" else "Keep going" --> An if-expression picks between two values in one line.
+print(label)
+<<<
+@expect true shoot!
+false too tired
+false no ball
+Hat-trick
+@bug `=` sets a value, `==` compares. `if score = 3` is a syntax error.
+@bug `if name == "Kai" or "Rin"` is always true, because "Rin" counts as true. Write the comparison twice.
+@try Add a rule: shots taken above 80 stamina return "power shot".
+
+=== luau-events | Events
+level: 1
+mins: 9
+sum: Run code when something happens, instead of checking all the time.
+docs: scripting/events/index, scripting/events/bindable, scripting/debounce, c:BasePart
+yt: basics
+df: start
+q: Roblox events Touched PlayerAdded debounce tutorial
+rel: luau-remote-events, luau-memory
+---
+Most game code is reactive: a player joins, a part is touched, a button is pressed. Each of those is an **event**. You `Connect` a function to it, and Roblox calls that function every time, passing in details.
+
+Physics events such as `Touched` fire many times in a row, once per body part. A **debounce** ignores repeats for a short time.
+
+>>> CoinPickup | Script | ServerScriptService | The server owns rewards, so coins must be counted here.
+local Players = game:GetService("Players")
+
+local function onPlayerAdded(player: Player)
+	local stats = Instance.new("Folder")
+	stats.Name = "leaderstats" --> This exact name makes Roblox show the values on the player list.
+	stats.Parent = player
+
+	local coins = Instance.new("IntValue")
+	coins.Name = "Coins"
+	coins.Parent = stats
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in Players:GetPlayers() do --> Catches anyone who joined before this script connected.
+	onPlayerAdded(player)
+end
+
+local coinPart = Instance.new("Part")
+coinPart.Position = Vector3.new(0, 3, -12)
+coinPart.Anchored = true
+coinPart.Parent = workspace
+
+local busy = false
+
+coinPart.Touched:Connect(function(hit: BasePart)
+	local character = hit.Parent
+	local player = character and Players:GetPlayerFromCharacter(character :: Model) --> nil if a stray part touched it.
+	if not player or busy then
+		return
+	end
+
+	busy = true --> Debounce on.
+	local stats = player:FindFirstChild("leaderstats")
+	local coins = stats and stats:FindFirstChild("Coins")
+	if coins and coins:IsA("IntValue") then
+		coins.Value += 1
+	end
+	coinPart.Transparency = 0.8
+	task.wait(1)
+	coinPart.Transparency = 0
+	busy = false --> Ready again.
+end)
+<<<
+@expect Walking into the block adds one coin on the leaderboard, then it fades for a second.
+@bug `Connect(onPlayerAdded())` runs the function once and connects its result, nil. Pass the name without brackets.
+@bug Connecting inside another event that fires often stacks up duplicate connections. See the memory lesson.
+@try Make a block that sets the touching player's Humanoid Health to 0, and a green one that heals.
+
+=== luau-modules | ModuleScripts
+level: 2
+mins: 10
+sum: Share one copy of your code between many scripts.
+docs: scripting/module, tutorials/fundamentals/coding-6/intro-to-module-scripts, c:ModuleScript
+yt: modules
+df: oop
+q: Roblox ModuleScript tutorial
+rel: luau-oop, luau-client-server
+---
+A ModuleScript returns one value, usually a table of functions. Other scripts load it with `require`. The code inside runs once per side; every later `require` gets the same table back.
+
+Put modules both sides need in **ReplicatedStorage**. Put server secrets in **ServerStorage** or **ServerScriptService**, where players cannot read them.
+
+>>> SkillData | ModuleScript | ReplicatedStorage | The client needs names and cooldowns for the UI; the server needs them for rules.
+export type Skill = { --> Exporting a type lets every script that requires this use it.
+	name: string,
+	cooldown: number,
+	cost: number,
+}
+
+local SkillData: { [string]: Skill } = {
+	Dash = { name = "Flash Step", cooldown = 2, cost = 15 },
+	Shot = { name = "Meteor Shot", cooldown = 8, cost = 40 },
+}
+
+return SkillData --> A module must return exactly one value.
+
+>>> UseSkills | Script | ServerScriptService | One example of a script that uses the module.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SkillData = require(ReplicatedStorage:WaitForChild("SkillData")) --> Loads the module and keeps the table it returned.
+
+for id, skill in SkillData do
+	print(id, skill.name, skill.cooldown .. "s")
+end
+<<<
+@expect Both skills print with their cooldowns. The order can vary, because dictionaries have no order.
+@bug "Module code did not return exactly one value": the return is missing or sits inside a block.
+@bug Two modules that require each other lock up. Move the shared part into a third module.
+@bug The client and server each get their own copy. Changing the table on one side does not change the other.
+@try Move your game's walk speed, dash speed and match length into a Config module.
+
+=== luau-remote-events | RemoteEvents
+level: 2
+mins: 12
+sum: Send one-way messages between a player's device and the server.
+docs: scripting/events/remote, scripting/security/client-server-boundary, c:RemoteEvent
+yt: remotes
+df: remotes
+q: Roblox RemoteEvent tutorial client to server
+rel: luau-remote-functions, luau-security, luau-client-server
+---
+The client and server cannot see each other's variables. A **RemoteEvent** is the mailbox between them.
+
+- Client to server: `FireServer`, received by `OnServerEvent`. Roblox adds the sending player as the first argument.
+- Server to one client: `FireClient(player, ...)`, received by `OnClientEvent`.
+- Server to everyone: `FireAllClients(...)`.
+
+An exploiter can fire any remote with any values, so the client may only ever **ask**. The server decides.
+
+>>> CheerServer | Script | ServerScriptService | The server creates the remote, checks each request and tells everyone.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local cheer = Instance.new("RemoteEvent")
+cheer.Name = "Cheer"
+cheer.Parent = ReplicatedStorage --> Both sides can see ReplicatedStorage.
+
+local lastCheer: { [Player]: number } = {}
+
+cheer.OnServerEvent:Connect(function(player: Player, emoji: unknown) --> Typed unknown on purpose: it could be anything.
+	if typeof(emoji) ~= "string" or #emoji > 8 then
+		return --> Wrong type or too long: ignore it.
+	end
+	local now = os.clock()
+	if now - (lastCheer[player] or 0) < 1 then
+		return --> Rate limit: one per second.
+	end
+	lastCheer[player] = now
+	cheer:FireAllClients(player.DisplayName, emoji)
+end)
+
+game:GetService("Players").PlayerRemoving:Connect(function(player)
+	lastCheer[player] = nil --> Forget players who leave, or the table grows forever.
+end)
+
+>>> CheerClient | LocalScript | StarterPlayer/StarterPlayerScripts | Input only exists on the player's device.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local cheer = ReplicatedStorage:WaitForChild("Cheer") :: RemoteEvent --> WaitForChild, because the server may not have made it yet.
+
+UserInputService.InputBegan:Connect(function(input, typing)
+	if typing then --> True when the key press went to chat or a menu.
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.C then
+		cheer:FireServer("GO!") --> Do not send the player. Roblox adds it.
+	end
+end)
+
+cheer.OnClientEvent:Connect(function(name: string, emoji: string)
+	print(name .. ": " .. emoji)
+end)
+<<<
+@expect Pressing C prints your cheer for every player, at most once per second.
+@bug `FireServer(player, "GO!")` shifts every argument by one. Leave the player out.
+@bug Sending a damage or price number from the client. Send what the player wants to do, and let the server look up the number.
+@bug Nothing arrives: the listener is in a Script that never runs, for example one parented to StarterPlayerScripts.
+@try Add a button that asks the server for a random colour, and have the server paint a part for everyone.
+
+=== luau-remote-functions | RemoteFunctions
+level: 2
+mins: 8
+sum: Ask the server a question and wait for the answer.
+docs: scripting/events/remote, c:RemoteFunction, tutorials/curriculums/coding/next-steps
+yt: remotes
+df: remotes
+q: Roblox RemoteFunction InvokeServer tutorial
+rel: luau-remote-events, luau-errors
+---
+A **RemoteFunction** is a RemoteEvent with a reply. The client calls `InvokeServer` and pauses until the server's callback returns.
+
+Use it for lookups and purchases, where the player needs a yes or no. For everything else, prefer RemoteEvents. Avoid `InvokeClient`: if that player's device never answers, your server thread waits forever.
+
+>>> ShopServer | Script | ServerScriptService | Prices and balances must live where players cannot edit them.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local PRICES = { Boots = 50, Gloves = 120 }
+
+local buyItem = Instance.new("RemoteFunction")
+buyItem.Name = "BuyItem"
+buyItem.Parent = ReplicatedStorage
+
+buyItem.OnServerInvoke = function(player: Player, itemName: any): (boolean, string) --> A callback you assign, not an event you connect. There is only one.
+	local price = if typeof(itemName) == "string" then PRICES[itemName] else nil --> The price comes from the server's own table.
+	if not price then
+		return false, "Unknown item"
+	end
+
+	local stats = player:FindFirstChild("leaderstats")
+	local coins = stats and stats:FindFirstChild("Coins")
+	if not coins or not coins:IsA("IntValue") or coins.Value < price then
+		return false, "Not enough coins"
+	end
+
+	coins.Value -= price --> Take the money first, then give the item.
+	player:SetAttribute("Owns" .. itemName, true)
+	return true, "Purchased"
+end
+
+>>> ShopClient | LocalScript | StarterGui/ShopGui | A UI script asks, then shows the answer.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local buyItem = ReplicatedStorage:WaitForChild("BuyItem") :: RemoteFunction
+
+local ok, success, message = pcall(function()
+	return buyItem:InvokeServer("Boots") --> Pauses here until the server replies.
+end)
+
+if ok then
+	print(success, message)
+else
+	warn("The shop did not answer") --> pcall catches the error if the server callback fails.
+end
+<<<
+@expect false Not enough coins, until the player has 50 coins. Then true Purchased.
+@bug Setting `OnServerInvoke` in two scripts. The last one silently wins.
+@bug Calling it every frame. Each call is a full round trip; cache the answer instead.
+@try Add a GetPrices RemoteFunction so the shop UI never hard-codes a price.
+
+=== luau-client-server | Client and server
+level: 2
+mins: 10
+sum: Who runs what, who can see it, and who gets the final say.
+docs: projects/client-server, scripting/locations, scripting/security/client-server-boundary, projects/server-authority/index
+yt: remotes
+df: remotes
+q: Roblox client server model FilteringEnabled explained
+rel: luau-remote-events, luau-security, luau-services
+---
+A live game is one server and many clients. The server holds the true state. Each client holds a copy that Roblox keeps up to date, plus things only that player needs, like their UI and camera.
+
+Changes made on the server **replicate** to everyone. Changes made on a client stay on that client. The big exception is the player's own character: its owner simulates its physics and plays its animations, and both replicate outwards.
+
+## Who should do it?
+- **Client:** reading input, camera, UI, sounds, particles, and moving your own character so it feels instant.
+- **Server:** health, damage, currency, scores, saving, match timer, and deciding whether a request is allowed.
+- **Both:** shared settings and maths, in ModuleScripts in ReplicatedStorage.
+
+## Where scripts go
+- **ServerScriptService** holds Scripts. Clients cannot see inside it.
+- **StarterPlayerScripts** holds LocalScripts that start once per join.
+- **StarterCharacterScripts** holds LocalScripts that restart each time the character spawns.
+- **StarterGui** holds UI and its LocalScripts.
+- **ReplicatedStorage** holds modules, remotes and assets both sides need.
+- **ServerStorage** holds maps and items only the server should touch.
+
+>>> WhereAmI | ModuleScript | ReplicatedStorage | Shared code can check which side it is on.
+local RunService = game:GetService("RunService")
+
+local WhereAmI = {}
+
+function WhereAmI.describe(): string
+	if RunService:IsServer() then
+		return "server: I decide what is true"
+	end
+	return "client: I show it and ask for changes"
+end
+
+return WhereAmI
+<<<
+@expect Required from a Script it returns the server line; from a LocalScript, the client line.
+@bug Changing a value in a LocalScript and wondering why other players do not see it. Only the server's changes replicate.
+@bug Testing only with Play. Use a local server with two players from the Test tab to catch replication bugs.
+@try List five features of a game you like. For each, write what the client does and what the server does.
+
+=== luau-services | Services
+level: 1
+mins: 7
+sum: The built-in managers for players, input, tweens, saving and more.
+docs: scripting/services, reference/engine/classes/ServiceProvider, reference/engine/globals/RobloxGlobals
+yt: basics
+df: start
+q: Roblox GetService services explained
+rel: luau-client-server, ui-tween
+---
+A service is a single object that looks after one area of the engine. Get it with `game:GetService("Name")` at the top of your script.
+
+## The ones you will use most
+- **Players**: who is in the game.
+- **ReplicatedStorage** and **ServerStorage**: where shared and private assets live.
+- **RunService**: code that runs every frame.
+- **UserInputService** and **ContextActionService**: keys, touch and gamepads.
+- **TweenService**: smooth changes over time.
+- **CollectionService**: find everything with a tag.
+- **DataStoreService**: saving between visits.
+- **Debris**: delete something after a delay.
+
+>>> TagSpinner | Script | ServerScriptService | One script drives every tagged part, rather than a script in each.
+local CollectionService = game:GetService("CollectionService")
+local TweenService = game:GetService("TweenService")
+
+local SPIN = TweenInfo.new(2, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1) --> -1 repeats forever.
+
+local function setup(instance: Instance)
+	if not instance:IsA("BasePart") then
+		return
+	end
+	local goal = { CFrame = instance.CFrame * CFrame.Angles(0, math.rad(180), 0) } --> A block looks the same after half a turn, so the restart is invisible.
+	TweenService:Create(instance, SPIN, goal):Play()
+end
+
+for _, instance in CollectionService:GetTagged("Spinner") do --> Everything already tagged.
+	setup(instance)
+end
+CollectionService:GetInstanceAddedSignal("Spinner"):Connect(setup) --> And everything tagged later.
+<<<
+@expect Every anchored part tagged Spinner in the Properties window turns smoothly for ever.
+@bug `game.Players` breaks if the service is renamed. `GetService` always finds it.
+@bug Some services only work on one side: UserInputService on the client, DataStoreService on the server.
+@try Tag a few parts "Lava" and write one script that makes all of them hurt.
+
+=== luau-oop | Object-oriented patterns
+level: 3
+mins: 14
+sum: Build many independent copies of a thing from one blueprint.
+docs: luau/metatables, scripting/module, luau/type-checking
+yt: oop
+df: oop
+q: Roblox OOP tutorial classes
+rel: luau-metatables, luau-memory
+---
+When you have twenty balls, cooldowns or enemies, each needs its own data but the same behaviour. A **class** is a ModuleScript that makes such objects. `new` builds one. Methods written with a colon receive the object as `self`.
+
+Give every class that creates connections or instances a `Destroy` method. The code that calls `new` is responsible for calling it.
+
+Not everything needs a class. A module of plain functions is simpler when there is only one of the thing.
+
+>>> Stopwatch | ModuleScript | ReplicatedStorage | Both sides can time things.
+local Stopwatch = {}
+Stopwatch.__index = Stopwatch --> When a key is missing on the object, look it up here. This is how objects find their methods.
+
+export type Stopwatch = typeof(setmetatable({} :: { startedAt: number, total: number, running: boolean }, Stopwatch))
+
+function Stopwatch.new(): Stopwatch --> Dot, not colon: there is no object yet.
+	local self = setmetatable({
+		startedAt = 0,
+		total = 0,
+		running = false,
+	}, Stopwatch)
+	return self
+end
+
+function Stopwatch.Start(self: Stopwatch)
+	if self.running then
+		return
+	end
+	self.running = true
+	self.startedAt = os.clock()
+end
+
+function Stopwatch.Stop(self: Stopwatch): number
+	if self.running then
+		self.running = false
+		self.total += os.clock() - self.startedAt
+	end
+	return self.total
+end
+
+return Stopwatch
+
+>>> UseStopwatch | Script | ServerScriptService | Two objects, two separate sets of data.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Stopwatch = require(ReplicatedStorage:WaitForChild("Stopwatch"))
+
+local lap = Stopwatch.new()
+local match = Stopwatch.new() --> A second object that shares the code but not the data.
+lap:Start() --> The colon passes lap as self.
+match:Start()
+task.wait(1)
+print("Lap", math.round(lap:Stop()))
+task.wait(1)
+print("Match", math.round(match:Stop()))
+<<<
+@expect Lap 1
+Match 2
+@bug "attempt to index nil with ..." inside a method: you called it with a dot. Use `lap:Start()`.
+@bug Putting a table in the class itself, like `Stopwatch.laps = {}`. Every object then shares it. Create it in `new`.
+@try Write a Cooldown class with `Try()` that returns true at most once every N seconds.
+
+=== luau-metatables | Metatables
+level: 3
+mins: 10
+sum: Change how a table reacts to missing keys, maths and printing.
+docs: luau/metatables, luau/tables
+yt: oop
+df: oop
+q: Roblox metatables explained
+rel: luau-oop, luau-tables
+---
+A metatable is a second table that tells Luau what to do when something unusual happens to the first. The special keys are called **metamethods** and start with two underscores.
+
+- `__index`: a key was not found.
+- `__newindex`: a new key is being set.
+- `__add`, `__eq`, `__lt`: maths and comparison.
+- `__tostring`: the table is being printed.
+- `__call`: the table is being used like a function.
+
+Two everyday uses are classes and tables with default values.
+
+>>> Metatables | Script | ServerScriptService | Pure logic: it runs anywhere.
+local DEFAULTS = { speed = 16, stamina = 100 }
+
+local boots = setmetatable({ speed = 22 }, {
+	__index = DEFAULTS, --> Anything boots does not have is read from DEFAULTS.
+	__tostring = function(self)
+		return "Boots(speed " .. self.speed .. ")"
+	end,
+})
+
+print(boots.speed, boots.stamina) --> 22 is its own value, 100 falls through to the defaults.
+print(tostring(boots))
+print(rawget(boots, "stamina")) --> rawget ignores the metatable and shows what is really stored.
+
+local locked = table.freeze({ version = 1 }) --> For read-only tables, freeze is simpler than __newindex.
+print(table.isfrozen(locked))
+<<<
+@expect 22 100
+Boots(speed 22)
+nil
+true
+@bug `__index` never triggers for a key that exists, even if its value is false.
+@bug Metatables are lost when a table goes through a RemoteEvent or a DataStore. Send plain data.
+@try Make a Score table whose missing players read as 0, so `score[player] += 1` always works.
+
+=== luau-errors | Error handling
+level: 2
+mins: 9
+sum: Expect failure from the network, and fail loudly on your own mistakes.
+docs: reference/engine/globals/LuaGlobals, cloud-services/data-stores/best-practices, cloud-services/data-stores/error-codes-and-limits
+yt: data
+df: data
+q: Roblox pcall retry tutorial
+rel: luau-debugging, luau-saving
+---
+Two kinds of things go wrong. **Outside failures** (saving, web requests, purchases) will happen even in perfect code, so wrap them in `pcall`. **Your own bugs** should stop with a clear message: use `assert` and `error`, and do not hide them in a `pcall`.
+
+>>> Retry | ModuleScript | ServerStorage | Only the server talks to data stores and web services.
+local Retry = {}
+
+-- Runs work up to `attempts` times, waiting longer after each failure.
+function Retry.run<T>(attempts: number, work: () -> T): (boolean, T | string)
+	assert(attempts >= 1, "attempts must be at least 1") --> Catches a mistake by whoever calls this.
+
+	local lastError = "not attempted"
+	for attempt = 1, attempts do
+		local ok, result = pcall(work) --> pcall returns false and the message instead of stopping the script.
+		if ok then
+			return true, result
+		end
+		lastError = tostring(result)
+		if attempt < attempts then
+			task.wait(2 ^ attempt) --> Waits 2, 4, 8 seconds: this gives a busy service time to recover.
+		end
+	end
+	return false, lastError
+end
+
+return Retry
+<<<
+@expect `Retry.run(3, function() return store:GetAsync(key) end)` returns true and the data, or false and the reason after three tries.
+@bug `pcall(store:GetAsync(key))` calls it before pcall can protect it. Wrap it in a function.
+@bug Ignoring the first return value. If loading failed and you carry on with empty data, you will overwrite the player's save.
+@try Make the function print a warning with the attempt number each time it fails.
+
+=== luau-debugging | Debugging
+level: 2
+mins: 10
+sum: Read errors, stop code mid-run and find the line that lies.
+docs: studio/debugging, studio/output, studio/developer-console, studio/testing-modes
+yt: basics
+df: debug
+q: Roblox Studio debugging breakpoints tutorial
+rel: luau-errors, luau-performance
+---
+An error tells you the script, the line and what was wrong. Read it from the left. "attempt to index nil with 'Health'" means the thing **before** `.Health` was nil, so ask why it was missing.
+
+## A routine that works
+- Reproduce it. Find the shortest steps that always trigger the bug.
+- Check the side. The Output window marks messages from server and client differently.
+- Print types as well as values: `print(typeof(x), x)`.
+- Click beside a line number to set a **breakpoint**. The game pauses there and you can inspect every variable.
+- Change one thing at a time, and confirm the fix by trying to break it again.
+
+>>> SafeLookups | Script | ServerScriptService | Shows the difference between a crash and a clear message.
+local function getHumanoid(character: Model?): Humanoid?
+	if not character then
+		warn("getHumanoid: character is nil") --> Say which function and what was missing.
+		return nil
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid") --> Returns nil instead of an error when it is absent.
+	if not humanoid then
+		warn("getHumanoid: no Humanoid in", character:GetFullName()) --> GetFullName shows the full path in the Explorer.
+	end
+	return humanoid
+end
+
+print(getHumanoid(nil))
+<<<
+@expect An orange warning naming the function, then nil.
+@bug "Infinite yield possible on ..." means `WaitForChild` never found that name. Check spelling, and whether that object exists on this side.
+@bug Leaving a print in a per-frame loop. It floods Output and slows the game.
+@try Break your coin pickup on purpose in three ways and write down each error message.
+
+=== luau-performance | Performance optimisation
+level: 3
+mins: 12
+sum: Measure first, then remove work from the hot path.
+docs: performance-optimization/index, performance-optimization/improve, performance-optimization/microprofiler/index, studio/optimization/scriptprofiler
+yt: perf
+df: perf
+q: Roblox optimization reduce lag scripts
+rel: luau-memory, vfx-performance
+---
+At 60 frames per second you have about 16 milliseconds for everything. Most slow games are slow in one or two places, so find them before changing anything. The **MicroProfiler** shows where each frame goes and the **Script Profiler** shows which functions cost most.
+
+## What usually helps
+- Do not work every frame if ten times a second will do.
+- Look services and children up once, outside the loop.
+- One script with a list of objects beats a hundred scripts.
+- Use events instead of checking in a loop.
+- Do not create tables or instances inside a per-frame function; reuse them.
+- Limit spatial queries with a filter, so the engine checks fewer parts.
+- Let clients do visuals. The server should never run particles or tweens for looks.
+
+>>> NearbyLoop | Script | ServerScriptService | A server loop that checks distances cheaply.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local INTERVAL = 0.1 --> Ten checks a second is plenty for a proximity trigger.
+local RANGE = 20
+local center = Vector3.new(0, 0, 0)
+
+local elapsed = 0
+
+RunService.Heartbeat:Connect(function(dt: number)
+	elapsed += dt
+	if elapsed < INTERVAL then
+		return --> Skips about five frames out of six.
+	end
+	elapsed = 0
+
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character.PrimaryPart
+		if root then
+			local near = (root.Position - center).Magnitude < RANGE
+			if player:GetAttribute("Near") ~= near then --> Only write when it changed, so nothing replicates needlessly.
+				player:SetAttribute("Near", near)
+			end
+		end
+	end
+end)
+<<<
+@expect Each player gets a Near attribute that flips as they cross 20 studs, with almost no cost.
+@bug Optimising by guesswork. A clean function that runs once per match does not matter; the loop that runs 60 times a second does.
+@bug Judging speed in Studio on a gaming PC. Test on a real, mid-range phone.
+@try Open the MicroProfiler (Ctrl+F6 in a running game) and find your slowest script label.
+
+=== luau-memory | Memory management
+level: 3
+mins: 10
+sum: Stop connections and instances from piling up until the server lags.
+docs: performance-optimization/monitor, studio/optimization/memory-usage, scripting/events/index
+yt: perf
+df: memory
+q: Roblox memory leak connections disconnect
+rel: luau-oop, luau-performance
+---
+Luau frees memory by itself, but only once nothing refers to it. A **leak** is something you no longer need but still point at.
+
+## The usual suspects
+- A connection to something that lives for ever (RunService, Players) that you never disconnected.
+- A table keyed by player that is not cleared in `PlayerRemoving`.
+- Instances parented to nil but still held in a variable. Call `Destroy`.
+
+`Destroy` disconnects every event on that instance and its descendants. It cannot reach connections you made to other objects, so collect those and clean them together. Libraries such as Janitor and Trove do this; here is the whole idea in a few lines.
+
+>>> Cleaner | ModuleScript | ReplicatedStorage | Useful on both sides.
+type Task = RBXScriptConnection | Instance | () -> ()
+
+local Cleaner = {}
+Cleaner.__index = Cleaner
+
+function Cleaner.new()
+	return setmetatable({ tasks = {} :: { Task } }, Cleaner)
+end
+
+function Cleaner:Add(item: Task) --> Hand it anything that needs undoing later.
+	table.insert(self.tasks, item)
+	return item
+end
+
+function Cleaner:Clean()
+	local tasks = self.tasks
+	self.tasks = {} --> Swap first, so cleaning twice is harmless.
+	for _, item in tasks do
+		if typeof(item) == "RBXScriptConnection" then
+			item:Disconnect()
+		elseif typeof(item) == "Instance" then
+			item:Destroy()
+		elseif typeof(item) == "function" then
+			item()
+		end
+	end
+end
+
+return Cleaner
+<<<
+@expect Add connections when a round starts, call `Clean()` when it ends, and nothing from the old round keeps running.
+@bug Connecting to `RunService` inside `CharacterAdded` without disconnecting. After ten respawns you run ten copies.
+@bug Using `Debris:AddItem` on hundreds of objects a minute. Reuse a pool of them instead.
+@try In the Developer Console (F9), open Memory and watch it across ten respawns. It should level off.
+
+=== luau-security | Secure networking
+level: 3
+mins: 13
+sum: Assume every message from a client is a lie, and check it.
+docs: scripting/security/security-tactics, scripting/security/defensive-design, scripting/security/server-side-detection, scripting/security/client-server-boundary
+yt: remotes
+df: remotes
+q: Roblox secure RemoteEvents exploiters
+rel: luau-remote-events, combat-hitbox, movement-validation
+---
+An exploiter controls their own device completely. They can read every LocalScript, change any local value and fire any remote. Hiding a remote's name or adding a secret key does not help, because they can watch your code use it.
+
+## Four checks for every remote
+- **Type:** is each argument the type and size you expect? Reject NaN numbers too.
+- **State:** is this allowed now? Alive, not stunned, match running, owns that item.
+- **Range:** is it physically possible? Near enough, in front, enough stamina.
+- **Rate:** has enough time passed? The server keeps its own clock.
+
+Then use the server's own numbers for the result.
+
+>>> Guard | ModuleScript | ServerStorage | Server only: players should not read your thresholds.
+local Guard = {}
+
+local history: { [Player]: { [string]: number } } = {}
+
+-- True when this player may do this action again.
+function Guard.rate(player: Player, action: string, seconds: number): boolean
+	local actions = history[player]
+	if not actions then
+		actions = {}
+		history[player] = actions
+	end
+	local now = os.clock()
+	if now - (actions[action] or -math.huge) < seconds then
+		return false
+	end
+	actions[action] = now
+	return true
+end
+
+function Guard.number(value: unknown, min: number, max: number): boolean
+	return typeof(value) == "number"
+		and value == value --> NaN is the only value that is not equal to itself. Without this, it passes every range check.
+		and value >= min
+		and value <= max
+end
+
+function Guard.direction(value: unknown): Vector3?
+	if typeof(value) ~= "Vector3" then
+		return nil
+	end
+	local length = value.Magnitude
+	if length ~= length or length < 0.01 or length == math.huge then
+		return nil
+	end
+	return value.Unit --> Whatever length they sent, you get exactly 1.
+end
+
+game:GetService("Players").PlayerRemoving:Connect(function(player)
+	history[player] = nil
+end)
+
+return Guard
+<<<
+@expect Each remote handler starts with a few Guard calls, and bad requests are dropped silently.
+@bug Kicking on the first odd value. Lag causes strange but honest messages; drop them, and only act on repeated abuse.
+@bug Checking a cooldown on the client only. It is good for feel, but it protects nothing.
+@try Take one remote from your game and write down the worst thing someone could send. Then block it.
+
+=== luau-saving | Saving player data
+level: 3
+mins: 14
+sum: Load on join, save on leave, and never overwrite a save you failed to read.
+docs: cloud-services/data-stores/index, cloud-services/data-stores/best-practices, tutorials/use-case-tutorials/data-storage/save-player-data
+yt: data
+df: data
+gh: profilestore
+q: Roblox DataStore save data tutorial
+rel: luau-errors, luau-security
+---
+A **DataStore** is a table in the cloud. Load a player's data when they join, keep it in memory while they play, and write it back now and then and when they leave.
+
+Two rules prevent almost all data loss. If loading fails, do **not** save over it. And use `UpdateAsync`, which reads the newest value before writing, rather than `SetAsync`.
+
+For a released game, use a proven library such as ProfileStore. It adds **session locking**, which stops two servers from editing the same player at once and is what prevents item duplication.
+
+>>> PlayerData | ModuleScript | ServerStorage | Saves belong to the server alone.
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+
+local store = DataStoreService:GetDataStore("PlayerData_v1")
+local DEFAULT = { coins = 0, goals = 0, owned = {} :: { string } }
+
+export type Data = typeof(DEFAULT)
+
+local PlayerData = {}
+local loaded: { [Player]: Data } = {} --> Only players who loaded successfully are in here.
+
+local function copyDefault(): Data
+	return { coins = DEFAULT.coins, goals = DEFAULT.goals, owned = {} }
+end
+
+local function load(player: Player)
+	local ok, saved = pcall(function()
+		return store:GetAsync("p_" .. player.UserId) --> UserId never changes. Names do.
+	end)
+	if not ok then
+		warn("Load failed for", player.UserId, saved)
+		player:Kick("Your data could not load. Please rejoin.") --> Safer than letting them play on an empty save.
+		return
+	end
+	local data = copyDefault()
+	if typeof(saved) == "table" then
+		for key, value in saved do
+			(data :: any)[key] = value --> Saved values win; new keys keep their defaults.
+		end
+	end
+	if player.Parent then
+		loaded[player] = data
+	end
+end
+
+local function save(player: Player)
+	local data = loaded[player]
+	if not data then
+		return --> Never loaded, so there is nothing safe to save.
+	end
+	local ok, message = pcall(function()
+		store:UpdateAsync("p_" .. player.UserId, function()
+			return data
+		end)
+	end)
+	if not ok then
+		warn("Save failed for", player.UserId, message)
+	end
+end
+
+function PlayerData.get(player: Player): Data?
+	return loaded[player]
+end
+
+function PlayerData.start()
+	Players.PlayerAdded:Connect(load)
+	for _, player in Players:GetPlayers() do
+		task.spawn(load, player)
+	end
+
+	Players.PlayerRemoving:Connect(function(player)
+		save(player)
+		loaded[player] = nil
+	end)
+
+	game:BindToClose(function() --> The server is shutting down: save everyone who is still here.
+		local pending = 0
+		for player in loaded do
+			pending += 1
+			task.spawn(function()
+				save(player)
+				pending -= 1
+			end)
+		end
+		while pending > 0 do
+			task.wait()
+		end
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(120) --> Autosave, so a crash costs two minutes at most.
+			for player in loaded do
+				save(player)
+			end
+		end
+	end)
+end
+
+return PlayerData
+<<<
+@expect Coins changed through `PlayerData.get(player)` are still there after you rejoin.
+@bug Nothing saves in Studio: turn on "Enable Studio Access to API Services" in Game Settings, Security. Use a test place, not your live game.
+@bug Saving on every coin. Data stores are rate limited; change memory, save rarely.
+@bug Saving Instances or Vector3 values. Data stores hold numbers, text, booleans and tables of those.
+@try Add a `version` number to the data and write a step that upgrades version 1 saves to version 2.

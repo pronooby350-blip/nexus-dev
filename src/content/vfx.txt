@@ -1,0 +1,832 @@
+=== vfx-particles | ParticleEmitter fundamentals
+level: 1
+mins: 11
+demo: fx-aura
+sum: The handful of properties behind fire, dust, sparks and energy.
+docs: effects/particle-emitters, c:ParticleEmitter, tutorials/use-case-tutorials/vfx/basic-particle-effects
+yt: vfx
+df: vfx
+q: Roblox ParticleEmitter tutorial
+rel: vfx-aura, vfx-impact, vfx-performance
+---
+A ParticleEmitter releases flat images that always face the camera. Put one in a part or an Attachment. Three curves over a particle's life do most of the work: **Size**, **Transparency** and **Color**.
+
+- **Rate** is how many per second. **Lifetime** is how long each lives. Multiply them to get how many exist at once.
+- **Speed**, **Acceleration** and **Drag** shape the motion.
+- **LightEmission** at 1 adds colours together, which reads as glow. At 0 they look solid, like smoke.
+- **Shape** and **EmissionDirection** decide where they start and which way they go.
+
+A sequence lists values from birth (0) to death (1). Nearly every effect fades in fast and out slowly, so nothing pops.
+
+>>> EnergyEmitter | Script | ServerScriptService | Creates an emitter in code so that you can see each property. Usually you design it in Studio.
+local part = Instance.new("Part")
+part.Anchored = true
+part.Position = Vector3.new(0, 4, -20)
+part.Parent = workspace
+
+local emitter = Instance.new("ParticleEmitter")
+emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds" --> A texture that ships with Roblox. Upload your own for a style of your own.
+emitter.Rate = 40
+emitter.Lifetime = NumberRange.new(0.6, 1.1) --> A range, so they do not all vanish together.
+emitter.Speed = NumberRange.new(3, 6)
+emitter.SpreadAngle = Vector2.new(20, 20)
+emitter.Rotation = NumberRange.new(0, 360) --> Random rotation hides that every particle is the same picture.
+emitter.RotSpeed = NumberRange.new(-90, 90)
+emitter.LightEmission = 1
+emitter.Color = ColorSequence.new(Color3.fromRGB(120, 190, 255), Color3.fromRGB(110, 70, 255))
+emitter.Size = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0),
+	NumberSequenceKeypoint.new(0.2, 1.4), --> Grows quickly...
+	NumberSequenceKeypoint.new(1, 0), --> ...then shrinks to nothing.
+})
+emitter.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.15, 0.2),
+	NumberSequenceKeypoint.new(1, 1),
+})
+emitter.Parent = part
+<<<
+@expect A fountain of blue sparks that turn violet as they fade.
+@bug Particles are invisible in the distance or on low graphics settings. Roblox emits fewer there, so never rely on them for gameplay information.
+@bug Everything looks white: LightEmission of 1 over a bright background adds up to white. Lower it to 0.5.
+@try Turn it into smoke: LightEmission 0, grey, slower, bigger, longer life.
+
+=== vfx-aura | Aura and charging effects
+level: 2
+mins: 13
+demo: fx-aura
+sum: Layer slow, fast and ground-level particles around a character.
+docs: effects/particle-emitters, c:Attachment, c:Highlight, c:PointLight
+yt: vfx
+df: vfx
+q: Roblox aura VFX tutorial
+rel: vfx-particles, vfx-awakening, vfx-lightning
+---
+A strong aura is several weak effects together. Start with these layers:
+
+- **Body**: large, soft, slow shapes rising around the torso.
+- **Sparks**: small, bright and fast.
+- **Ground**: a flat ring or dust at the feet, which ties the character to the world.
+- **Light**: a PointLight, so nearby surfaces react.
+- **Outline**: a Highlight for a clean silhouette.
+
+For **charging**, reverse the motion. Particles that start far out and travel inwards read as gathering power. Raise the rate as the charge grows.
+
+>>> Aura | ModuleScript | ReplicatedStorage | Clients call it, because effects are drawn locally.
+local Aura = {}
+
+export type Handle = { stop: () -> (), setIntensity: (value: number) -> () }
+
+local function emitter(parent: Instance, rate: number, size: number, speed: number, life: number, color: Color3): ParticleEmitter
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Rate = rate
+	e.Lifetime = NumberRange.new(life * 0.7, life)
+	e.Speed = NumberRange.new(speed * 0.6, speed)
+	e.EmissionDirection = Enum.NormalId.Top
+	e.SpreadAngle = Vector2.new(12, 12)
+	e.Rotation = NumberRange.new(0, 360)
+	e.LightEmission = 1
+	e.Color = ColorSequence.new(color)
+	e.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, size * 0.4),
+		NumberSequenceKeypoint.new(0.3, size),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	e.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.5),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	e.LockedToPart = false --> Particles stay behind as you run, which leaves a wake.
+	e.Parent = parent
+	return e
+end
+
+function Aura.start(character: Model, color: Color3): Handle
+	local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+	local body = emitter(root, 26, 3.2, 5, 0.9, color)
+	local sparks = emitter(root, 40, 0.5, 14, 0.5, color:Lerp(Color3.new(1, 1, 1), 0.6)) --> Nearly white sparks look hotter than coloured ones.
+
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 14
+	light.Brightness = 2
+	light.Parent = root
+
+	local outline = Instance.new("Highlight")
+	outline.FillTransparency = 0.85
+	outline.FillColor = color
+	outline.OutlineColor = color
+	outline.DepthMode = Enum.HighlightDepthMode.Occluded --> Hidden behind walls, so it does not reveal players.
+	outline.Parent = character
+
+	local handle = {}
+	function handle.setIntensity(value: number)
+		body.Rate = 26 * value
+		sparks.Rate = 40 * value
+		light.Brightness = 2 * value
+	end
+	function handle.stop()
+		body.Enabled = false
+		sparks.Enabled = false
+		light:Destroy()
+		outline:Destroy()
+		task.delay(1, function() --> Let the last particles finish.
+			body:Destroy()
+			sparks:Destroy()
+		end)
+	end
+	return handle
+end
+
+return Aura
+<<<
+@expect `local aura = Aura.start(character, Color3.fromRGB(80, 140, 255))` in a LocalScript wraps you in blue energy until `aura.stop()`.
+@bug The aura hides the character. Keep body particles above 0.5 transparency.
+@bug Roblox shows a limited number of Highlights at once. Save them for special moments.
+@try Tie `setIntensity` to a stamina or meter value.
+
+=== vfx-dash | Trails, dash effects and ball trails
+level: 2
+mins: 10
+demo: fx-trail
+sum: Ribbons that show where something has been.
+docs: effects/trails, c:Trail, c:Attachment
+yt: vfx
+df: vfx
+q: Roblox trail effect dash VFX
+rel: movement-dash, vfx-impact, football-shooting
+---
+A **Trail** draws a ribbon between two attachments as they move. The distance between them is the width. Lifetime sets the length: a fast object leaves a longer trail for free.
+
+For a ball, place the attachments above and below its centre and only enable the trail at speed. A trail behind a slowly rolling ball looks like a mistake.
+
+>>> BallTrail | LocalScript | StarterPlayer/StarterPlayerScripts | A cosmetic effect that every client adds for itself.
+local RunService = game:GetService("RunService")
+
+local ball = workspace:WaitForChild("Ball") :: BasePart
+
+local function attachment(offset: Vector3): Attachment
+	local a = Instance.new("Attachment")
+	a.Position = offset
+	a.Parent = ball
+	return a
+end
+
+local trail = Instance.new("Trail")
+trail.Attachment0 = attachment(Vector3.new(0, ball.Size.Y * 0.4, 0))
+trail.Attachment1 = attachment(Vector3.new(0, -ball.Size.Y * 0.4, 0))
+trail.FaceCamera = true --> A spinning ball would twist a flat ribbon. This keeps it facing you.
+trail.Lifetime = 0.35
+trail.MinLength = 0.05
+trail.LightEmission = 0.8
+trail.Transparency = NumberSequence.new(0.15, 1)
+trail.WidthScale = NumberSequence.new(1, 0) --> Tapers to a point.
+trail.Enabled = false
+trail.Parent = ball
+
+local SLOW, FAST = Color3.fromRGB(120, 190, 255), Color3.fromRGB(255, 120, 60)
+
+RunService.Heartbeat:Connect(function()
+	local speed = ball.AssemblyLinearVelocity.Magnitude
+	trail.Enabled = speed > 40
+	local heat = math.clamp((speed - 60) / 100, 0, 1)
+	trail.Color = ColorSequence.new(SLOW:Lerp(FAST, heat)) --> The colour tells players how hard the shot is.
+end)
+<<<
+@expect Hard shots leave a tapering ribbon that shifts from blue to orange with speed.
+@bug No trail at all: both attachments are in the same place, so the ribbon has no width.
+@bug A streak across the map when the ball resets. Turn the trail off, call `trail:Clear()`, then move the ball.
+@try Add afterimages: clone the character's parts, make them neon and see-through, and fade them out.
+
+=== vfx-impact | Impact, dust and explosions
+level: 2
+mins: 13
+demo: fx-impact
+sum: Short bursts that give every hit some weight.
+docs: c:ParticleEmitter, tutorials/use-case-tutorials/vfx/use-particles-for-explosions, c:Debris
+yt: vfx
+df: vfx
+q: Roblox impact explosion VFX tutorial
+rel: vfx-rings, camera-shake, vfx-activation
+---
+An impact is over in a third of a second, so everything must appear at once. Set Rate to 0 and call `Emit(count)` for a burst.
+
+## The recipe
+- **Flash**: one big, very short-lived bright particle.
+- **Sparks**: 15 to 25, fast, with a lot of Drag so that they stop suddenly.
+- **Dust**: 8 to 12, slow, grey, longer lived.
+- **Shockwave**: a ring that expands and fades.
+- **Shake**: a small one, only for people nearby.
+
+High speed combined with high drag is the secret behind punchy sparks.
+
+>>> Impact | ModuleScript | ReplicatedStorage | Called by clients when the server reports a hit.
+local Debris = game:GetService("Debris")
+
+local Impact = {}
+
+type Burst = { count: number, life: number, speed: number, drag: number, size: number, color: Color3, glow: number, gravity: number }
+
+local BURSTS: { Burst } = {
+	{ count = 1, life = 0.12, speed = 0, drag = 0, size = 9, color = Color3.fromRGB(255, 255, 255), glow = 1, gravity = 0 }, --> Flash.
+	{ count = 22, life = 0.4, speed = 70, drag = 9, size = 0.7, color = Color3.fromRGB(130, 200, 255), glow = 1, gravity = -30 }, --> Sparks: very fast, then stopped by drag.
+	{ count = 10, life = 0.9, speed = 12, drag = 4, size = 4, color = Color3.fromRGB(150, 150, 160), glow = 0, gravity = 4 }, --> Dust: slow, and drifting up.
+}
+
+function Impact.play(position: Vector3, scale: number)
+	local point = Instance.new("Attachment")
+	point.WorldPosition = position
+	point.Parent = workspace.Terrain --> Terrain always exists and never moves, so it is a handy home for loose attachments.
+
+	for _, burst in BURSTS do
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = if burst.glow > 0 then "rbxasset://textures/particles/sparkles_main.dds" else "rbxasset://textures/particles/smoke_main.dds"
+		e.Rate = 0 --> Nothing by itself. Only Emit creates particles.
+		e.Lifetime = NumberRange.new(burst.life * 0.6, burst.life)
+		e.Speed = NumberRange.new(burst.speed * 0.4 * scale, burst.speed * scale)
+		e.Drag = burst.drag
+		e.SpreadAngle = Vector2.new(180, 180) --> Every direction.
+		e.Acceleration = Vector3.new(0, burst.gravity, 0)
+		e.Rotation = NumberRange.new(0, 360)
+		e.LightEmission = burst.glow
+		e.Color = ColorSequence.new(burst.color)
+		e.Size = NumberSequence.new(burst.size * scale, 0)
+		e.Transparency = NumberSequence.new(0.1, 1)
+		e.Parent = point
+		e:Emit(burst.count)
+	end
+	Debris:AddItem(point, 1.5)
+end
+
+return Impact
+<<<
+@expect `Impact.play(position, 1)` gives a flash, a ring of sparks and a puff of dust.
+@bug `Emit` shows nothing when called in the same frame the emitter is created on some devices. If it happens, wait one frame or reuse a prepared emitter.
+@bug Using the Explosion object for looks. It also breaks joints and pushes parts, unless you set BlastPressure and DestroyJointRadiusPercent to 0.
+@try Colour the dust from the floor: raycast down and use the part's Color.
+
+=== vfx-rings | Energy rings and shockwaves
+level: 2
+mins: 9
+demo: fx-ring
+sum: Expanding shapes made with parts and tweens.
+docs: c:TweenService, c:Part, tutorials/use-case-tutorials/vfx/custom-particle-effects
+yt: vfx
+df: vfx
+q: Roblox shockwave ring VFX mesh tween
+rel: vfx-impact, vfx-awakening
+---
+Particles cannot do everything. For shapes with a clear outline, use a real object and tween its size and transparency. A ring mesh is ideal; a very flat neon cylinder works without any uploads.
+
+Use an **Out** easing: the wave bursts outwards and then slows down, like a real blast losing energy.
+
+>>> Shockwave | ModuleScript | ReplicatedStorage | Clients only. A server tween would look choppy and cost bandwidth.
+local TweenService = game:GetService("TweenService")
+
+local Shockwave = {}
+
+function Shockwave.play(position: Vector3, radius: number, duration: number, color: Color3)
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Size = Vector3.new(0.2, 1, 1)
+	ring.CFrame = CFrame.new(position) * CFrame.Angles(0, 0, math.rad(90)) --> A cylinder lies on its side by default. This lays it flat.
+	ring.Anchored = true
+	ring.CanCollide = false
+	ring.CanQuery = false --> Raycasts and hitboxes ignore it.
+	ring.CanTouch = false
+	ring.CastShadow = false
+	ring.Material = Enum.Material.Neon
+	ring.Color = color
+	ring.Transparency = 0.3
+	ring.Parent = workspace
+
+	local info = TweenInfo.new(duration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	local tween = TweenService:Create(ring, info, {
+		Size = Vector3.new(0.05, radius * 2, radius * 2),
+		Transparency = 1,
+	})
+	tween.Completed:Once(function()
+		ring:Destroy()
+	end)
+	tween:Play()
+end
+
+return Shockwave
+<<<
+@expect A disc of light races outwards along the ground and disappears.
+@bug Your raycasts start hitting effects. Set CanQuery to false on every effect part.
+@try Play three with delays of 0, 0.08 and 0.16 seconds and different sizes.
+
+=== vfx-fire | Fire and flames
+level: 2
+mins: 9
+demo: fx-fire
+sum: Colour over life, rising motion and a flickering light.
+docs: effects/particle-emitters, c:PointLight, tutorials/use-case-tutorials/lighting/create-flickering-lights
+yt: vfx
+df: vfx
+q: Roblox fire VFX flipbook tutorial
+rel: vfx-particles, vfx-aura
+---
+Fire is hot at the bottom and cools as it rises. So the colour goes from pale yellow through orange to dark red, while the size shrinks. Add a second, dark emitter above it for smoke.
+
+A **flipbook** texture holds many frames in one image. With one, each particle is a small animation, and a few particles look like a real flame.
+
+>>> Flame | Script | ServerScriptService | A torch is part of the map, so one server script can build it for everyone.
+local torch = Instance.new("Part")
+torch.Size = Vector3.new(1, 4, 1)
+torch.Position = Vector3.new(8, 2, -16)
+torch.Anchored = true
+torch.Parent = workspace
+
+local tip = Instance.new("Attachment")
+tip.Position = Vector3.new(0, 2.2, 0)
+tip.Parent = torch
+
+local fire = Instance.new("ParticleEmitter")
+fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+fire.Rate = 30
+fire.Lifetime = NumberRange.new(0.4, 0.8)
+fire.Speed = NumberRange.new(4, 7)
+fire.SpreadAngle = Vector2.new(10, 10)
+fire.LightEmission = 0.9
+fire.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 236, 160)), --> Hot base.
+	ColorSequenceKeypoint.new(0.4, Color3.fromRGB(255, 140, 40)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 20, 10)), --> Cool tip.
+})
+fire.Size = NumberSequence.new(2, 0.3)
+fire.Transparency = NumberSequence.new(0.1, 1)
+fire.Parent = tip
+
+local light = Instance.new("PointLight")
+light.Color = Color3.fromRGB(255, 160, 80)
+light.Range = 18
+light.Parent = tip
+
+while torch.Parent do
+	light.Brightness = 1.6 + math.noise(os.clock() * 4) * 0.8 --> Noise drifts smoothly. Random numbers would strobe.
+	task.wait(0.05)
+end
+<<<
+@expect A torch whose light wavers gently on the walls around it.
+@bug Every torch flickers in step. Add a random offset for each: `math.noise(os.clock() * 4, seed)`.
+@try Make a blue flame for an awakened player's fists.
+
+=== vfx-lightning | Lightning and beams
+level: 3
+mins: 12
+demo: fx-lightning
+sum: Jagged, branching lines from thin parts or Beams.
+docs: effects/beams, c:Beam, reference/engine/datatypes/CFrame
+yt: vfx
+df: vfx
+q: Roblox lightning effect script beams
+rel: vfx-aura, vfx-impact
+---
+Lightning is a straight line that has been disturbed. Split the path into segments and push each middle point sideways by a random amount. Real bolts exist only for a moment, so redraw a few times and then fade.
+
+A **Beam** is the other tool: a textured strip between two attachments that can curve and scroll. Use it for lasers, tethers and energy streams.
+
+>>> Lightning | ModuleScript | ReplicatedStorage | Drawn on clients.
+local TweenService = game:GetService("TweenService")
+
+local Lightning = {}
+local random = Random.new()
+local FADE = TweenInfo.new(0.25)
+
+local function segment(from: Vector3, to: Vector3, width: number, color: Color3)
+	local length = (to - from).Magnitude
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Size = Vector3.new(width, width, length)
+	part.CFrame = CFrame.lookAt(from:Lerp(to, 0.5), to) --> Centre it between the two points and aim it at the end.
+	part.Parent = workspace
+	local tween = TweenService:Create(part, FADE, { Transparency = 1, Size = Vector3.new(0, 0, length) })
+	tween.Completed:Once(function()
+		part:Destroy()
+	end)
+	tween:Play()
+end
+
+function Lightning.strike(from: Vector3, to: Vector3, segments: number, jitter: number, color: Color3)
+	local previous = from
+	for i = 1, segments do
+		local alpha = i / segments
+		local point = from:Lerp(to, alpha)
+		if i < segments then --> Never move the last point, so the bolt always lands on target.
+			local bend = math.sin(alpha * math.pi) --> Most disturbed in the middle, none at the ends.
+			point += random:NextUnitVector() * jitter * bend
+		end
+		segment(previous, point, 0.25, color)
+		if i < segments and random:NextNumber() < 0.25 then --> One in four joints grows a branch.
+			segment(point, point + (to - from).Unit * 3 + random:NextUnitVector() * 3, 0.12, color)
+		end
+		previous = point
+	end
+end
+
+return Lightning
+<<<
+@expect `Lightning.strike(hand, target, 10, 2, color)` flashes a branching bolt that thins out and vanishes.
+@bug Hundreds of parts cause a hitch. Keep segments below 15 and reuse parts from a pool.
+@try Call it three times, 0.05 seconds apart, for a flickering strike.
+
+=== vfx-screen | Screen effects: flash, vignette, blur and colour
+level: 2
+mins: 14
+demo: fx-screen
+sum: Change how the whole picture looks for a moment, then put it back.
+docs: environment/post-processing-effects, c:ColorCorrectionEffect, c:BloomEffect, c:DepthOfFieldEffect, c:BlurEffect
+yt: camera
+df: vfx
+q: Roblox post processing screen effects script
+rel: camera-shake, camera-fov, vfx-awakening
+---
+Post-processing effects are objects that you place in Lighting or in the camera. Created by a LocalScript, they affect one player only.
+
+- **ColorCorrection**: brightness, contrast, saturation and tint. The quickest way to change the mood.
+- **Bloom**: bright areas glow.
+- **DepthOfField**: blurs what is not in focus. Good for menus and cutscenes.
+- **Blur**: blurs everything. A quick pulse stands in for **motion blur**, which Roblox does not have as an effect.
+- **SunRays**: shafts of light from the sun.
+
+Some looks need UI instead. A **vignette** is a full-screen image with dark edges. **Chromatic aberration**, the red and blue fringe on edges, has no built-in effect; people fake it with offset, tinted images over the screen for a few frames.
+
+>>> ScreenFX | ModuleScript | ReplicatedStorage | Require it from LocalScripts only.
+local Lighting = game:GetService("Lighting")
+local TweenService = game:GetService("TweenService")
+
+local ScreenFX = {}
+
+local color = Instance.new("ColorCorrectionEffect")
+color.Parent = Lighting
+local blur = Instance.new("BlurEffect")
+blur.Size = 0
+blur.Parent = Lighting
+local bloom = Instance.new("BloomEffect")
+bloom.Intensity = 0
+bloom.Size = 24
+bloom.Threshold = 1.2
+bloom.Parent = Lighting
+
+local function ease(target: Instance, seconds: number, goal: { [string]: any })
+	TweenService:Create(target, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+end
+
+function ScreenFX.flash(strength: number, seconds: number)
+	color.Brightness = strength --> Jump straight to the peak...
+	bloom.Intensity = strength * 2
+	ease(color, seconds, { Brightness = 0 }) --> ...and ease back to normal.
+	ease(bloom, seconds, { Intensity = 0 })
+end
+
+function ScreenFX.blurPulse(size: number, seconds: number)
+	blur.Size = size
+	ease(blur, seconds, { Size = 0 })
+end
+
+function ScreenFX.mood(saturation: number, contrast: number, tint: Color3, seconds: number)
+	ease(color, seconds, { Saturation = saturation, Contrast = contrast, TintColor = tint })
+end
+
+function ScreenFX.reset(seconds: number)
+	ScreenFX.mood(0, 0, Color3.new(1, 1, 1), seconds)
+end
+
+return ScreenFX
+<<<
+@expect `ScreenFX.flash(0.6, 0.4)` whites out the view for a moment. `ScreenFX.mood(-1, 0.3, white, 0.5)` fades the world to black and white.
+@bug Effects pile up because each hit creates a new ColorCorrection. Make one of each and reuse it.
+@bug Flashing lights can trigger seizures. Keep flashes rare, avoid several per second, and offer a setting that turns them off.
+@try Fade to grey as health drops below 30%.
+
+=== vfx-awakening | A cinematic awakening
+level: 4
+mins: 20
+demo: awaken
+sum: Sequence aura, camera, flash, rings and silence into one moment.
+docs: c:TweenService, c:Highlight, environment/post-processing-effects, resources/modules/event-sequencer
+yt: vfx
+df: vfx
+q: Roblox awakening cutscene VFX tutorial
+rel: combat-awakening, camera-cutscene, vfx-aura, vfx-screen
+---
+What makes an awakening land is **contrast**, not the number of particles. Quiet, then loud. Slow, then instant. Dark, then bright.
+
+## Beats
+- **0.0 s Hush.** Colour drains, the camera pushes in, sound drops.
+- **0.3 s Gather.** Particles travel inwards and the light grows.
+- **1.1 s Stillness.** Everything stops for a tenth of a second.
+- **1.2 s Release.** Flash, shockwave, shake, wide view, full colour.
+- **1.6 s Aftermath.** The camera returns and a steady aura stays.
+
+Write the beats as a list with times, so you can tune them against the music.
+
+>>> AwakeningScene | LocalScript | StarterPlayer/StarterPlayerScripts | Needs the Aura, Shockwave, ScreenFX and CameraShake modules from their lessons.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Aura = require(ReplicatedStorage:WaitForChild("Aura"))
+local Shockwave = require(ReplicatedStorage:WaitForChild("Shockwave"))
+local ScreenFX = require(ReplicatedStorage:WaitForChild("ScreenFX"))
+local CameraShake = require(ReplicatedStorage:WaitForChild("CameraShake"))
+
+local COLOR = Color3.fromRGB(90, 130, 255)
+local WHITE = Color3.new(1, 1, 1)
+local localPlayer = Players.LocalPlayer
+
+local function playFor(character: Model)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	local mine = character == localPlayer.Character --> Only the awakening player loses control of the camera.
+	local camera = workspace.CurrentCamera
+	local aura = Aura.start(character, COLOR)
+	aura.setIntensity(0.3)
+
+	local beats: { { at: number, run: () -> () } } = {
+		{ at = 0, run = function()
+			if mine then
+				ScreenFX.mood(-0.9, 0.25, WHITE, 0.3)
+				camera.CameraType = Enum.CameraType.Scriptable --> Take over from the default camera.
+				local close = CFrame.lookAt((root.CFrame * CFrame.new(2, 1, -7)).Position, root.Position + Vector3.new(0, 1, 0))
+				TweenService:Create(camera, TweenInfo.new(1.1, Enum.EasingStyle.Sine), { CFrame = close, FieldOfView = 45 }):Play()
+			end
+		end },
+		{ at = 0.3, run = function()
+			aura.setIntensity(1.5)
+		end },
+		{ at = 1.1, run = function()
+			aura.setIntensity(0) --> A breath of nothing makes the release feel twice as strong.
+		end },
+		{ at = 1.2, run = function()
+			aura.setIntensity(3)
+			Shockwave.play(root.Position - Vector3.new(0, 2.5, 0), 40, 0.7, COLOR)
+			if mine then
+				ScreenFX.flash(0.7, 0.5)
+				ScreenFX.reset(0.3)
+				camera.FieldOfView = 100
+				TweenService:Create(camera, TweenInfo.new(0.6, Enum.EasingStyle.Quad), { FieldOfView = 70 }):Play()
+			end
+			CameraShake.add(0.8)
+		end },
+		{ at = 1.6, run = function()
+			aura.setIntensity(1)
+			if mine then
+				camera.CameraType = Enum.CameraType.Custom --> Give control back. Without this line the player is stuck.
+			end
+		end },
+	}
+
+	local started = os.clock()
+	for _, beat in beats do
+		local wait = beat.at - (os.clock() - started)
+		if wait > 0 then
+			task.wait(wait)
+		end
+		beat.run()
+	end
+
+	while character.Parent and character:GetAttribute("Awakened") do
+		task.wait(0.2)
+	end
+	aura.stop()
+end
+
+local function watch(player: Player)
+	local function onCharacter(character: Model)
+		character:GetAttributeChangedSignal("Awakened"):Connect(function() --> The server sets this. Everyone's client reacts to it.
+			if character:GetAttribute("Awakened") then
+				playFor(character)
+			end
+		end)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then
+		onCharacter(player.Character)
+	end
+end
+Players.PlayerAdded:Connect(watch)
+for _, player in Players:GetPlayers() do
+	watch(player)
+end
+<<<
+@expect The world drains of colour, the camera closes in, there is one beat of silence, and then everything erupts.
+@bug The camera never returns: an error stopped the sequence before the last beat. Restore the camera in a separate `task.delay` as a safety net.
+@bug Other players' cameras are taken over too. Check `mine` before touching the camera.
+@try Add a short name card that slides in at 0.4 seconds.
+
+=== vfx-activation | Triggering effects for everyone
+level: 3
+mins: 14
+demo: hit
+sys: vfx
+sum: The server says what happened; every client draws it.
+docs: c:RemoteEvent, c:UnreliableRemoteEvent, scripting/events/remote
+yt: vfx
+df: vfx
+q: Roblox replicate VFX all clients RemoteEvent
+rel: vfx-impact, vfx-performance, combat-hitbox
+---
+If the server creates particles and tweens parts, every step travels over the network and looks choppy. Send one small message instead: the effect's name, where, and how big. Each client builds the effect from its own copy.
+
+Effects are a perfect use for **UnreliableRemoteEvent**. It is cheaper, and a lost spark does not matter. Never use it for anything that does.
+
+>>> EffectBroadcaster | ModuleScript | ServerStorage | Server code calls this after a hit, a goal or a landing.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remote = Instance.new("UnreliableRemoteEvent")
+remote.Name = "Effect"
+remote.Parent = ReplicatedStorage
+
+local MAX_DISTANCE = 250
+
+local EffectBroadcaster = {}
+
+--#broadcast
+function EffectBroadcaster.play(name: string, position: Vector3, scale: number, skip: Player?)
+	--#relevance
+	for _, player in Players:GetPlayers() do
+		local root = player.Character and player.Character.PrimaryPart
+		local near = root and (root.Position - position).Magnitude < MAX_DISTANCE
+		if near and player ~= skip then --> skip is the attacker, who has already played it without waiting.
+			remote:FireClient(player, name, position, scale)
+		end
+	end
+	--#broadcast
+end
+--#
+
+return EffectBroadcaster
+
+>>> EffectPlayer | LocalScript | StarterPlayer/StarterPlayerScripts | One listener that finds the right effect module by name.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remote = ReplicatedStorage:WaitForChild("Effect") :: UnreliableRemoteEvent
+local folder = ReplicatedStorage:WaitForChild("Effects") --> A folder of ModuleScripts, each with play(position, scale).
+
+--#library
+local effects: { [string]: any } = {}
+for _, module in folder:GetChildren() do
+	if module:IsA("ModuleScript") then
+		effects[module.Name] = (require :: any)(module) --> Loaded in advance, so the first hit does not stutter.
+	end
+end
+--#
+
+local MAX_ACTIVE = 24
+local active = 0
+
+--#play
+remote.OnClientEvent:Connect(function(name: string, position: Vector3, scale: number)
+	local effect = effects[name]
+	--#budget
+	if not effect or active >= MAX_ACTIVE then --> In a huge fight, skipping the 25th explosion saves the frame rate.
+		return
+	end
+	--#play
+	active += 1
+	effect.play(position, scale)
+	--#cleanup
+	task.delay(1, function()
+		active -= 1
+	end)
+	--#play
+end)
+--#
+<<<
+@expect `EffectBroadcaster.play("Impact", position, 1)` on the server shows the impact to everyone within 250 studs.
+@bug The attacker sees their own effect twice. Pass them as `skip`.
+@bug Hits feel late for the attacker because they wait for the server. Let their client play a swing effect at once and keep the impact for the confirmed hit.
+@try Add a colour argument so each character has their own impact.
+
+=== vfx-world | Highlights, BillboardGui, SurfaceGui and WorldModel
+level: 2
+mins: 10
+demo: fx-highlight
+sum: Outlines, floating text, screens in the world and 3D inside the interface.
+docs: effects/highlighting, ui/in-experience-containers, ui/viewport-frames, c:WorldModel
+yt: vfx
+df: ui
+q: Roblox BillboardGui damage numbers tutorial
+rel: vfx-aura, ui-select, combat-damage
+---
+Four tools sit between effects and interface.
+
+- **Highlight** outlines a whole model. Great for targets and pickups.
+- **BillboardGui** floats UI in the world and always faces the camera. Names, health, damage numbers.
+- **SurfaceGui** sticks UI to a part's face. Scoreboards and screens.
+- **WorldModel** goes inside a ViewportFrame, so that characters in your menus can play animations.
+
+>>> DamageNumber | ModuleScript | ReplicatedStorage | Called by clients when they learn about a hit.
+local TweenService = game:GetService("TweenService")
+
+local DamageNumber = {}
+
+function DamageNumber.show(target: BasePart, amount: number, critical: boolean)
+	local gui = Instance.new("BillboardGui")
+	gui.Adornee = target
+	gui.Size = UDim2.fromScale(4, 2) --> Scale here means studs, so numbers shrink with distance.
+	gui.StudsOffsetWorldSpace = Vector3.new(math.random() * 2 - 1, 2, 0) --> A random nudge stops numbers from stacking.
+	gui.AlwaysOnTop = true
+	gui.MaxDistance = 120
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = tostring(math.round(amount))
+	label.TextScaled = true
+	label.FontFace = Font.fromEnum(Enum.Font.GothamBold)
+	label.TextColor3 = if critical then Color3.fromRGB(255, 190, 60) else Color3.new(1, 1, 1)
+	label.Parent = gui
+
+	local stroke = Instance.new("UIStroke") --> Keeps white text readable against a bright sky.
+	stroke.Thickness = 2
+	stroke.Parent = label
+
+	gui.Parent = target
+
+	local info = TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	TweenService:Create(gui, info, { StudsOffsetWorldSpace = gui.StudsOffsetWorldSpace + Vector3.new(0, 3, 0) }):Play()
+	local fade = TweenService:Create(label, info, { TextTransparency = 1 })
+	TweenService:Create(stroke, info, { Transparency = 1 }):Play()
+	fade.Completed:Once(function()
+		gui:Destroy()
+	end)
+	fade:Play()
+end
+
+return DamageNumber
+<<<
+@expect A number pops out above the target, floats up and fades.
+@bug Numbers cover the screen when you are close. Limit the size with a UITextSizeConstraint.
+@try Add hits within half a second to the existing number instead of making a new one.
+
+=== vfx-performance | Effects that run on phones
+level: 3
+mins: 9
+demo: fx-aura
+sum: The real cost of particles, and how to keep the look for less.
+docs: performance-optimization/improve, effects/particle-emitters, performance-optimization/test-on-hardware
+yt: perf
+df: vfx
+q: Roblox VFX optimization particles performance
+rel: vfx-activation, luau-performance
+---
+The main cost is **overdraw**: large transparent particles stacked on top of each other, each painting the same pixels again. Twenty screen-sized puffs cost far more than two hundred tiny sparks.
+
+## Spend less
+- Fewer, larger particles with a better texture beat many plain ones, as long as they do not all cover the screen.
+- Count what is alive: rate times lifetime. An aura rarely needs more than 40.
+- Use small textures. 256 pixels is plenty for a puff.
+- Reuse effects. Creating and destroying instances in the middle of a fight causes hitches.
+- Skip effects that are far away or behind the camera.
+- Offer a "Reduced effects" setting.
+
+>>> EffectPool | ModuleScript | ReplicatedStorage | Hands out prepared effects and takes them back.
+local EffectPool = {}
+EffectPool.__index = EffectPool
+
+function EffectPool.new(template: Attachment, size: number)
+	local self = setmetatable({ free = {} :: { Attachment }, template = template }, EffectPool)
+	for _ = 1, size do
+		local copy = template:Clone()
+		copy.Parent = workspace.Terrain
+		table.insert(self.free, copy) --> Built during loading, not during the fight.
+	end
+	return self
+end
+
+function EffectPool:Play(position: Vector3, seconds: number)
+	local item = table.remove(self.free) :: Attachment?
+	if not item then
+		return --> All in use: skip this one rather than stutter.
+	end
+	item.WorldPosition = position
+	for _, child in item:GetChildren() do
+		if child:IsA("ParticleEmitter") then
+			child:Emit((child:GetAttribute("EmitCount") :: number?) or 10) --> Set EmitCount on each emitter in Studio.
+		end
+	end
+	task.delay(seconds, function()
+		table.insert(self.free, item)
+	end)
+end
+
+return EffectPool
+<<<
+@expect After the pool has been built, playing an effect creates no new instances.
+@bug An effect jumps to a new place while still visible. Return it to the pool only after its longest lifetime.
+@try Compare an effect on a real phone with the Micro Profiler open, before and after pooling.

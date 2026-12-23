@@ -1,0 +1,1130 @@
+{
+ "animation/editor": {
+  "title": "Animation Editor",
+  "sum": "Animation Editor allows you to design and publish custom animations on rigs.",
+  "path": "animation/editor",
+  "ref": false
+ },
+ "tutorials/use-case-tutorials/animation/create-an-animation": {
+  "title": "Create character animations",
+  "sum": "The process for using the Animation Editor to create custom character animations.",
+  "path": "tutorials/use-case-tutorials/animation/create-an-animation",
+  "ref": false
+ },
+ "studio/rig-builder": {
+  "title": "Rig Generator",
+  "sum": "The Rig Generator tool lets you insert pre-built character models.",
+  "path": "studio/rig-builder",
+  "ref": false
+ },
+ "animation/curve-editor": {
+  "title": "Curve Editor",
+  "sum": "Curve Editor is a curve-based animation editing interface that lets you see and modify a rig's position and orientation.",
+  "path": "animation/curve-editor",
+  "ref": false
+ },
+ "animation/index": {
+  "title": "Animation in Roblox",
+  "sum": "An overview of all animation tools in Roblox Studio.",
+  "path": "animation",
+  "ref": false
+ },
+ "c:Motor6D": {
+  "title": "Motor6D",
+  "sum": "Creates an animatable joint between two BasePart. Superseded by AnimationConstraint for avatar/character rigs. Motor6D is no longer used by default for player characters when StarterPlayer.AvatarJointUpgrade is enabled.",
+  "path": "reference/engine/classes/Motor6D",
+  "ref": true
+ },
+ "characters/r6-only-to-r15-only": {
+  "title": "Convert games from R6 Only to R15 Only",
+  "sum": "Learn how to change Avatar Settings from R6 Only to R15 Only, and update scripts, animations, tools, and gameplay that assume an R6 player rig.",
+  "path": "characters/r6-only-to-r15-only",
+  "ref": false
+ },
+ "characters/index": {
+  "title": "Characters",
+  "sum": "Characters are interactive models that players control or interact with in games.",
+  "path": "characters",
+  "ref": false
+ },
+ "animation/using": {
+  "title": "Use animations",
+  "sum": "Explains the process of playing animations through scripts, and replacing default animations.",
+  "path": "animation/using",
+  "ref": false
+ },
+ "c:AnimationTrack": {
+  "title": "AnimationTrack",
+  "sum": "Controls the playback of an animation on an Animator.",
+  "path": "reference/engine/classes/AnimationTrack",
+  "ref": true
+ },
+ "c:Animator": {
+  "title": "Animator",
+  "sum": "Responsible for the playback and replication of Animation.",
+  "path": "reference/engine/classes/Animator",
+  "ref": true
+ },
+ "reference/engine/enums/AnimationPriority": {
+  "title": "AnimationPriority",
+  "sum": "The AnimationPriority Enum determines how concurrently-playing AnimationTracks contribute to the final animation.",
+  "path": "reference/engine/enums/AnimationPriority",
+  "ref": true
+ },
+ "animation/events": {
+  "title": "Animation events",
+  "sum": "Animation Events are markers across the timeline span in the Animation Editor.",
+  "path": "animation/events",
+  "ref": false
+ },
+ "animation/graph-editor": {
+  "title": "Animation Graph Editor",
+  "sum": "The animation graph editor is a visual, node-based tool that lets you build complex animation logic.",
+  "path": "animation/graph-editor",
+  "ref": false
+ },
+ "characters/adaptive-animation": {
+  "title": "Adaptive Animation",
+  "sum": "Set up your character rig to support universal sets of animations and emotes.",
+  "path": "characters/adaptive-animation",
+  "ref": false
+ },
+ "c:Humanoid": {
+  "title": "Humanoid",
+  "sum": "A special object that gives models the functionality of a character.",
+  "path": "reference/engine/classes/Humanoid",
+  "ref": true
+ },
+ "physics/network-ownership": {
+  "title": "Network ownership",
+  "sum": "Learn how the Roblox Engine utilizes network ownership to improve physical responsiveness for players.",
+  "path": "physics/network-ownership",
+  "ref": false
+ },
+ "animation/procedural-animation": {
+  "title": "Procedural animation",
+  "sum": "Learn best practices for layering scripted offsets, such as aiming, leaning, and recoil, on top of the poses that an Animator plays.",
+  "path": "animation/procedural-animation",
+  "ref": false
+ },
+ "animation/inverse-kinematics": {
+  "title": "Inverse Kinematics",
+  "sum": "Inverse Kinematics is a technique in computer animation to make characters move and interact with their environment.",
+  "path": "animation/inverse-kinematics",
+  "ref": false
+ },
+ "c:IKControl": {
+  "title": "IKControl",
+  "sum": "Specifies a control to generate a procedural animation pose using Inverse Kinematics.",
+  "path": "reference/engine/classes/IKControl",
+  "ref": true
+ },
+ "c:Camera": {
+  "title": "Camera",
+  "sum": "A class which defines a view of the 3D world.",
+  "path": "reference/engine/classes/Camera",
+  "ref": true
+ },
+ "tutorials/use-case-tutorials/input-and-camera/control-the-users-camera": {
+  "title": "Control the user's camera",
+  "sum": "Explains how to customize the default camera view for a user.",
+  "path": "tutorials/use-case-tutorials/input-and-camera/control-the-users-camera",
+  "ref": false
+ },
+ "c:Player": {
+  "title": "Player",
+  "sum": "An object that represents a presently connected client to the experience.",
+  "path": "reference/engine/classes/Player",
+  "ref": true
+ },
+ "c:UserInputService": {
+  "title": "UserInputService",
+  "sum": "UserInputService is primarily used to detect the input types available on a user's device, as well as detect input events.",
+  "path": "reference/engine/classes/UserInputService",
+  "ref": true
+ },
+ "c:RunService": {
+  "title": "RunService",
+  "sum": "Service responsible for all runtime activity and progression of time.",
+  "path": "reference/engine/classes/RunService",
+  "ref": true
+ },
+ "reference/engine/datatypes/CFrame": {
+  "title": "CFrame",
+  "sum": "A data type that represents both a 3D position and orientation.",
+  "path": "reference/engine/datatypes/CFrame",
+  "ref": true
+ },
+ "reference/engine/libraries/math": {
+  "title": "math",
+  "sum": "A library of math functions.",
+  "path": "reference/engine/libraries/math",
+  "ref": true
+ },
+ "c:TweenService": {
+  "title": "TweenService",
+  "sum": "Used to create Tween which interpolate, or tween, the properties of instances.",
+  "path": "reference/engine/classes/TweenService",
+  "ref": true
+ },
+ "reference/engine/datatypes/TweenInfo": {
+  "title": "TweenInfo",
+  "sum": "Stores parameters for Tween.",
+  "path": "reference/engine/datatypes/TweenInfo",
+  "ref": true
+ },
+ "resources/modules/event-sequencer": {
+  "title": "Event Sequencer",
+  "sum": "Event Sequencer is a powerful framework for building live, cross-server events and cutscenes.",
+  "path": "resources/modules/event-sequencer",
+  "ref": false
+ },
+ "c:ContextActionService": {
+  "title": "ContextActionService",
+  "sum": "A service used to bind user input to contextual actions.",
+  "path": "reference/engine/classes/ContextActionService",
+  "ref": true
+ },
+ "reference/engine/datatypes/Vector3": {
+  "title": "Vector3",
+  "sum": "Represents a 3D value with a direction and magnitude.",
+  "path": "reference/engine/datatypes/Vector3",
+  "ref": true
+ },
+ "c:Players": {
+  "title": "Players",
+  "sum": "A service that contains presently connected Player objects.",
+  "path": "reference/engine/classes/Players",
+  "ref": true
+ },
+ "reference/engine/classes/WorldRoot": {
+  "title": "WorldRoot",
+  "sum": "Base class for handling physics simulation and 3D spatial queries.",
+  "path": "reference/engine/classes/WorldRoot",
+  "ref": true
+ },
+ "reference/engine/datatypes/OverlapParams": {
+  "title": "OverlapParams",
+  "sum": "Stores parameters used in boundary-querying functions.",
+  "path": "reference/engine/datatypes/OverlapParams",
+  "ref": true
+ },
+ "tutorials/curriculums/gameplay-scripting/detect-hits": {
+  "title": "Detect hits",
+  "sum": "Explains how hit detection works in a laser tag game.",
+  "path": "tutorials/curriculums/gameplay-scripting/detect-hits",
+  "ref": false
+ },
+ "scripting/attributes": {
+  "title": "Properties and attributes",
+  "sum": "How to use scripts to manipulate object properties and attributes.",
+  "path": "scripting/attributes",
+  "ref": false
+ },
+ "tutorials/curriculums/gameplay-scripting/spawn-respawn": {
+  "title": "Spawn and respawn",
+  "sum": "Explains how spawning and respawning works in a laser tag game.",
+  "path": "tutorials/curriculums/gameplay-scripting/spawn-respawn",
+  "ref": false
+ },
+ "c:BasePart": {
+  "title": "BasePart",
+  "sum": "The abstract base class for in-world objects that physically interact.",
+  "path": "reference/engine/classes/BasePart",
+  "ref": true
+ },
+ "c:LinearVelocity": {
+  "title": "LinearVelocity",
+  "sum": "Applies force on an assembly to maintain a constant linear velocity.",
+  "path": "reference/engine/classes/LinearVelocity",
+  "ref": true
+ },
+ "reference/engine/libraries/task": {
+  "title": "task",
+  "sum": "Allows for functions and threads to be coordinated with the engine's scheduler.",
+  "path": "reference/engine/libraries/task",
+  "ref": true
+ },
+ "input/index": {
+  "title": "Input",
+  "sum": "Summary of cross-platform input on Roblox and implementation guidelines.",
+  "path": "input",
+  "ref": false
+ },
+ "scripting/debounce": {
+  "title": "Debounce patterns",
+  "sum": "Debounce patterns are coding techniques that prevent a function from running too many times.",
+  "path": "scripting/debounce",
+  "ref": false
+ },
+ "reference/engine/libraries/os": {
+  "title": "os",
+  "sum": "This library provides functions related to time and date.",
+  "path": "reference/engine/libraries/os",
+  "ref": true
+ },
+ "scripting/module": {
+  "title": "Reuse code",
+  "sum": "How to use module scripts to reuse code.",
+  "path": "scripting/module",
+  "ref": false
+ },
+ "scripting/events/remote": {
+  "title": "Remote events and callbacks",
+  "sum": "Remote network events and callbacks allow for back-and-forth communication across the client-server boundary.",
+  "path": "scripting/events/remote",
+  "ref": false
+ },
+ "scripting/security/security-tactics": {
+  "title": "Security and cheat mitigation tactics",
+  "sum": "Explore security tactics and cheat mitigation tactics for Roblox games.",
+  "path": "scripting/security/security-tactics",
+  "ref": false
+ },
+ "c:Highlight": {
+  "title": "Highlight",
+  "sum": "A visual effect which you can use to call attention to a specific object within an experience.",
+  "path": "reference/engine/classes/Highlight",
+  "ref": true
+ },
+ "environment/post-processing-effects": {
+  "title": "Post-processing effects",
+  "sum": "Post-processing effects are customizable filters that quickly enrich the visuals of a game.",
+  "path": "environment/post-processing-effects",
+  "ref": false
+ },
+ "tutorials/curriculums/gameplay-scripting/add-rounds": {
+  "title": "Add rounds",
+  "sum": "Explains how to implement round-based behavior.",
+  "path": "tutorials/curriculums/gameplay-scripting/add-rounds",
+  "ref": false
+ },
+ "tutorials/curriculums/gameplay-scripting/create-teams": {
+  "title": "Create teams",
+  "sum": "Explains how separate players into teams as they join a game.",
+  "path": "tutorials/curriculums/gameplay-scripting/create-teams",
+  "ref": false
+ },
+ "players/teams": {
+  "title": "Implement teams",
+  "sum": "The Teams service allows you assign players to different teams within your game.",
+  "path": "players/teams",
+  "ref": false
+ },
+ "projects/teleport": {
+  "title": "Teleport between places",
+  "sum": "Explains how to use TeleportService to teleport users between different places in your game.",
+  "path": "projects/teleport",
+  "ref": false
+ },
+ "cloud-services/memory-stores/queue": {
+  "title": "Memory store queue",
+  "sum": "Explains how to implement the queue data structure for memory stores.",
+  "path": "cloud-services/memory-stores/queue",
+  "ref": false
+ },
+ "cloud-services/memory-stores/sorted-map": {
+  "title": "Memory store sorted map",
+  "sum": "Explains how to implement the sorted map data structure for memory stores.",
+  "path": "cloud-services/memory-stores/sorted-map",
+  "ref": false
+ },
+ "c:TeleportService": {
+  "title": "TeleportService",
+  "sum": "Enables transporting Player between places and servers. For more information on how to teleport players between servers, see Teleport between places.",
+  "path": "reference/engine/classes/TeleportService",
+  "ref": true
+ },
+ "characters/appearance": {
+  "title": "Character appearance",
+  "sum": "Customize your in-game character appearance and properties.",
+  "path": "characters/appearance",
+  "ref": false
+ },
+ "c:HumanoidDescription": {
+  "title": "HumanoidDescription",
+  "sum": "Describes the appearance of a Humanoid character including body parts, accessories, colors, scales, animations, and emotes.",
+  "path": "reference/engine/classes/HumanoidDescription",
+  "ref": true
+ },
+ "reference/engine/datatypes/PhysicalProperties": {
+  "title": "PhysicalProperties",
+  "sum": "Describes properties that affect the physical behavior of a BasePart.",
+  "path": "reference/engine/datatypes/PhysicalProperties",
+  "ref": true
+ },
+ "physics/assemblies": {
+  "title": "Assemblies",
+  "sum": "Explains physical assemblies and how they behave in Roblox's rigid body physics engine.",
+  "path": "physics/assemblies",
+  "ref": false
+ },
+ "c:WeldConstraint": {
+  "title": "WeldConstraint",
+  "sum": "Connects two BasePart together such that their relative position and orientation remain the same.",
+  "path": "reference/engine/classes/WeldConstraint",
+  "ref": true
+ },
+ "c:RemoteEvent": {
+  "title": "RemoteEvent",
+  "sum": "An object which facilitates asynchronous, one-way communication across the client-server boundary. Scripts firing a RemoteEvent do not yield.",
+  "path": "reference/engine/classes/RemoteEvent",
+  "ref": true
+ },
+ "luau/index": {
+  "title": "Luau",
+  "sum": "Luau is the scripting language creators use in Roblox Studio.",
+  "path": "luau",
+  "ref": false
+ },
+ "tutorials/fundamentals/coding-1/create-a-script": {
+  "title": "Create a script",
+  "sum": "Learn how to create a script in Roblox Studio using Luau. Great for beginners interested in coding or computer science on Roblox.",
+  "path": "tutorials/fundamentals/coding-1/create-a-script",
+  "ref": false
+ },
+ "scripting/locations": {
+  "title": "Script types and locations",
+  "sum": "How scripts run in Roblox, and how location impacts that behavior.",
+  "path": "scripting/locations",
+  "ref": false
+ },
+ "luau/variables": {
+  "title": "Variables",
+  "sum": "A name that holds a value.",
+  "path": "luau/variables",
+  "ref": false
+ },
+ "luau/scope": {
+  "title": "Scope",
+  "sum": "The scope of a variable or function is the block of code that can access it.",
+  "path": "luau/scope",
+  "ref": false
+ },
+ "tutorials/curriculums/coding/work-with-variables": {
+  "title": "Work with variables",
+  "sum": "Explains how to work with variables to create a story game.",
+  "path": "tutorials/curriculums/coding/work-with-variables",
+  "ref": false
+ },
+ "luau/strings": {
+  "title": "Strings",
+  "sum": "A sequence of characters, such as letters, numbers, and symbols.",
+  "path": "luau/strings",
+  "ref": false
+ },
+ "luau/numbers": {
+  "title": "Numbers",
+  "sum": "A double-precision floating-point number.",
+  "path": "luau/numbers",
+  "ref": false
+ },
+ "luau/nil": {
+  "title": "Nil",
+  "sum": "Data type representing non-existence or nothingness.",
+  "path": "luau/nil",
+  "ref": false
+ },
+ "luau/functions": {
+  "title": "Functions",
+  "sum": "Functions are blocks of code that can execute multiple times on command.",
+  "path": "luau/functions",
+  "ref": false
+ },
+ "luau/tuples": {
+  "title": "Tuples",
+  "sum": "Tuples are lists of values.",
+  "path": "luau/tuples",
+  "ref": false
+ },
+ "tutorials/fundamentals/coding-2/code-a-function": {
+  "title": "Code a function",
+  "sum": "What a function is, and how to code a function in Luau",
+  "path": "tutorials/fundamentals/coding-2/code-a-function",
+  "ref": false
+ },
+ "luau/tables": {
+  "title": "Tables",
+  "sum": "Data type which can store multiple values of any non-nil type, including booleans, numbers, strings, functions, and other tables.",
+  "path": "luau/tables",
+  "ref": false
+ },
+ "reference/engine/libraries/table": {
+  "title": "table",
+  "sum": "A library of table functions.",
+  "path": "reference/engine/libraries/table",
+  "ref": true
+ },
+ "tutorials/fundamentals/coding-5/intro-to-dictionaries": {
+  "title": "Intro to dictionaries",
+  "sum": "Learn how to use a dictionary table to tag values within data sets.",
+  "path": "tutorials/fundamentals/coding-5/intro-to-dictionaries",
+  "ref": false
+ },
+ "luau/control-structures": {
+  "title": "Control structures",
+  "sum": "Control structures are statements that manage the flow of Luau code execution.",
+  "path": "luau/control-structures",
+  "ref": false
+ },
+ "tutorials/fundamentals/coding-4/intro-to-for-loops": {
+  "title": "Intro to for loops",
+  "sum": "Use for loops to repeat code in this lesson for Luau. This lesson explains how for loops work and includes practice scripts.",
+  "path": "tutorials/fundamentals/coding-4/intro-to-for-loops",
+  "ref": false
+ },
+ "luau/booleans": {
+  "title": "Booleans",
+  "sum": "Data type having a value of either true or false.",
+  "path": "luau/booleans",
+  "ref": false
+ },
+ "luau/operators": {
+  "title": "Operators",
+  "sum": "Operators are symbols for performing an operation or conditional evaluation.",
+  "path": "luau/operators",
+  "ref": false
+ },
+ "tutorials/fundamentals/coding-3/intro-to-if-statements": {
+  "title": "Intro to if statements",
+  "sum": "Learn how to code if statements in Luau.",
+  "path": "tutorials/fundamentals/coding-3/intro-to-if-statements",
+  "ref": false
+ },
+ "scripting/events/index": {
+  "title": "Events",
+  "sum": "Provides an overview of events and a summary of Roblox's built-in events.",
+  "path": "scripting/events",
+  "ref": false
+ },
+ "scripting/events/bindable": {
+  "title": "Bindable events and callbacks",
+  "sum": "Bindable events and callbacks allow for back-and-forth communication on the same side of the client-server boundary.",
+  "path": "scripting/events/bindable",
+  "ref": false
+ },
+ "tutorials/fundamentals/coding-6/intro-to-module-scripts": {
+  "title": "Intro to module scripts",
+  "sum": "Learn key concepts around organizing and reusing code in Roblox with modular scripts.",
+  "path": "tutorials/fundamentals/coding-6/intro-to-module-scripts",
+  "ref": false
+ },
+ "c:ModuleScript": {
+  "title": "ModuleScript",
+  "sum": "A script type that runs once when Global.LuaGlobals.require() is called with it. Returns exactly one value, usually a table of functions, to used by other scripts. Useful for compartmentalizing code.",
+  "path": "reference/engine/classes/ModuleScript",
+  "ref": true
+ },
+ "scripting/security/client-server-boundary": {
+  "title": "Securing the client-server boundary",
+  "sum": "Best practices client-server actions to protect your game from attack vectors.",
+  "path": "scripting/security/client-server-boundary",
+  "ref": false
+ },
+ "c:RemoteFunction": {
+  "title": "RemoteFunction",
+  "sum": "An object which facilitates synchronous, two-way communication across the client-server boundary. Scripts invoking a RemoteFunction yield until they receive a response from the recipient.",
+  "path": "reference/engine/classes/RemoteFunction",
+  "ref": true
+ },
+ "tutorials/curriculums/coding/next-steps": {
+  "title": "Next steps",
+  "sum": "Explains ways to continue learning about coding in Studio.",
+  "path": "tutorials/curriculums/coding/next-steps",
+  "ref": false
+ },
+ "projects/client-server": {
+  "title": "Client-server runtime",
+  "sum": "An overview of the client-server model in Roblox.",
+  "path": "projects/client-server",
+  "ref": false
+ },
+ "projects/server-authority/index": {
+  "title": "Server authority model",
+  "sum": "The server authority model lets you build responsive cheat-free competitive games such as FPS, racing, sports, and combat.",
+  "path": "projects/server-authority",
+  "ref": false
+ },
+ "scripting/services": {
+  "title": "Services",
+  "sum": "Services provide pre-built functionality in the Roblox Engine.",
+  "path": "scripting/services",
+  "ref": false
+ },
+ "reference/engine/classes/ServiceProvider": {
+  "title": "ServiceProvider",
+  "sum": "A ServiceProvider is an abstract class, which stores, and provides certain singleton classes, depending on what inherited class you are using its members with.",
+  "path": "reference/engine/classes/ServiceProvider",
+  "ref": true
+ },
+ "reference/engine/globals/RobloxGlobals": {
+  "title": "Roblox globals",
+  "sum": "Built-in functions and constants unique to Roblox.",
+  "path": "reference/engine/globals/RobloxGlobals",
+  "ref": true
+ },
+ "luau/metatables": {
+  "title": "Metatables",
+  "sum": "Metatables attach powerful metamethods to tables, allowing for manipulation like indexing, addition, and concatenation.",
+  "path": "luau/metatables",
+  "ref": false
+ },
+ "luau/type-checking": {
+  "title": "Type checking",
+  "sum": "Luau uses gradual typing through the use of type annotations and inference.",
+  "path": "luau/type-checking",
+  "ref": false
+ },
+ "reference/engine/globals/LuaGlobals": {
+  "title": "Luau globals",
+  "sum": "A list of functions and variables that are native to Luau.",
+  "path": "reference/engine/globals/LuaGlobals",
+  "ref": true
+ },
+ "cloud-services/data-stores/best-practices": {
+  "title": "Best practices for data stores",
+  "sum": "Design, operate, and scale reliable data stores for your experience.",
+  "path": "cloud-services/data-stores/best-practices",
+  "ref": false
+ },
+ "cloud-services/data-stores/error-codes-and-limits": {
+  "title": "Data store error codes and limits",
+  "sum": "Error codes you might encounter and limits you might hit when using data stores (DataStores) to store data.",
+  "path": "cloud-services/data-stores/error-codes-and-limits",
+  "ref": false
+ },
+ "studio/debugging": {
+  "title": "Debugging",
+  "sum": "Debugging tools help you resolve errors and inspect scripts line-by-line as they run.",
+  "path": "studio/debugging",
+  "ref": false
+ },
+ "studio/output": {
+  "title": "Output",
+  "sum": "The Output window in Roblox Studio displays error messages, calls to print(), and calls to warn().",
+  "path": "studio/output",
+  "ref": false
+ },
+ "studio/developer-console": {
+  "title": "Developer Console",
+  "sum": "Developer Console is a tool for debugging your game during testing or in production.",
+  "path": "studio/developer-console",
+  "ref": false
+ },
+ "studio/testing-modes": {
+  "title": "Studio testing modes",
+  "sum": "Explore the built-in Studio testing modes for games.",
+  "path": "studio/testing-modes",
+  "ref": false
+ },
+ "performance-optimization/index": {
+  "title": "Performance optimization",
+  "sum": "Introduces the performance optimization process for games on Roblox.",
+  "path": "performance-optimization",
+  "ref": false
+ },
+ "performance-optimization/improve": {
+  "title": "Improve performance",
+  "sum": "Lists common performance problems and steps to mitigate them.",
+  "path": "performance-optimization/improve",
+  "ref": false
+ },
+ "performance-optimization/microprofiler/index": {
+  "title": "MicroProfiler",
+  "sum": "The MicroProfiler is a Studio and client tool for optimizing your games on Roblox.",
+  "path": "performance-optimization/microprofiler",
+  "ref": false
+ },
+ "studio/optimization/scriptprofiler": {
+  "title": "Script Profiler",
+  "sum": "Script Profiler is a tool within the Developer Console that records profiling sessions of all running scripts.",
+  "path": "studio/optimization/scriptprofiler",
+  "ref": false
+ },
+ "performance-optimization/monitor": {
+  "title": "Monitor performance",
+  "sum": "Explains how to use the Performance Dashboard to monitor your games.",
+  "path": "performance-optimization/monitor",
+  "ref": false
+ },
+ "studio/optimization/memory-usage": {
+  "title": "Memory usage",
+  "sum": "Use Memory and Luau Heap tools within the Developer Console to monitor the memory usage of your game.",
+  "path": "studio/optimization/memory-usage",
+  "ref": false
+ },
+ "scripting/security/defensive-design": {
+  "title": "Defensive design tactics",
+  "sum": "Understand fundamentals of design that help prevent cheaters and exploiters from ruining the playing experience.",
+  "path": "scripting/security/defensive-design",
+  "ref": false
+ },
+ "scripting/security/server-side-detection": {
+  "title": "Server-side detection and consequencing",
+  "sum": "Find ways to respond to abusive looking behavior and respond accordingly.",
+  "path": "scripting/security/server-side-detection",
+  "ref": false
+ },
+ "cloud-services/data-stores/index": {
+  "title": "Data stores",
+  "sum": "How to implement data stores (DataStores) to store persistent data.",
+  "path": "cloud-services/data-stores",
+  "ref": false
+ },
+ "tutorials/use-case-tutorials/data-storage/save-player-data": {
+  "title": "Save player data with standard data stores",
+  "sum": "Create basic standard data stores to save, store, and load player data.",
+  "path": "tutorials/use-case-tutorials/data-storage/save-player-data",
+  "ref": false
+ },
+ "physics/units": {
+  "title": "Roblox units",
+  "sum": "Explore the physical units used in Roblox and how they convert to metric units.",
+  "path": "physics/units",
+  "ref": false
+ },
+ "input/input-action-system": {
+  "title": "Input Action System",
+  "sum": "The cross-platform Input Action System lets you connect actions and arrange bindings across various hardware inputs at edit time.",
+  "path": "input/input-action-system",
+  "ref": false
+ },
+ "input/mobile": {
+  "title": "Mobile input",
+  "sum": "Explains Roblox support for mobile devices.",
+  "path": "input/mobile",
+  "ref": false
+ },
+ "input/mouse-and-keyboard": {
+  "title": "Mouse and keyboard input",
+  "sum": "Explains Roblox support for computer mice and keyboards.",
+  "path": "input/mouse-and-keyboard",
+  "ref": false
+ },
+ "reference/engine/enums/HumanoidStateType": {
+  "title": "HumanoidStateType",
+  "sum": "Describes the physics control states within the Humanoid.",
+  "path": "reference/engine/enums/HumanoidStateType",
+  "ref": true
+ },
+ "physics/constraints/linear-velocity": {
+  "title": "LinearVelocity",
+  "sum": "The LinearVelocity constraint applies force on an assembly to maintain a constant velocity along a 3D vector, line, or 2D plane.",
+  "path": "physics/constraints/linear-velocity",
+  "ref": false
+ },
+ "physics/mover-constraints": {
+  "title": "Mover constraints",
+  "sum": "Mover constraints apply force or torque to move one or more assemblies.",
+  "path": "physics/mover-constraints",
+  "ref": false
+ },
+ "effects/trails": {
+  "title": "Trails",
+  "sum": "Trails create visual motion effects as an object moves through space.",
+  "path": "effects/trails",
+  "ref": false
+ },
+ "c:VectorForce": {
+  "title": "VectorForce",
+  "sum": "Applies constant force to an assembly.",
+  "path": "reference/engine/classes/VectorForce",
+  "ref": true
+ },
+ "reference/engine/datatypes/RaycastParams": {
+  "title": "RaycastParams",
+  "sum": "A container for parameters used in raycasting operations.",
+  "path": "reference/engine/datatypes/RaycastParams",
+  "ref": true
+ },
+ "reference/engine/datatypes/RaycastResult": {
+  "title": "RaycastResult",
+  "sum": "Stores results from a raycast operation.",
+  "path": "reference/engine/datatypes/RaycastResult",
+  "ref": true
+ },
+ "tutorials/use-case-tutorials/scripting/intermediate-scripting/hit-detection-with-lasers": {
+  "title": "Hit detection with lasers",
+  "sum": "The process for casting a laser from a blaster and detecting collision.",
+  "path": "tutorials/use-case-tutorials/scripting/intermediate-scripting/hit-detection-with-lasers",
+  "ref": false
+ },
+ "physics/constraints/vector-force": {
+  "title": "VectorForce",
+  "sum": "The VectorForce constraint applies constant linear force on an assembly.",
+  "path": "physics/constraints/vector-force",
+  "ref": false
+ },
+ "c:Workspace": {
+  "title": "Workspace",
+  "sum": "Workspace houses 3D objects which are rendered to the 3D world. Objects not descending from it will not be rendered or physically interact with the world.",
+  "path": "reference/engine/classes/Workspace",
+  "ref": true
+ },
+ "animation/graph-editor-state-machine": {
+  "title": "Graph Editor state machines",
+  "sum": "Use state machines in the Animation Graph Editor to organize state-driven animations and control how they transition.",
+  "path": "animation/graph-editor-state-machine",
+  "ref": false
+ },
+ "characters/character-controller-library/index": {
+  "title": "Character Controller Library",
+  "sum": "The Character Controller Library (CCL) is a modular framework for building character movement and behaviors through attributes and Luau scripts.",
+  "path": "characters/character-controller-library",
+  "ref": false
+ },
+ "physics/constraints/align-orientation": {
+  "title": "AlignOrientation",
+  "sum": "The AlignOrientation constraint applies torque to align two attachments, or to align one attachment with a goal orientation.",
+  "path": "physics/constraints/align-orientation",
+  "ref": false
+ },
+ "c:ControllerManager": {
+  "title": "ControllerManager",
+  "sum": "Manages simulated motion control for its assigned ControllerManager.RootPart .",
+  "path": "reference/engine/classes/ControllerManager",
+  "ref": true
+ },
+ "scripting/security/network-ownership": {
+  "title": "Network ownership, movement validation, and physics",
+  "sum": "Learn about network ownership and its relationship to assemblies, physics, and more.",
+  "path": "scripting/security/network-ownership",
+  "ref": false
+ },
+ "ui/viewport-frames": {
+  "title": "Viewport frames",
+  "sum": "ViewportFrames use a camera to render 3D objects into a 2D viewport.",
+  "path": "ui/viewport-frames",
+  "ref": false
+ },
+ "c:WorldModel": {
+  "title": "WorldModel",
+  "sum": "Extends limited physics to its children.",
+  "path": "reference/engine/classes/WorldModel",
+  "ref": true
+ },
+ "tutorials/use-case-tutorials/ui/create-hud-meters": {
+  "title": "Create HUD meters",
+  "sum": "Learn how to build a custom HUD meter to replace the default character health meter.",
+  "path": "tutorials/use-case-tutorials/ui/create-hud-meters",
+  "ref": false
+ },
+ "ui/on-screen-containers": {
+  "title": "On-screen UI containers",
+  "sum": "Learn how to display UI objects on a user's screen.",
+  "path": "ui/on-screen-containers",
+  "ref": false
+ },
+ "ui/position-and-size": {
+  "title": "Position and size UI objects",
+  "sum": "Explains the process of positioning, sizing, and ordering UI objects on a player's screen.",
+  "path": "ui/position-and-size",
+  "ref": false
+ },
+ "ui/frames": {
+  "title": "Frames",
+  "sum": "Frames are basic containers for UI objects.",
+  "path": "ui/frames",
+  "ref": false
+ },
+ "ui/size-modifiers": {
+  "title": "Size modifiers and constraints",
+  "sum": "Explains how use size modifiers and size constraints with user interface objects.",
+  "path": "ui/size-modifiers",
+  "ref": false
+ },
+ "ui/list-flex-layouts": {
+  "title": "List and flex layouts",
+  "sum": "How to use list layouts and flex settings for highly responsive user interfaces.",
+  "path": "ui/list-flex-layouts",
+  "ref": false
+ },
+ "ui/grid-table-layouts": {
+  "title": "Grid and table layouts",
+  "sum": "How to use grid and table layouts for highly structured user interfaces.",
+  "path": "ui/grid-table-layouts",
+  "ref": false
+ },
+ "ui/scrolling-frames": {
+  "title": "Scrolling frames",
+  "sum": "ScrollingFrames feature built-in scrolling interactivity and are ideal for displaying a lot of information in a confined space.",
+  "path": "ui/scrolling-frames",
+  "ref": false
+ },
+ "c:UIPadding": {
+  "title": "UIPadding",
+  "sum": "Applies padding to the borders of the parent GuiObject.",
+  "path": "reference/engine/classes/UIPadding",
+  "ref": true
+ },
+ "ui/appearance-modifiers": {
+  "title": "UI appearance modifiers",
+  "sum": "Explains how to use appearance modifiers to customize basic user interface objects.",
+  "path": "ui/appearance-modifiers",
+  "ref": false
+ },
+ "c:UIStroke": {
+  "title": "UIStroke",
+  "sum": "Applies an outline to text or a UI border.",
+  "path": "reference/engine/classes/UIStroke",
+  "ref": true
+ },
+ "c:UIGradient": {
+  "title": "UIGradient",
+  "sum": "Applies a color and transparency gradient to the parent GuiObject.",
+  "path": "reference/engine/classes/UIGradient",
+  "ref": true
+ },
+ "ui/styling/index": {
+  "title": "UI styling",
+  "sum": "Explore how stylesheets let you declare and globally apply overrides to UI instance properties.",
+  "path": "ui/styling",
+  "ref": false
+ },
+ "ui/animation": {
+  "title": "UI animation/tweens",
+  "sum": "Explains how to animate GuiObjects using the process of tweening.",
+  "path": "ui/animation",
+  "ref": false
+ },
+ "reference/engine/enums/EasingStyle": {
+  "title": "EasingStyle",
+  "sum": "Enum used with TweenInfo to control the motion of a Tween.",
+  "path": "reference/engine/enums/EasingStyle",
+  "ref": true
+ },
+ "ui/buttons": {
+  "title": "Text & image buttons",
+  "sum": "Buttons allow players to prompt an action.",
+  "path": "ui/buttons",
+  "ref": false
+ },
+ "tutorials/use-case-tutorials/ui/interactive-ui": {
+  "title": "Create interactive UI",
+  "sum": "Learn how to build interactive UI and connect stateful scripts to power it.",
+  "path": "tutorials/use-case-tutorials/ui/interactive-ui",
+  "ref": false
+ },
+ "c:GuiButton": {
+  "title": "GuiButton",
+  "sum": "An abstract class for interactive 2D user interface elements.",
+  "path": "reference/engine/classes/GuiButton",
+  "ref": true
+ },
+ "c:GuiService": {
+  "title": "GuiService",
+  "sum": "Offers numerous properties and methods for working with GuiObject, player preferences, and other UI‑related tasks.",
+  "path": "reference/engine/classes/GuiService",
+  "ref": true
+ },
+ "c:ViewportFrame": {
+  "title": "ViewportFrame",
+  "sum": "GuiObject that renders 3D objects inside its bounds.",
+  "path": "reference/engine/classes/ViewportFrame",
+  "ref": true
+ },
+ "tutorials/use-case-tutorials/ui/create-a-score-bar": {
+  "title": "Create score bars",
+  "sum": "The process for creating a score bar UI that displays current player information.",
+  "path": "tutorials/use-case-tutorials/ui/create-a-score-bar",
+  "ref": false
+ },
+ "c:GuiObject": {
+  "title": "GuiObject",
+  "sum": "An abstract class for all 2D user interface objects.",
+  "path": "reference/engine/classes/GuiObject",
+  "ref": true
+ },
+ "c:TextLabel": {
+  "title": "TextLabel",
+  "sum": "A 2D user interface element that displays non-interactive text.",
+  "path": "reference/engine/classes/TextLabel",
+  "ref": true
+ },
+ "effects/particle-emitters": {
+  "title": "Particle emitters",
+  "sum": "Particle emitters emit 2D images to simulate special effects like fire, smoke, and sparks.",
+  "path": "effects/particle-emitters",
+  "ref": false
+ },
+ "c:ParticleEmitter": {
+  "title": "ParticleEmitter",
+  "sum": "A special object that emits customizable 2D particles into the world.",
+  "path": "reference/engine/classes/ParticleEmitter",
+  "ref": true
+ },
+ "tutorials/use-case-tutorials/vfx/basic-particle-effects": {
+  "title": "Basic particle effects",
+  "sum": "The process of creating particles to elevate the visual effects in your game.",
+  "path": "tutorials/use-case-tutorials/vfx/basic-particle-effects",
+  "ref": false
+ },
+ "c:Attachment": {
+  "title": "Attachment",
+  "sum": "Defines a point and orientation relative to an ancestor PVInstance, Bone, or another Attachment.",
+  "path": "reference/engine/classes/Attachment",
+  "ref": true
+ },
+ "c:PointLight": {
+  "title": "PointLight",
+  "sum": "A light source that emits illumination from a single point.",
+  "path": "reference/engine/classes/PointLight",
+  "ref": true
+ },
+ "c:Trail": {
+  "title": "Trail",
+  "sum": "Used to create a trail effect between two attachments.",
+  "path": "reference/engine/classes/Trail",
+  "ref": true
+ },
+ "tutorials/use-case-tutorials/vfx/use-particles-for-explosions": {
+  "title": "Create explosions with VFX",
+  "sum": "The process for creating a trap that emits a burst of particles when it kills a player.",
+  "path": "tutorials/use-case-tutorials/vfx/use-particles-for-explosions",
+  "ref": false
+ },
+ "c:Debris": {
+  "title": "Debris",
+  "sum": "Allows scheduling the guaranteed destruction of an object without yielding.",
+  "path": "reference/engine/classes/Debris",
+  "ref": true
+ },
+ "c:Part": {
+  "title": "Part",
+  "sum": "A common type of BasePart that comes in different primitive shapes.",
+  "path": "reference/engine/classes/Part",
+  "ref": true
+ },
+ "tutorials/use-case-tutorials/vfx/custom-particle-effects": {
+  "title": "Custom particle effects",
+  "sum": "The process for creating a multicolor plume of smoke from an active volcano.",
+  "path": "tutorials/use-case-tutorials/vfx/custom-particle-effects",
+  "ref": false
+ },
+ "tutorials/use-case-tutorials/lighting/create-flickering-lights": {
+  "title": "Create flickering lights",
+  "sum": "Explains the process of creating flickering local light sources in your game.",
+  "path": "tutorials/use-case-tutorials/lighting/create-flickering-lights",
+  "ref": false
+ },
+ "effects/beams": {
+  "title": "Beams",
+  "sum": "Beams create a visual, animatable effect between two attachments.",
+  "path": "effects/beams",
+  "ref": false
+ },
+ "c:Beam": {
+  "title": "Beam",
+  "sum": "Connects two Attachment by drawing a texture between them.",
+  "path": "reference/engine/classes/Beam",
+  "ref": true
+ },
+ "c:ColorCorrectionEffect": {
+  "title": "ColorCorrectionEffect",
+  "sum": "Adjusts color-related properties of the rendered world like saturation, tint, brightness, and contrast.",
+  "path": "reference/engine/classes/ColorCorrectionEffect",
+  "ref": true
+ },
+ "c:BloomEffect": {
+  "title": "BloomEffect",
+  "sum": "Simulates the camera viewing a very bright light.",
+  "path": "reference/engine/classes/BloomEffect",
+  "ref": true
+ },
+ "c:DepthOfFieldEffect": {
+  "title": "DepthOfFieldEffect",
+  "sum": "Simulates a camera lens by blurring parts of a scene not in focus.",
+  "path": "reference/engine/classes/DepthOfFieldEffect",
+  "ref": true
+ },
+ "c:BlurEffect": {
+  "title": "BlurEffect",
+  "sum": "Applies a blur to the entire game world.",
+  "path": "reference/engine/classes/BlurEffect",
+  "ref": true
+ },
+ "c:UnreliableRemoteEvent": {
+  "title": "UnreliableRemoteEvent",
+  "sum": "An object which facilitates asynchronous, unordered and unreliable, one-way communication across the client-server boundary. Scripts firing a UnreliableRemoteEvent do not yield.",
+  "path": "reference/engine/classes/UnreliableRemoteEvent",
+  "ref": true
+ },
+ "effects/highlighting": {
+  "title": "Highlighting objects",
+  "sum": "Highlighting objects lets you call attention to specific objects within your game.",
+  "path": "effects/highlighting",
+  "ref": false
+ },
+ "ui/in-experience-containers": {
+  "title": "In-game UI containers",
+  "sum": "In-game UI containers hold SurfaceGuis, BillboardGuis, and GuiObjects that you want to display in the 3D space.",
+  "path": "ui/in-experience-containers",
+  "ref": false
+ },
+ "performance-optimization/test-on-hardware": {
+  "title": "Test on hardware",
+  "sum": "Explains why and how to test your game on real devices to catch performance and usability issues before your players do.",
+  "path": "performance-optimization/test-on-hardware",
+  "ref": false
+ },
+ "ui/proximity-prompts": {
+  "title": "Proximity prompts",
+  "sum": "Proximity Prompts allow users to trigger actions when they approach objects in the 3D space.",
+  "path": "ui/proximity-prompts",
+  "ref": false
+ },
+ "tutorials/use-case-tutorials/ui/proximity-prompts": {
+  "title": "Proximity prompts",
+  "sum": "The process for creating an interactive prompt that triggers an action on user input.",
+  "path": "tutorials/use-case-tutorials/ui/proximity-prompts",
+  "ref": false
+ },
+ "c:ProximityPrompt": {
+  "title": "ProximityPrompt",
+  "sum": "An object that lets you prompt players to interact with an object in the 3D world.",
+  "path": "reference/engine/classes/ProximityPrompt",
+  "ref": true
+ },
+ "characters/pathfinding": {
+  "title": "Pathfinding",
+  "sum": "Pathfinding is the process of moving a character or object (agent) along a logical path to reach a destination.",
+  "path": "characters/pathfinding",
+  "ref": false
+ },
+ "c:PathfindingService": {
+  "title": "PathfindingService",
+  "sum": "Used to find logical paths between two points.",
+  "path": "reference/engine/classes/PathfindingService",
+  "ref": true
+ },
+ "resources/npc-kit": {
+  "title": "NPC kit",
+  "sum": "The NPC Kit provides several pre-built, customizable NPCs for use in any game.",
+  "path": "resources/npc-kit",
+  "ref": false
+ },
+ "production/monetization/index": {
+  "title": "Monetization",
+  "sum": "Monetization is a part of Roblox's overall structure to provide value to creators.",
+  "path": "production/monetization",
+  "ref": false
+ },
+ "c:MarketplaceService": {
+  "title": "MarketplaceService",
+  "sum": "The service responsible for in-experience transactions.",
+  "path": "reference/engine/classes/MarketplaceService",
+  "ref": true
+ },
+ "reference/engine/datatypes/Random": {
+  "title": "Random",
+  "sum": "Generates pseudorandom numbers and directions.",
+  "path": "reference/engine/datatypes/Random",
+  "ref": true
+ },
+ "c:AlignPosition": {
+  "title": "AlignPosition",
+  "sum": "Constraint which applies force to move two attachments together, or to move one attachment to a goal position.",
+  "path": "reference/engine/classes/AlignPosition",
+  "ref": true
+ }
+}

@@ -1,0 +1,655 @@
+=== ui-foundations | ScreenGui, frames and responsive layout
+level: 1
+mins: 13
+ui: layout
+sum: Build once and have it fit a phone, a laptop and a television.
+docs: ui/on-screen-containers, ui/position-and-size, ui/frames, ui/size-modifiers
+yt: ui
+df: ui
+q: Roblox UI scale all devices tutorial
+rel: ui-layout, ui-style, movement-input
+---
+A **ScreenGui** in StarterGui is copied to each player when they join. Inside it, a **Frame** is a box, a **TextLabel** shows text, and **TextButton** and **ImageButton** can be pressed.
+
+Sizes and positions are **UDim2** values with two parts: **Scale**, a fraction of the parent, and **Offset**, in pixels. Use Scale for big areas and Offset for small fixed things such as padding and icons.
+
+- **AnchorPoint** is the point of the element that Position refers to. (0.5, 0.5) with position 50% puts it exactly in the centre.
+- **UIAspectRatioConstraint** keeps the shape.
+- **UISizeConstraint** sets smallest and largest sizes.
+
+Check every screen with the Device Simulator in the Test tab.
+
+>>> CenteredPanel | LocalScript | StarterPlayer/StarterPlayerScripts | Builds a panel in code, to show the properties. You would normally draw it in Studio.
+local player = game:GetService("Players").LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "ExamplePanel"
+gui.ResetOnSpawn = false --> Otherwise it is rebuilt after each death.
+gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets --> Stays clear of notches and rounded corners.
+
+local panel = Instance.new("Frame")
+panel.AnchorPoint = Vector2.new(0.5, 0.5)
+panel.Position = UDim2.fromScale(0.5, 0.5) --> Centred on every screen.
+panel.Size = UDim2.fromScale(0.8, 0.6)
+panel.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+panel.Parent = gui
+
+local limit = Instance.new("UISizeConstraint")
+limit.MaxSize = Vector2.new(560, 420) --> Grows with the screen, but not to a ridiculous size on a television.
+limit.Parent = panel
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 14)
+corner.Parent = panel
+
+gui.Parent = playerGui
+<<<
+@expect A dark panel in the centre: most of a phone screen, but a sensible size on a monitor.
+@bug It looks right on your monitor and huge on a phone. You used only Offset.
+@bug Editing StarterGui in a running game changes nothing. Change the copy in PlayerGui.
+@try Build a bottom bar that fills the width on phones and stops at 700 pixels on a computer.
+
+=== ui-layout | Lists, grids and padding
+level: 1
+mins: 10
+ui: grid
+sum: Let layout objects do the maths.
+docs: ui/list-flex-layouts, ui/grid-table-layouts, ui/scrolling-frames, c:UIPadding
+yt: ui
+df: ui
+q: Roblox UIListLayout UIGridLayout tutorial
+rel: ui-foundations, ui-inventory
+---
+Put a layout object inside a frame and it arranges the siblings around it.
+
+- **UIListLayout**: a row or column. Turn on `Wraps` and the flex options for layouts that adapt.
+- **UIGridLayout**: equal cells. Inventories and shops.
+- **UIPadding**: space inside the edges.
+- **AutomaticSize**: the frame grows with its contents.
+
+Order comes from the **LayoutOrder** of each item, not from where you drag it.
+
+>>> BuildList | ModuleScript | ReplicatedStorage | A small helper for any screen.
+local BuildList = {}
+
+function BuildList.vertical(parent: GuiObject, gap: number, padding: number): UIListLayout
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Vertical
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder --> Otherwise items are sorted by name.
+	layout.Padding = UDim.new(0, gap)
+	layout.Parent = parent
+
+	local inset = Instance.new("UIPadding")
+	local side = UDim.new(0, padding)
+	inset.PaddingTop, inset.PaddingBottom = side, side
+	inset.PaddingLeft, inset.PaddingRight = side, side
+	inset.Parent = parent
+
+	parent.AutomaticSize = Enum.AutomaticSize.Y --> As tall as its contents.
+	return layout
+end
+
+return BuildList
+<<<
+@expect Everything you add to the frame stacks neatly with even gaps.
+@bug Items will not move where you drag them. The layout is in charge; change LayoutOrder.
+@bug A ScrollingFrame does not scroll far enough. Set AutomaticCanvasSize to Y.
+@try Build a settings list whose rows each have a label on the left and a switch on the right.
+
+=== ui-style | Strokes, corners, gradients and good taste
+level: 2
+mins: 11
+ui: style
+sum: The small set of rules that separates a clean interface from a messy one.
+docs: ui/appearance-modifiers, c:UIStroke, c:UIGradient, ui/styling/index
+yt: ui
+df: ui
+q: Roblox UI design tips modern
+rel: ui-foundations, ui-tween
+---
+## The objects
+- **UICorner** rounds the edges.
+- **UIStroke** draws an outline, on frames or text.
+- **UIGradient** blends colours or transparency. Rotate it to 90 for light from above.
+
+## The rules
+- One accent colour, for the thing you most want pressed. Everything else stays neutral.
+- Pick four text sizes and use no others.
+- Use one spacing unit, such as 8 pixels, and its multiples.
+- An inner corner is the outer corner minus the padding.
+- Text over the game world always needs a stroke or a dark panel behind it.
+- Touch targets are at least 44 pixels tall.
+- In a fight, players look at the centre. Put only what they need every second near it.
+
+>>> Theme | ModuleScript | ReplicatedStorage | One place for colours and sizes.
+local Theme = {
+	background = Color3.fromRGB(12, 14, 20),
+	surface = Color3.fromRGB(22, 25, 34),
+	text = Color3.fromRGB(240, 243, 250),
+	muted = Color3.fromRGB(140, 148, 166),
+	accent = Color3.fromRGB(64, 124, 255),
+	radius = 12,
+	space = 8,
+}
+
+function Theme.card(frame: Frame)
+	frame.BackgroundColor3 = Theme.surface
+	frame.BorderSizePixel = 0
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, Theme.radius)
+	corner.Parent = frame
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.new(1, 1, 1)
+	stroke.Transparency = 0.9 --> A barely visible white edge separates dark surfaces better than a shadow.
+	stroke.Parent = frame
+
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(205, 208, 220)) --> Multiplies the background: slightly darker at the bottom.
+	gradient.Parent = frame
+end
+
+return Theme
+<<<
+@expect Every panel that passes through `Theme.card` shares one look, and a new accent colour is a one-line change.
+@bug Rainbow gradients on everything. If everything stands out, nothing does.
+@try Take a screenshot of your game, blur it, and see whether you can still tell what matters most.
+
+=== ui-tween | Animating interfaces
+level: 2
+mins: 10
+ui: tween
+sum: Open, close, hover and press with TweenService.
+docs: ui/animation, c:TweenService, reference/engine/datatypes/TweenInfo, reference/engine/enums/EasingStyle
+yt: ui
+df: ui
+q: Roblox TweenService UI animation tutorial
+rel: ui-style, ui-menu
+---
+Good interface motion is fast and answers a question: where did this come from, and did my press count?
+
+- Opening: 0.2 to 0.3 seconds, easing **Out**. **Back** adds a small overshoot.
+- Closing: quicker, about 0.15 seconds, easing **In**.
+- Pressing: 0.08 seconds, scale to 0.95.
+
+Animate a **UIScale** instead of Size, and text and children scale together. To fade a whole panel, put it in a **CanvasGroup** and tween GroupTransparency.
+
+>>> Motion | ModuleScript | ReplicatedStorage | For LocalScripts that handle UI.
+local TweenService = game:GetService("TweenService")
+
+local Motion = {}
+
+local OPEN = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local CLOSE = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+local PRESS = TweenInfo.new(0.08)
+
+local function scaleOf(object: GuiObject): UIScale
+	local existing = object:FindFirstChildOfClass("UIScale")
+	if existing then
+		return existing
+	end
+	local scale = Instance.new("UIScale")
+	scale.Parent = object
+	return scale
+end
+
+function Motion.open(panel: CanvasGroup)
+	local scale = scaleOf(panel)
+	scale.Scale = 0.9 --> Starting at 90% is enough. Growing from nothing looks cheap.
+	panel.GroupTransparency = 1
+	panel.Visible = true
+	TweenService:Create(scale, OPEN, { Scale = 1 }):Play()
+	TweenService:Create(panel, OPEN, { GroupTransparency = 0 }):Play()
+end
+
+function Motion.close(panel: CanvasGroup)
+	TweenService:Create(scaleOf(panel), CLOSE, { Scale = 0.95 }):Play()
+	local fade = TweenService:Create(panel, CLOSE, { GroupTransparency = 1 })
+	fade.Completed:Once(function(state)
+		if state == Enum.PlaybackState.Completed then --> If it was reopened in the meantime, the tween is cancelled and we must not hide it.
+			panel.Visible = false
+		end
+	end)
+	fade:Play()
+end
+
+function Motion.button(button: GuiButton)
+	local scale = scaleOf(button)
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			TweenService:Create(scale, PRESS, { Scale = 0.95 }):Play()
+		end
+	end)
+	button.InputEnded:Connect(function()
+		TweenService:Create(scale, PRESS, { Scale = 1 }):Play()
+	end)
+end
+
+return Motion
+<<<
+@expect Panels pop open with a slight bounce and close quickly. Buttons dip when pressed.
+@bug Pressing quickly breaks the animation because two tweens fight. A new tween on the same property cancels the old one, so always start from the current value.
+@try Reveal menu items one after another, 0.03 seconds apart.
+
+=== ui-menu | Main menu and settings
+level: 2
+mins: 14
+ui: menu
+sum: One script that shows one page at a time, plus settings that are remembered.
+docs: ui/buttons, tutorials/use-case-tutorials/ui/interactive-ui, c:GuiButton, c:GuiService
+yt: ui
+df: ui
+q: Roblox main menu script tutorial
+rel: ui-tween, ui-select, luau-saving
+---
+Think of a menu as **pages** with exactly one visible. A small router function changes the page, and every button just names where it goes. Store the target in an attribute on the button, and one loop connects them all.
+
+Settings follow the same idea: each has a name, a default and a function that applies it. Save them with the player's data.
+
+Use `Activated` for buttons. It covers mouse, touch and gamepad. For gamepad players, set `GuiService.SelectedObject` when a page opens.
+
+>>> MenuController | LocalScript | StarterGui/MainMenu | Expects a Pages folder of frames, and buttons with a text attribute called Page.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local GuiService = game:GetService("GuiService")
+local UserInputService = game:GetService("UserInputService")
+
+local gui = script.Parent :: ScreenGui
+local pages = gui:WaitForChild("Pages")
+local choose = ReplicatedStorage:WaitForChild("ChooseCharacter") :: RemoteEvent
+
+local function show(name: string?)
+	for _, page in pages:GetChildren() do
+		if page:IsA("GuiObject") then
+			page.Visible = page.Name == name --> Exactly one is visible. Passing nil hides them all.
+			if page.Visible and UserInputService.GamepadEnabled then
+				GuiService.SelectedObject = page:FindFirstChildWhichIsA("GuiButton", true) --> Gives gamepad players a starting point.
+			end
+		end
+	end
+end
+
+for _, button in gui:GetDescendants() do
+	if button:IsA("GuiButton") then
+		button.Activated:Connect(function()
+			local target = button:GetAttribute("Page")
+			if target == "Play" then
+				show(nil)
+				choose:FireServer("Striker")
+			elseif typeof(target) == "string" then
+				show(target)
+			end
+		end)
+	end
+end
+
+show("Home")
+<<<
+@expect Buttons marked with Page = "Settings" open the frame called Settings, and Play spawns you.
+@bug Clicks go through the menu into the game. Set Active to true on the background frame.
+@bug The menu opens again after each death. Turn off ResetOnSpawn.
+@try Add a blurred, slowly turning view of your map behind the menu.
+
+=== ui-select | Character and ability selection
+level: 3
+mins: 15
+ui: select
+sum: Build cards from data, show a 3D preview and send only the choice.
+docs: ui/viewport-frames, c:ViewportFrame, c:WorldModel, characters/appearance
+yt: select
+df: ui
+q: Roblox character selection screen ViewportFrame
+rel: systems-spawn, vfx-world, ui-layout
+---
+Never build cards by hand. Make one **template**, clone it for each entry in your definitions table, and a new character appears in the menu by itself.
+
+A **ViewportFrame** draws 3D inside the interface. It needs its own Camera. Put the model in a **WorldModel** so that it can play animations.
+
+>>> CharacterSelect | LocalScript | StarterGui/SelectGui | Expects a Grid, a hidden Template button with a Title, a ViewportFrame named Preview, and a Confirm button.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Definitions = require(ReplicatedStorage:WaitForChild("CharacterDefinitions"))
+local models = ReplicatedStorage:WaitForChild("CharacterModels") --> Models with the same names as in the definitions.
+local choose = ReplicatedStorage:WaitForChild("ChooseCharacter") :: RemoteEvent
+
+local gui = script.Parent :: ScreenGui
+local grid = gui:WaitForChild("Grid") :: Frame
+local template = gui:WaitForChild("Template") :: TextButton
+local preview = gui:WaitForChild("Preview") :: ViewportFrame
+local confirm = gui:WaitForChild("Confirm") :: TextButton
+
+local camera = Instance.new("Camera")
+camera.CFrame = CFrame.lookAt(Vector3.new(0, 1, -8), Vector3.new(0, 0, 0))
+camera.Parent = preview
+preview.CurrentCamera = camera --> Without this the frame stays empty.
+
+local world = Instance.new("WorldModel")
+world.Parent = preview
+
+local selected: string? = nil
+local shown: Model? = nil
+
+local function select(id: string)
+	selected = id
+	if shown then
+		shown:Destroy()
+	end
+	local source = models:FindFirstChild(id)
+	if source and source:IsA("Model") then
+		local copy = source:Clone()
+		copy:PivotTo(CFrame.new())
+		copy.Parent = world
+		shown = copy
+	end
+	for _, card in grid:GetChildren() do
+		if card:IsA("TextButton") then
+			card.BackgroundTransparency = if card.Name == id then 0 else 0.5
+		end
+	end
+end
+
+for id, definition in Definitions do
+	local card = template:Clone()
+	card.Name = id
+	card.Visible = true;
+	(card:FindFirstChild("Title") :: TextLabel).Text = definition.title
+	card.AutoButtonColor = definition.unlocked
+	card.Parent = grid
+	card.Activated:Connect(function()
+		if definition.unlocked then
+			select(id)
+		end
+	end)
+end
+
+RunService.RenderStepped:Connect(function(dt: number)
+	if shown and gui.Enabled then
+		shown:PivotTo(shown:GetPivot() * CFrame.Angles(0, dt * 0.6, 0)) --> A slow turn shows it off.
+	end
+end)
+
+confirm.Activated:Connect(function()
+	if selected then
+		choose:FireServer(selected) --> Only the name. The server checks that it is allowed.
+		gui.Enabled = false
+	end
+end)
+<<<
+@expect One card per character, a turning 3D preview, and Confirm spawns your choice.
+@bug The preview is empty: no CurrentCamera, or the model is behind the camera.
+@bug The preview is very dark. Set Ambient and LightColor on the ViewportFrame.
+@try Show the character's skills beside the preview, with icons from the skill definitions.
+
+=== ui-inventory | Inventory
+level: 3
+mins: 14
+ui: inventory
+sum: A grid that updates from data, with the server in charge of what you own.
+docs: ui/grid-table-layouts, ui/scrolling-frames, scripting/events/remote
+yt: world
+df: world
+q: Roblox inventory system tutorial GUI
+rel: ui-layout, luau-saving, world-shop
+---
+The server owns the list of items. It sends the full list on joining and small changes after that. The interface keeps a copy only to draw it.
+
+Update cells in place and do not clear and rebuild the whole grid. Rebuilding loses the scroll position and flickers.
+
+>>> InventoryServer | Script | ServerScriptService | Owns the real item counts. The interface only ever sees copies.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local changed = Instance.new("RemoteEvent")
+changed.Name = "InventoryChanged"
+changed.Parent = ReplicatedStorage
+local useItem = Instance.new("RemoteEvent")
+useItem.Name = "UseItem"
+useItem.Parent = ReplicatedStorage
+
+local inventories: { [Player]: { [string]: number } } = {}
+
+local function change(player: Player, item: string, by: number)
+	local items = inventories[player]
+	if items then
+		items[item] = math.max(0, (items[item] or 0) + by)
+		changed:FireClient(player, item, items[item]) --> The new amount, not the difference, so a lost step cannot add up.
+	end
+end
+
+local function onPlayer(player: Player)
+	inventories[player] = {}
+	change(player, "Potion", 3) --> Starter items for testing. Load saved items here later.
+	change(player, "Boots", 1)
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in Players:GetPlayers() do
+	onPlayer(player)
+end
+Players.PlayerRemoving:Connect(function(player)
+	inventories[player] = nil
+end)
+
+useItem.OnServerEvent:Connect(function(player: Player, item: unknown)
+	local items = inventories[player]
+	if typeof(item) == "string" and items and (items[item] or 0) > 0 then --> Check that they really own it.
+		change(player, item, -1)
+	end
+end)
+
+>>> InventoryView | LocalScript | StarterGui/InventoryGui | Expects a ScrollingFrame named Grid with a UIGridLayout, and a hidden Slot template with a Title and a Count.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local gui = script.Parent :: ScreenGui
+local grid = gui:WaitForChild("Grid") :: ScrollingFrame
+local template = gui:WaitForChild("Slot") :: TextButton
+local changed = ReplicatedStorage:WaitForChild("InventoryChanged") :: RemoteEvent --> The server sends an item name and the new amount.
+local useItem = ReplicatedStorage:WaitForChild("UseItem") :: RemoteEvent
+
+local slots: { [string]: TextButton } = {}
+
+local function setItem(name: string, count: number)
+	local slot = slots[name]
+	if count <= 0 then
+		if slot then
+			slot:Destroy()
+			slots[name] = nil
+		end
+		return
+	end
+	if not slot then
+		slot = template:Clone()
+		slot.Name = name
+		slot.Visible = true;
+		(slot:FindFirstChild("Title") :: TextLabel).Text = name
+		slot.Activated:Connect(function()
+			useItem:FireServer(name) --> A request. The count only changes when the server says so.
+		end)
+		slot.Parent = grid
+		slots[name] = slot
+	end
+	(slot:FindFirstChild("Count") :: TextLabel).Text = "x" .. count
+end
+
+changed.OnClientEvent:Connect(setItem)
+<<<
+@expect Items appear, count up, and vanish at zero, without the grid jumping.
+@bug Items show twice after respawning, because the ScreenGui was reset and the server sent everything again. Turn off ResetOnSpawn.
+@try Add a search box that hides slots whose name does not match.
+
+=== ui-bars | Health, stamina and awakening bars
+level: 2
+mins: 12
+ui: bars
+sum: Bars that react instantly, with a trailing ghost that shows what was lost.
+docs: tutorials/use-case-tutorials/ui/create-hud-meters, tutorials/use-case-tutorials/ui/create-a-score-bar, c:Humanoid
+yt: ui
+df: ui
+q: Roblox custom health bar stamina bar tutorial
+rel: movement-sprint, combat-awakening, ui-tween
+---
+A bar is a frame inside a frame. Set the inner one's X Scale to value divided by maximum.
+
+To give it life, put a second, paler bar behind it that follows after a short delay. The eye reads the gap as damage taken. For an awakening meter, add a glow and a short pulse when it fills, because that is the moment the player must notice.
+
+>>> Hud | LocalScript | StarterGui/HudGui | Expects Health, Stamina and Meter frames, each with a Fill. Health also has a Ghost behind its Fill.
+local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local gui = script.Parent :: ScreenGui
+local FAST = TweenInfo.new(0.12, Enum.EasingStyle.Quad)
+local SLOW = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0.35) --> The last number is a delay before it starts.
+
+StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false) --> Hide Roblox's own health bar.
+
+local function fill(barName: string, part: string): Frame
+	return gui:WaitForChild(barName):WaitForChild(part) :: Frame
+end
+
+local function set(bar: Frame, alpha: number, info: TweenInfo)
+	TweenService:Create(bar, info, { Size = UDim2.fromScale(math.clamp(alpha, 0, 1), 1) }):Play()
+end
+
+local function bindAttribute(name: string, bar: Frame)
+	local function update()
+		set(bar, ((player:GetAttribute(name) :: number?) or 0) / 100, FAST)
+	end
+	player:GetAttributeChangedSignal(name):Connect(update)
+	update()
+end
+bindAttribute("Stamina", fill("Stamina", "Fill")) --> Set by SprintServer.
+bindAttribute("Meter", fill("Meter", "Fill")) --> Set by AwakeningServer.
+
+local function onCharacter(character: Model)
+	local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+	local health, ghost = fill("Health", "Fill"), fill("Health", "Ghost")
+	local function update()
+		local alpha = humanoid.Health / humanoid.MaxHealth
+		set(health, alpha, FAST)
+		set(ghost, alpha, SLOW)
+	end
+	humanoid.HealthChanged:Connect(update)
+	update()
+end
+player.CharacterAdded:Connect(onCharacter)
+if player.Character then
+	onCharacter(player.Character)
+end
+<<<
+@expect Health drops at once and the ghost slides after it. Stamina and the meter follow the server's values.
+@bug The bar shows the wrong value after respawning, because it still listens to the old Humanoid. Connect again in CharacterAdded.
+@try Turn the health bar red and pulse it below 25%.
+
+=== ui-cooldown | Cooldown interface
+level: 2
+mins: 10
+ui: cooldown
+sum: A skill bar with a sweep and a countdown, driven by a single end time.
+docs: c:GuiObject, c:RunService, c:UIGradient
+yt: ui
+df: skills
+q: Roblox skill cooldown UI script
+rel: combat-cooldowns, combat-skills
+---
+The server set an attribute such as `CD_MeteorShot` to the moment the skill is ready. The interface subtracts the current server time and draws the rest. No messages and no drift.
+
+Darken the icon and let the dark part shrink from top to bottom. Show whole seconds above one, and one decimal below, so the last moment feels exact.
+
+>>> SkillBar | LocalScript | StarterGui/SkillGui | Expects one frame per skill, named like the skill's ID, each with a Shade frame and a Time label.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Definitions = require(ReplicatedStorage:WaitForChild("SkillDefinitions"))
+local player = Players.LocalPlayer
+local gui = script.Parent :: ScreenGui
+
+RunService.RenderStepped:Connect(function()
+	local now = workspace:GetServerTimeNow()
+	for id, definition in Definitions do
+		local slot = gui:FindFirstChild(id)
+		if not slot then
+			continue
+		end
+		local shade = slot:FindFirstChild("Shade") :: Frame
+		local label = slot:FindFirstChild("Time") :: TextLabel
+		local left = ((player:GetAttribute("CD_" .. id) :: number?) or 0) - now
+
+		if left <= 0 then
+			shade.Visible = false
+			label.Text = ""
+			continue
+		end
+		shade.Visible = true
+		shade.Size = UDim2.fromScale(1, math.clamp(left / definition.cooldown, 0, 1)) --> The part that is still left.
+		label.Text = if left >= 1 then tostring(math.ceil(left)) else string.format("%.1f", left)
+	end
+end)
+<<<
+@expect Using a skill darkens its icon, which clears downwards while the number counts to zero.
+@bug It shows the wrong time when the device's clock is off. Use GetServerTimeNow, never os.time on the client.
+@try Flash the icon white for a moment when a skill becomes ready.
+
+=== ui-scoreboard | Match scoreboard and goal notifications
+level: 2
+mins: 13
+ui: scoreboard
+sum: Score, clock and a goal banner, all following the match by themselves.
+docs: scripting/attributes, c:TextLabel, c:TweenService
+yt: rounds
+df: rounds
+q: Roblox scoreboard timer GUI script
+rel: systems-match, football-goal, ui-tween
+---
+The match service already publishes everything as attributes on Workspace: phase, end time and scores. The scoreboard listens and draws.
+
+For the goal banner, plan three moves: in fast, hold, out. Big type, one colour, gone after two seconds. Queue banners if two events can happen close together.
+
+>>> Scoreboard | LocalScript | StarterGui/ScoreGui | Expects labels Red, Blue, Clock and Phase, and a TextLabel named Banner.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local gui = script.Parent :: ScreenGui
+local red = gui:WaitForChild("Red") :: TextLabel
+local blue = gui:WaitForChild("Blue") :: TextLabel
+local clock = gui:WaitForChild("Clock") :: TextLabel
+local phase = gui:WaitForChild("Phase") :: TextLabel
+local banner = gui:WaitForChild("Banner") :: TextLabel
+
+local function bind(attribute: string, label: TextLabel, default: string)
+	local function update()
+		label.Text = tostring(workspace:GetAttribute(attribute) or default)
+	end
+	workspace:GetAttributeChangedSignal(attribute):Connect(update)
+	update()
+end
+bind("RedScore", red, "0")
+bind("BlueScore", blue, "0")
+bind("Phase", phase, "Waiting")
+
+local goalScored = ReplicatedStorage:WaitForChild("GoalScored") :: RemoteEvent
+goalScored.OnClientEvent:Connect(function(teamName: string, scorer: string?)
+	banner.Text = if scorer then scorer .. " scores!" else "Goal for " .. teamName .. "!"
+	banner.TextColor3 = if teamName == "Red" then Color3.fromRGB(255, 90, 90) else Color3.fromRGB(90, 150, 255)
+	banner.Position = UDim2.fromScale(-0.5, 0.3) --> Starts off the left side.
+	banner.Visible = true
+	TweenService:Create(banner, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.fromScale(0.5, 0.3) }):Play()
+	task.wait(2)
+	TweenService:Create(banner, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.In), { Position = UDim2.fromScale(1.5, 0.3) }):Play()
+end)
+
+while true do
+	local ends = (workspace:GetAttribute("PhaseEnds") :: number?) or 0
+	local left = math.max(0, math.ceil(ends - workspace:GetServerTimeNow()))
+	clock.Text = string.format("%d:%02d", left // 60, left % 60)
+	task.wait(0.2) --> Five times a second is enough for a clock that shows seconds.
+end
+<<<
+@expect The clock counts down on its own, the score updates at once, and goals sweep a banner across the screen.
+@bug The banner is off-centre: set its AnchorPoint to (0.5, 0.5).
+@try Make the clock pulse for the last ten seconds.

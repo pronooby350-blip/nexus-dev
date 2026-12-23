@@ -1,0 +1,472 @@
+=== anim-editor | The Animation Editor
+level: 1
+mins: 11
+demo: anim-rig
+sum: Pose a rig, set keyframes, export and get an ID you can use.
+docs: animation/editor, tutorials/use-case-tutorials/animation/create-an-animation, studio/rig-builder, animation/curve-editor
+yt: anim
+df: animation
+q: Roblox animation editor tutorial
+rel: anim-rigs, anim-tracks
+---
+An animation is a list of **keyframes**: poses at certain times. Roblox fills in the movement between them.
+
+## From nothing to an ID
+- Open the Avatar tab, choose Rig Builder and insert an R15 or R6 rig.
+- Open the Animation Editor, click the rig and name the animation.
+- Move the playhead, rotate a body part, and a keyframe appears.
+- Right-click between keyframes to change the easing.
+- Set the priority and looping in the editor's menu.
+- Choose Publish to Roblox and copy the asset ID.
+
+## What makes it look good
+- **Anticipation**: move back before going forward.
+- **Snap**: the strike itself takes two or three frames.
+- **Follow-through**: arms and head arrive slightly after the body.
+- **Silhouette**: fill the pose with black in your mind. Can you still read it?
+@expect A published animation with an ID such as rbxassetid://1234567890.
+@bug The animation does not play in the live game. It must belong to the same user or group as the game.
+@bug Every movement is evenly spaced, so it looks robotic. Hold the important poses longer and make the moves between them faster.
+@try Animate a two-second idle: chest up and down, arms following a few frames later.
+
+=== anim-rigs | R6, R15 and Motor6D
+level: 2
+mins: 10
+demo: anim-rig
+sum: What a rig is made of, and which one to choose.
+docs: animation/index, c:Motor6D, characters/r6-only-to-r15-only, characters/index
+yt: anim
+df: animation
+q: Roblox R6 vs R15 Motor6D explained
+rel: anim-editor, anim-procedural
+---
+**R6** has 6 body parts. Poses are simple, bold and quick to make, which is why many fighting and anime games use it. **R15** has 15 parts, with elbows and knees, supports scaled avatars and looks smoother.
+
+An animation made for one does not work on the other, so decide early. You set it in Game Settings under Avatar.
+
+Parts are joined by **Motor6D** objects. Each has a fixed offset at both ends (`C0` and `C1`) and a `Transform`, which animations write to every frame. That is how you can add a sword: join it to the hand with a Motor6D and it can be animated as well.
+
+>>> EquipWeapon | ModuleScript | ServerStorage | The server attaches items, so that everyone sees them.
+local EquipWeapon = {}
+
+function EquipWeapon.attach(character: Model, weapon: BasePart): Motor6D?
+	local hand = character:FindFirstChild("RightHand") or character:FindFirstChild("Right Arm") --> R15 first, then R6.
+	if not hand or not hand:IsA("BasePart") then
+		return nil
+	end
+	local copy = weapon:Clone()
+	copy.CanCollide = false
+	copy.Massless = true
+	copy.Anchored = false
+
+	local motor = Instance.new("Motor6D")
+	motor.Name = copy.Name --> Animations find joints by part name, so keep names the same in the rig and in the game.
+	motor.Part0 = hand
+	motor.Part1 = copy
+	motor.C0 = CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+	motor.Parent = hand
+	copy.Parent = character
+	return motor
+end
+
+return EquipWeapon
+<<<
+@expect The weapon follows the hand and can be keyframed if your rig has the same joint.
+@bug The weapon does not move with the animation, because you used a WeldConstraint. Animations only control Motor6D joints.
+@try Add a cape with two Motor6D joints and animate it in your run cycle.
+
+=== anim-tracks | AnimationTracks and priorities
+level: 2
+mins: 13
+demo: anim-blend
+sum: Load once, play often, and win the fight over which animation shows.
+docs: animation/using, c:AnimationTrack, c:Animator, reference/engine/enums/AnimationPriority
+yt: anim
+df: animation
+q: Roblox play animation script AnimationTrack
+rel: anim-events, anim-state, anim-replication
+---
+An **Animation** object holds the ID. Load it with the character's **Animator** and you get an **AnimationTrack**, which you can play, stop, speed up and blend.
+
+When two tracks move the same joint, the higher **priority** wins: Core, Idle, Movement, Action, then Action2 to Action4. Roblox's default walk is Core. If your attack does not show, its priority is too low.
+
+Joints that a track does not move are left alone. So a throw that only moves the arms can play on top of a run.
+
+**Fade time** is the first argument to Play and Stop. Use 0.05 for attacks, 0.2 for movement.
+
+>>> AnimationSet | ModuleScript | ReplicatedStorage | Used from character LocalScripts.
+local AnimationSet = {}
+AnimationSet.__index = AnimationSet
+
+export type Info = { id: string, priority: Enum.AnimationPriority, looped: boolean?, fade: number? }
+
+function AnimationSet.new(animator: Animator, list: { [string]: Info })
+	local self = setmetatable({ tracks = {} :: { [string]: AnimationTrack }, info = list }, AnimationSet)
+	for name, info in list do
+		local animation = Instance.new("Animation")
+		animation.AnimationId = info.id
+		local track = animator:LoadAnimation(animation) --> Loading each time you play creates new tracks until you hit the limit.
+		track.Priority = info.priority
+		track.Looped = info.looped or false
+		self.tracks[name] = track
+	end
+	return self
+end
+
+function AnimationSet:Play(name: string, speed: number?): AnimationTrack
+	local track = self.tracks[name]
+	assert(track, "No animation called " .. name)
+	track:Play(self.info[name].fade or 0.1, 1, speed or 1) --> Fade time, weight, speed.
+	return track
+end
+
+function AnimationSet:Stop(name: string)
+	local track = self.tracks[name]
+	if track and track.IsPlaying then
+		track:Stop(self.info[name].fade or 0.1)
+	end
+end
+
+function AnimationSet:StopAll(except: string?) --> Cancels everything, for example when you are stunned.
+	for name, track in self.tracks do
+		if name ~= except and track.IsPlaying then
+			track:Stop(0.1)
+		end
+	end
+end
+
+return AnimationSet
+<<<
+@expect One table describes every animation, and `set:Play("Punch")` works from anywhere in your script.
+@bug "Animation Track limit of 256 tracks" means you are loading in a loop or on each key press.
+@bug Using `Humanoid:LoadAnimation`. It is deprecated; load through the Animator.
+@bug `track.Length` is 0 right after loading, because the asset has not arrived yet. Wait until it is above 0.
+@try Play a wave with priority Action over a run, and check that the legs keep running.
+
+=== anim-events | Animation markers and events
+level: 2
+mins: 10
+demo: hit
+sum: Fire code at the exact frame the fist lands.
+docs: animation/events, c:AnimationTrack
+yt: anim
+df: markers
+q: Roblox animation events GetMarkerReachedSignal
+rel: anim-tracks, combat-hitbox, vfx-dash
+---
+Guessing "0.12 seconds after the start" breaks as soon as you change the animation. A **marker** is a named point that you place on the timeline in the Animation Editor (Edit, then Animation Events). In code you connect to that name.
+
+Use markers for footsteps, swing trails, sounds and the kick moment. For damage, the server must not rely on a client's marker. Give the server its own timing and treat the marker as visual.
+
+>>> FootstepAndSwing | LocalScript | StarterPlayer/StarterCharacterScripts | Sounds and visuals follow the animation on your own screen.
+local humanoid = (script.Parent :: Model):WaitForChild("Humanoid") :: Humanoid
+local animator = humanoid:WaitForChild("Animator") :: Animator
+
+local animation = Instance.new("Animation")
+animation.AnimationId = "rbxassetid://0" --> A kick of yours with markers named TrailOn, Contact and TrailOff.
+local kick = animator:LoadAnimation(animation)
+kick.Priority = Enum.AnimationPriority.Action
+
+kick:GetMarkerReachedSignal("TrailOn"):Connect(function() --> Connect once, just after loading, and it works for every play.
+	print("start the leg trail")
+end)
+kick:GetMarkerReachedSignal("Contact"):Connect(function(parameter: string) --> The text you typed on the marker arrives here.
+	print("play kick sound", parameter)
+end)
+kick:GetMarkerReachedSignal("TrailOff"):Connect(function()
+	print("stop the leg trail")
+end)
+kick.Stopped:Connect(function() --> Also runs when the animation is cancelled, so the trail can never get stuck on.
+	print("clean up")
+end)
+
+kick:Play()
+<<<
+@expect Three messages in time with the animation, then the clean-up.
+@bug Markers never fire: you forgot to publish again after adding them.
+@bug Connecting inside the function that plays the animation adds another listener on each kick.
+@try Add footstep markers to a run cycle, and choose the sound from `humanoid.FloorMaterial`.
+
+=== anim-state | State-based animation and custom movement sets
+level: 3
+mins: 15
+demo: anim-blend
+sys: animation
+sum: Replace idle, walk and run, and switch between sets such as "with ball".
+docs: animation/using, animation/graph-editor, characters/adaptive-animation, c:Humanoid
+yt: anim
+df: animation
+q: Roblox custom walk run idle animation script
+rel: movement-state, anim-tracks, movement-directional
+---
+**The easy way:** each character has a LocalScript named Animate that holds the default IDs. Change those IDs on the server when the character spawns and you have custom idle, walk, jump and fall animations with no other code.
+
+**The full way:** write a controller. It reads speed and state each frame and picks the right track. That is what you need when a player with the ball should run differently, or when an injured one should limp.
+
+Match the playing speed to the real speed, or the feet will slide.
+
+Roblox also has a visual option, the Animation Graph editor. Look at it before you write a big system.
+
+>>> LocomotionController | LocalScript | StarterPlayer/StarterCharacterScripts | Delete or disable the default Animate script if this should fully replace it.
+local RunService = game:GetService("RunService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+local animator = humanoid:WaitForChild("Animator") :: Animator
+
+--#map
+local SETS = { --> Replace each 0 with an animation of yours. Speed is how fast that cycle looks right.
+	Normal = {
+		Idle = { id = "rbxassetid://0", speed = 0 },
+		Walk = { id = "rbxassetid://0", speed = 16 },
+		Run = { id = "rbxassetid://0", speed = 26 },
+	},
+	Ball = {
+		Idle = { id = "rbxassetid://0", speed = 0 },
+		Walk = { id = "rbxassetid://0", speed = 14 },
+		Run = { id = "rbxassetid://0", speed = 24 },
+	},
+}
+--#
+
+--#load
+type Clip = { track: AnimationTrack, speed: number }
+local clips: { [string]: { [string]: Clip } } = {}
+for setName, set in SETS do
+	clips[setName] = {}
+	for name, info in set do
+		local animation = Instance.new("Animation")
+		animation.AnimationId = info.id
+		local track = animator:LoadAnimation(animation)
+		--#priority
+		track.Priority = if name == "Idle" then Enum.AnimationPriority.Idle else Enum.AnimationPriority.Movement
+		--#load
+		track.Looped = true
+		clips[setName][name] = { track = track, speed = info.speed }
+	end
+end
+--#
+
+--#state
+local function pick(speed: number): string
+	if speed < 1 then
+		return "Idle"
+	end
+	return if speed < 20 then "Walk" else "Run"
+end
+--#
+
+local current: Clip? = nil
+
+local connection = RunService.Heartbeat:Connect(function()
+	local velocity = root.AssemblyLinearVelocity
+	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	local setName = if root:FindFirstChild("BallJoint") then "Ball" else "Normal" --> The joint from the possession lesson tells us who has the ball.
+	--#blend
+	local clip = clips[setName][pick(speed)]
+	if clip ~= current then
+		if current then
+			current.track:Stop(0.2) --> Fading one out while the other fades in is the blend.
+		end
+		clip.track:Play(0.2)
+		current = clip
+	end
+	--#
+	--#sync
+	if clip.speed > 0 then
+		clip.track:AdjustSpeed(speed / clip.speed) --> Faster feet for a faster body, so they do not slide.
+	end
+	--#
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Idle, walk and run blend smoothly, and a separate set takes over while you have the ball.
+@bug Your animations and the default ones mix. Remove the default Animate script by adding your own empty LocalScript with the same name to StarterCharacterScripts.
+@bug Flickering between Walk and Run at the limit. Use two limits: start running at 20, stop at 18.
+@try Add a Fall clip when FloorMaterial is Air.
+
+=== anim-combat | Skill, combat and football animations
+level: 3
+mins: 13
+demo: hit
+sum: Structure an attack into start-up, active and recovery, and let some of it be cancelled.
+docs: animation/curve-editor, animation/events, c:AnimationTrack
+yt: anim
+df: animation
+q: Roblox combat animation tutorial M1 combo
+rel: anim-events, combat-hitbox, football-shooting
+---
+Every attack has three parts. **Start-up** is the warning. **Active** is when it can hit. **Recovery** is the price of missing. Players learn to read the first and punish the last.
+
+- A light punch: 0.12 s start-up, 0.1 s active, 0.2 s recovery.
+- A heavy kick: 0.35 s, 0.15 s, 0.5 s.
+- A power shot: plant the foot, swing back, hold for a frame, strike, long follow-through.
+
+**Cancelling** means leaving the recovery early for certain actions, such as a dash or the next hit of a combo. It is what makes combat flow. Decide it on purpose, with a window per move.
+
+**Hit-stop** freezes both animations for 0.05 to 0.1 seconds on contact. It costs almost nothing and makes hits feel twice as strong.
+
+>>> AttackTiming | ModuleScript | ReplicatedStorage | The client animates with it, and the server times hits with the same numbers.
+export type Move = { startup: number, active: number, recovery: number, cancel: { string } }
+
+local AttackTiming = {}
+
+AttackTiming.moves = {
+	Light = { startup = 0.12, active = 0.1, recovery = 0.2, cancel = { "Light", "Dash" } },
+	Heavy = { startup = 0.35, active = 0.15, recovery = 0.5, cancel = {} }, --> Heavy commits you completely.
+} :: { [string]: Move }
+
+function AttackTiming.phase(name: string, elapsed: number): string
+	local move = AttackTiming.moves[name]
+	if elapsed < move.startup then
+		return "Startup"
+	elseif elapsed < move.startup + move.active then
+		return "Active"
+	elseif elapsed < move.startup + move.active + move.recovery then
+		return "Recovery"
+	end
+	return "Done"
+end
+
+function AttackTiming.canCancel(name: string, elapsed: number, into: string): boolean
+	local phase = AttackTiming.phase(name, elapsed)
+	return phase == "Done" or (phase == "Recovery" and table.find(AttackTiming.moves[name].cancel, into) ~= nil)
+end
+
+function AttackTiming.hitStop(track: AnimationTrack, seconds: number)
+	track:AdjustSpeed(0) --> Freeze on the pose of impact...
+	task.delay(seconds, function()
+		track:AdjustSpeed(1) --> ...and carry on.
+	end)
+end
+
+return AttackTiming
+<<<
+@expect `canCancel("Light", 0.3, "Dash")` is true and `canCancel("Heavy", 0.6, "Dash")` is false.
+@bug The animation and the hitbox drift apart after a change. Keep the numbers here, and adjust the track's speed so that it fits them.
+@try Make a four-hit string where only the third hit can be cancelled into a skill.
+
+=== anim-replication | Replication and synchronisation
+level: 3
+mins: 11
+demo: anim-blend
+sum: Who sees what, when, and how to line two characters up exactly.
+docs: c:Animator, animation/using, physics/network-ownership
+yt: anim
+df: replicate
+q: Roblox animation replication client server
+rel: anim-tracks, movement-validation, combat-skills
+---
+Animations that a player's client plays on **their own** character, through an Animator that the server created, are shown to everybody. That is the best way for player animations: instant for them, automatic for others.
+
+- NPCs belong to the server: play their animations there.
+- Animations that one client plays on **someone else's** character are seen only by that client.
+- A track's exact position is not copied. Other players see it a little late.
+
+For moves that involve two characters (a grab, a celebration together), send a start time a moment in the future. Everyone waits for that same moment and starts both tracks at once.
+
+>>> PairedServer | Script | ServerScriptService | Only the server decides when a paired move starts. Call play from your grab or celebration.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remote = Instance.new("RemoteEvent")
+remote.Name = "PlayPaired"
+remote.Parent = ReplicatedStorage
+
+local function play(first: Model, second: Model, firstId: string, secondId: string)
+	local startAt = workspace:GetServerTimeNow() + 0.15 --> Far enough ahead for the message to reach everyone.
+	remote:FireAllClients(first, second, firstId, secondId, startAt)
+end
+
+-- Test: two rigs named RigA and RigB in Workspace. Put in your own animation IDs.
+task.wait(6)
+local a, b = workspace:FindFirstChild("RigA"), workspace:FindFirstChild("RigB")
+if a and b and a:IsA("Model") and b:IsA("Model") then
+	play(a, b, "rbxassetid://0", "rbxassetid://0")
+end
+
+>>> PairedAnimation | LocalScript | StarterPlayer/StarterPlayerScripts | Every client plays both halves itself, starting at the same moment.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local remote = ReplicatedStorage:WaitForChild("PlayPaired") :: RemoteEvent --> The server sends: two models, two IDs, and a time about 0.15 seconds ahead.
+
+local function load(model: Model, id: string): AnimationTrack?
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		return nil
+	end
+	local animation = Instance.new("Animation")
+	animation.AnimationId = id
+	local track = animator:LoadAnimation(animation)
+	track.Priority = Enum.AnimationPriority.Action4
+	return track
+end
+
+remote.OnClientEvent:Connect(function(a: Model, b: Model, idA: string, idB: string, startAt: number)
+	local first, second = load(a, idA), load(b, idB)
+	local delay = startAt - workspace:GetServerTimeNow()
+	if delay > 0 then
+		task.wait(delay)
+	end
+	local late = math.max(0, workspace:GetServerTimeNow() - startAt)
+	for _, track in { first, second } do
+		track:Play(0)
+		track.TimePosition = late --> Arrived late? Jump forward, so both halves still line up.
+	end
+end)
+<<<
+@expect Both characters move together on every screen, even on a poor connection.
+@bug Only you can see your animation: the Animator was created in a LocalScript. Let the server create it, as it does for normal characters.
+@bug Anchor both roots and place them at a fixed distance on the server first, or the hands will miss each other.
+@try Build a high-five that two players can start together.
+
+=== anim-procedural | Procedural animation and inverse kinematics
+level: 4
+mins: 12
+demo: anim-look
+sum: Let code move joints: look at the ball, lean into turns, put feet on slopes.
+docs: animation/procedural-animation, animation/inverse-kinematics, c:IKControl
+yt: anim
+df: animation
+q: Roblox IKControl procedural animation tutorial
+rel: anim-rigs, movement-directional
+---
+Some movement depends on the world and cannot be made in advance. **IKControl** solves the joints for you: tell it which chain of parts to move and which target to reach.
+
+For small touches, add an offset on top of whatever animation is playing. Leaning into turns takes ten lines and makes running look much more alive.
+
+>>> LookAtBall | LocalScript | StarterPlayer/StarterCharacterScripts | A visual detail for your own character. R15 only.
+local RunService = game:GetService("RunService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local head = character:WaitForChild("Head") :: BasePart
+local torso = character:WaitForChild("UpperTorso") :: BasePart
+local ball = workspace:WaitForChild("Ball") :: BasePart
+
+local ik = Instance.new("IKControl")
+ik.Type = Enum.IKControlType.LookAt --> Turns the chain so that the end part faces the target.
+ik.ChainRoot = torso
+ik.EndEffector = head
+ik.Target = ball
+ik.Weight = 0
+ik.SmoothTime = 0.15
+ik.Parent = humanoid
+
+local connection = RunService.Heartbeat:Connect(function(dt: number)
+	local offset = ball.Position - head.Position
+	local inFront = offset.Unit:Dot(torso.CFrame.LookVector) > 0.2 --> Nobody turns their head right round.
+	local goal = if inFront and offset.Magnitude < 80 then 0.7 else 0
+	ik.Weight += (goal - ik.Weight) * (1 - math.exp(-8 * dt)) --> Fade the weight, so the head never snaps.
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Your character's head follows the ball whenever it is in front of them.
+@bug Nothing moves: the IKControl must be inside the Humanoid or the AnimationController.
+@try Add a second IKControl of type Position to plant each foot on uneven ground.

@@ -1,0 +1,517 @@
+=== camera-basics | How the Roblox camera works
+level: 1
+mins: 9
+demo: cam-follow
+sum: CameraType, CFrame, Focus and FieldOfView: the four things you will touch.
+docs: c:Camera, tutorials/use-case-tutorials/input-and-camera/control-the-users-camera, c:Player
+yt: camera
+df: camera
+q: Roblox camera scripting tutorial
+rel: camera-custom, camera-fov, camera-lock
+---
+Every client has one camera: `workspace.CurrentCamera`. It is local, so only LocalScripts can control it.
+
+- **CameraType** decides who is in charge. `Custom` is Roblox's own script; `Scriptable` is you.
+- **CFrame** is where the camera is and which way it looks.
+- **CameraSubject** is what the default camera follows. Point it at another Humanoid and you are spectating.
+- **FieldOfView** is the width of the view, 70 by default.
+
+You often do not need a custom camera. `Humanoid.CameraOffset`, zoom limits and the subject change the default one a great deal, and it keeps working on every device.
+
+>>> CameraTweaks | LocalScript | StarterPlayer/StarterCharacterScripts | Applies again whenever you respawn.
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+local humanoid = (script.Parent :: Model):WaitForChild("Humanoid") :: Humanoid
+local camera = workspace.CurrentCamera
+
+player.CameraMinZoomDistance = 8 --> Prevents first person.
+player.CameraMaxZoomDistance = 18
+camera.FieldOfView = 75 --> A little wider suits fast games.
+humanoid.CameraOffset = Vector3.new(1.5, 0.5, 0) --> Over the shoulder.
+<<<
+@expect A slightly wide, over-the-shoulder view that still works with mouse, touch and gamepad.
+@bug Changes in a server Script do nothing. The camera exists only on clients.
+@try Add keys that switch between a near and a far view.
+
+=== camera-lock | Shift lock and lock-on
+level: 3
+mins: 12
+demo: cam-lock
+sum: Keep the character facing where you look, or keep a target in view.
+docs: c:UserInputService, c:Player, c:Camera
+yt: camera
+df: camera
+q: Roblox custom shift lock camera lock on
+rel: movement-directional, camera-custom
+---
+**Shift lock** fixes the mouse in the centre and turns the character with the camera. Roblox has it built in: tick EnableMouseLockOption in StarterPlayer. Write your own if you need it on phones or want to control when it is active.
+
+**Lock-on** points the camera at an enemy. Aim at a point between the two of you rather than right at the target, so both stay on screen, and release the lock when they get too far away.
+
+>>> LockOn | LocalScript | StarterPlayer/StarterCharacterScripts | Camera and facing are local.
+local CollectionService = game:GetService("CollectionService")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+local RANGE = 70
+
+local target: Model? = nil
+
+local function findTarget(): Model?
+	local camera = workspace.CurrentCamera
+	local best: Model? = nil
+	local bestDot = 0.8 --> Must be close to the middle of the view.
+	for _, model in CollectionService:GetTagged("Targetable") do --> Tag enemies and characters that can be locked on to.
+		local part = model:IsA("Model") and model.PrimaryPart
+		if part and model ~= character and (part.Position - root.Position).Magnitude < RANGE then
+			local dot = (part.Position - camera.CFrame.Position).Unit:Dot(camera.CFrame.LookVector)
+			if dot > bestDot then
+				best, bestDot = model :: Model, dot
+			end
+		end
+	end
+	return best
+end
+
+local input = UserInputService.InputBegan:Connect(function(key, typing)
+	if not typing and key.KeyCode == Enum.KeyCode.T then
+		target = if target then nil else findTarget()
+		humanoid.AutoRotate = target == nil
+	end
+end)
+
+RunService:BindToRenderStep("LockOn", Enum.RenderPriority.Camera.Value + 1, function(dt: number) --> Just after Roblox's own camera, so ours has the last word.
+	local part = target and target.PrimaryPart
+	if not part or (part.Position - root.Position).Magnitude > RANGE then
+		if target then
+			target = nil
+			humanoid.AutoRotate = true
+		end
+		return
+	end
+	local camera = workspace.CurrentCamera
+	local focus = root.Position:Lerp(part.Position, 0.6) --> Slightly nearer to the enemy than to you.
+	local goal = CFrame.lookAt(camera.CFrame.Position, focus)
+	camera.CFrame = camera.CFrame:Lerp(goal, 1 - math.exp(-10 * dt))
+
+	local flat = Vector3.new(part.Position.X, root.Position.Y, part.Position.Z)
+	root.CFrame = CFrame.lookAt(root.Position, flat)
+end)
+
+humanoid.Died:Once(function()
+	input:Disconnect()
+	RunService:UnbindFromRenderStep("LockOn")
+end)
+<<<
+@expect T locks on to the enemy nearest the centre of your view. T again, or distance, lets go.
+@bug The camera shakes: two scripts write to it in the same frame. Use one render step with a clear priority.
+@try Draw a small marker on the target with a BillboardGui.
+
+=== camera-custom | A smooth custom follow camera
+level: 3
+mins: 15
+demo: cam-follow
+sum: Orbit, follow with a slight delay, and do not go through walls.
+docs: c:Camera, c:RunService, reference/engine/datatypes/CFrame, c:UserInputService
+yt: camera
+df: camera
+q: Roblox custom third person camera script
+rel: camera-basics, camera-shake, camera-ball
+---
+A custom camera is three steps each frame: read how far the mouse moved, work out where the camera should be, then move part of the way there.
+
+That last step is **smoothing**. `Lerp(goal, 0.1)` feels different at 30 and 144 FPS. Use `1 - math.exp(-speed * dt)` as the amount and it feels the same everywhere.
+
+Finally, cast a ball from the character back to the camera. If a wall is in between, pull the camera in front of it.
+
+>>> FollowCamera | LocalScript | StarterPlayer/StarterPlayerScripts | Survives respawning. Works with mouse and touch drag.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local DISTANCE, HEIGHT, SENSITIVITY, FOLLOW = 13, 2.5, 0.0045, 14
+
+local yaw, pitch = 0, -0.2
+local focus: Vector3? = nil
+
+UserInputService.InputChanged:Connect(function(input, processed)
+	if processed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+		yaw -= input.Delta.X * SENSITIVITY
+		pitch = math.clamp(pitch - input.Delta.Y * SENSITIVITY, -1.2, 0.9) --> Stops you from flipping over the top.
+	end
+end)
+
+RunService:BindToRenderStep("FollowCamera", Enum.RenderPriority.Camera.Value, function(dt: number)
+	local camera = workspace.CurrentCamera
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not character or not root or not root:IsA("BasePart") then
+		return
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+
+	local goal = root.Position + Vector3.new(0, HEIGHT, 0)
+	local current = if focus then focus:Lerp(goal, 1 - math.exp(-FOLLOW * dt)) else goal --> Smooth the point we look at, never the player's own aiming.
+	focus = current
+
+	local rotation = CFrame.fromOrientation(pitch, yaw, 0)
+	local offset = rotation:VectorToWorldSpace(Vector3.new(0, 0, DISTANCE))
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	local hit = workspace:Spherecast(current, 0.5, offset, params) --> A ball rather than a thin ray, so the corners of the view do not clip.
+	local distance = if hit then math.max(hit.Distance - 0.2, 1) else DISTANCE
+
+	camera.CFrame = CFrame.new(current + offset.Unit * distance) * rotation
+	camera.Focus = CFrame.new(current) --> Tells the engine where to put its detail.
+end)
+<<<
+@expect The view glides behind you, orbits with the mouse and slides in front of walls.
+@bug On phones the movement stick also turns the camera. The `processed` check handles that; do not remove it.
+@bug The mouse is stuck in menus. Set MouseBehavior back to Default while a menu is open.
+@try Add gamepad support with Thumbstick2.
+
+=== camera-shake | Camera shake
+level: 2
+mins: 12
+demo: fx-shake
+sys: camera
+sum: A single trauma number that turns impacts into smooth, fading shake.
+docs: c:Camera, c:RunService, reference/engine/libraries/math
+yt: camera
+df: shake
+gh: camerashaker
+q: Roblox camera shake script
+rel: vfx-impact, camera-fov, vfx-awakening
+---
+Do not add random jumps to the camera. Keep one number called **trauma**, from 0 to 1. Impacts add to it, and it drains away by itself. The shake strength is trauma **squared**, so small knocks stay subtle and big ones hit hard.
+
+Take the movement from `math.noise`, which drifts smoothly, instead of `math.random`, which jitters. Rotation reads better than position: a few degrees are enough.
+
+>>> CameraShake | ModuleScript | ReplicatedStorage | Require it from LocalScripts. Any effect can add trauma.
+local RunService = game:GetService("RunService")
+
+local CameraShake = {}
+
+local MAX_ANGLE = math.rad(4)
+local MAX_ROLL = math.rad(3)
+local FREQUENCY = 18
+local RECOVERY = 1.6 --> Trauma lost per second. Full trauma fades in about 0.6 seconds.
+
+local trauma = 0
+CameraShake.scale = 1 --> Connect this to a setting. Some players get motion sick.
+
+--#trauma
+function CameraShake.add(amount: number)
+	trauma = math.min(1, trauma + amount) --> Two hits add up, but never beyond 1.
+end
+--#
+
+--#distance
+function CameraShake.addAt(position: Vector3, amount: number, radius: number)
+	local camera = workspace.CurrentCamera
+	local distance = (camera.CFrame.Position - position).Magnitude
+	CameraShake.add(amount * math.max(0, 1 - distance / radius)) --> Far explosions shake less.
+end
+--#
+
+if RunService:IsClient() then
+	--#apply
+	RunService:BindToRenderStep("CameraShake", Enum.RenderPriority.Camera.Value + 2, function(dt: number) --> After the camera has been placed, so the shake sits on top.
+		if trauma <= 0 then
+			return
+		end
+		--#decay
+		trauma = math.max(0, trauma - RECOVERY * dt)
+		--#noise
+		local strength = trauma * trauma * CameraShake.scale
+		local t = os.clock() * FREQUENCY
+		local x = math.noise(t, 0) * strength * MAX_ANGLE * 2 --> Different second numbers give three unrelated patterns.
+		local y = math.noise(t, 10) * strength * MAX_ANGLE * 2
+		local z = math.noise(t, 20) * strength * MAX_ROLL * 2
+		--#apply
+		workspace.CurrentCamera.CFrame *= CFrame.Angles(x, y, z)
+	end)
+	--#
+end
+
+return CameraShake
+
+>>> ShakeOnGoal | LocalScript | StarterPlayer/StarterPlayerScripts | An example of something that causes shake.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CameraShake = require(ReplicatedStorage:WaitForChild("CameraShake"))
+
+--#event
+local goalScored = ReplicatedStorage:WaitForChild("GoalScored") :: RemoteEvent
+goalScored.OnClientEvent:Connect(function()
+	CameraShake.add(0.6)
+end)
+--#
+<<<
+@expect Goals give a firm jolt that settles in under half a second.
+@bug The view drifts away over time: the shake is being added to a camera that you also control and never reset. Apply it after the camera script sets the CFrame, as here.
+@bug Constant shake makes players ill. Keep it for moments that matter and offer a slider.
+@try Add a directional kick: push the camera away from the hit for two frames before the shake.
+
+=== camera-fov | Zoom and field of view
+level: 2
+mins: 8
+demo: fx-fov
+sum: Widen for speed, narrow for focus, and always ease back.
+docs: c:Camera, c:TweenService, reference/engine/datatypes/TweenInfo
+yt: camera
+df: camera
+q: Roblox FieldOfView tween sprint
+rel: movement-sprint, camera-shake, camera-cutscene
+---
+A wide field of view makes speed feel faster. A narrow one gives focus and weight. Moving closer while widening the view is the **dolly zoom**: the subject keeps its size while the background stretches.
+
+When several systems want the FOV (sprint, dash, aiming), let each register an offset and add them up. Otherwise the last tween to finish wins and the view gets stuck.
+
+>>> FovController | ModuleScript | ReplicatedStorage | The one place that writes FieldOfView. Clients only.
+local RunService = game:GetService("RunService")
+
+local FovController = {}
+
+local BASE, SPEED = 70, 10
+local offsets: { [string]: number } = {}
+
+function FovController.set(source: string, offset: number?) --> Each system uses its own name. Pass nil to remove it.
+	offsets[source] = offset
+end
+
+function FovController.kick(amount: number) --> An instant jump that eases back by itself.
+	local camera = workspace.CurrentCamera
+	camera.FieldOfView = math.clamp(camera.FieldOfView + amount, 20, 110)
+end
+
+if RunService:IsClient() then
+	RunService:BindToRenderStep("Fov", Enum.RenderPriority.Camera.Value + 3, function(dt: number)
+		local goal = BASE
+		for _, offset in offsets do
+			goal += offset
+		end
+		local camera = workspace.CurrentCamera
+		camera.FieldOfView += (math.clamp(goal, 30, 110) - camera.FieldOfView) * (1 - math.exp(-SPEED * dt))
+	end)
+end
+
+return FovController
+<<<
+@expect `FovController.set("Sprint", 10)` while running and `FovController.kick(14)` on a dash combine without fighting.
+@bug FieldOfView stays at 84: a tween was cancelled halfway. A controller that always returns to its goal cannot get stuck.
+@try Make aiming subtract 25 and lower the mouse sensitivity at the same time.
+
+=== camera-cutscene | Cinematics and cutscenes
+level: 3
+mins: 14
+demo: cam-cutscene
+sum: Move through a list of shots, then hand the camera back.
+docs: c:TweenService, c:Camera, resources/modules/event-sequencer, c:ContextActionService
+yt: camera
+df: cutscene
+q: Roblox cutscene script camera TweenService
+rel: vfx-awakening, camera-basics, anim-tracks
+---
+Place invisible, anchored parts in the map where the camera should be. The front face is the direction it looks. Name them in order, and a script can fly through them.
+
+Mix **moves** and **cuts**. A cut (jumping to the next shot) is what gives a scene its rhythm. Always add a skip button, and always restore the camera, even if something goes wrong.
+
+>>> Cutscene | ModuleScript | ReplicatedStorage | Require it from a LocalScript.
+local TweenService = game:GetService("TweenService")
+
+local Cutscene = {}
+
+export type Shot = {
+	from: CFrame,
+	to: CFrame,
+	time: number,
+	fov: number?,
+	style: Enum.EasingStyle?,
+}
+
+local skipping = false
+
+function Cutscene.skip()
+	skipping = true
+end
+
+function Cutscene.play(shots: { Shot })
+	local camera = workspace.CurrentCamera
+	local oldType, oldFov = camera.CameraType, camera.FieldOfView
+	skipping = false
+	camera.CameraType = Enum.CameraType.Scriptable
+
+	local ok, message = pcall(function() --> Whatever goes wrong inside, the lines after this still run.
+		for _, shot in shots do
+			if skipping then
+				break
+			end
+			camera.CFrame = shot.from --> A cut: straight to the start of the next shot.
+			camera.FieldOfView = shot.fov or 70
+			local info = TweenInfo.new(shot.time, shot.style or Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			local tween = TweenService:Create(camera, info, { CFrame = shot.to })
+			tween:Play()
+			while tween.PlaybackState ~= Enum.PlaybackState.Completed and not skipping do
+				task.wait()
+			end
+			tween:Cancel()
+		end
+	end)
+
+	camera.CameraType = oldType
+	camera.FieldOfView = oldFov
+	if not ok then
+		warn("Cutscene failed:", message)
+	end
+end
+
+return Cutscene
+<<<
+@expect Pass two or three shots and the camera glides through each, cuts between them, and returns to the player.
+@bug The camera is still Scriptable after a respawn. Restore it in CharacterAdded as well.
+@bug Players are attacked during the scene. Give them a ForceField from the server.
+@try For a curved path, calculate a Bézier curve through four points and set the CFrame each frame instead of tweening.
+
+=== camera-ball | Ball and ability cameras
+level: 3
+mins: 11
+demo: cam-ball
+sum: Keep the action on screen by blending what the camera looks at.
+docs: c:Camera, reference/engine/datatypes/Vector3
+yt: camera
+df: camera
+q: Roblox ball follow camera soccer game
+rel: camera-custom, football-shooting, camera-spectate
+---
+In a football game the player wants to see both themselves and the ball. Look at a point between them, and move further back as they get further apart.
+
+Give the ball less weight when it is near you, and stop following it when it is behind you. A camera that spins right round for every pass is unbearable.
+
+For abilities, use the same trick: blend the focus towards the target of the skill for half a second and then back.
+
+>>> BallCamera | LocalScript | StarterPlayer/StarterPlayerScripts | An option the player can switch on. Runs after the default camera.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local ball = workspace:WaitForChild("Ball") :: BasePart
+local enabled, weight = false, 0
+
+UserInputService.InputBegan:Connect(function(input, typing)
+	if not typing and input.KeyCode == Enum.KeyCode.V then
+		enabled = not enabled
+	end
+end)
+
+RunService:BindToRenderStep("BallCamera", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
+	local root = player.Character and player.Character.PrimaryPart
+	if not root then
+		return
+	end
+	local carrying = ball:GetAttribute("Owner") == player.UserId
+	local target = if enabled and not carrying then 1 else 0 --> With the ball at your feet, you control the view.
+	weight += (target - weight) * (1 - math.exp(-6 * dt)) --> The weight itself is smoothed, so switching is never sudden.
+	if weight < 0.01 then
+		return
+	end
+
+	local camera = workspace.CurrentCamera
+	local toBall = ball.Position - root.Position
+	local distance = toBall.Magnitude
+	if distance < 1 then
+		return
+	end
+	local back = -Vector3.new(toBall.X, 0, toBall.Z).Unit
+	local focus = root.Position + toBall * 0.35
+	local position = root.Position + back * (12 + distance * 0.12) + Vector3.new(0, 6 + distance * 0.05, 0)
+	local goal = CFrame.lookAt(position, focus)
+	camera.CFrame = camera.CFrame:Lerp(goal, weight * (1 - math.exp(-12 * dt)) + weight * 0.5)
+end)
+<<<
+@expect V keeps you and the ball in frame, with you in the foreground. It lets go when you have the ball.
+@bug The camera flips when the ball is directly above you. Ignore the height when working out the direction, as here.
+@try On a shot above 80% power, follow the ball for one second.
+
+=== camera-spectate | Spectator camera
+level: 2
+mins: 9
+demo: cam-follow
+sum: Watch other players after you are out, or while you wait.
+docs: c:Camera, c:Players, c:Player
+yt: camera
+df: camera
+q: Roblox spectate system script
+rel: camera-basics, systems-match
+---
+Set `CameraSubject` to another player's Humanoid and Roblox's camera follows them, with all its controls. That is the whole trick. The rest is choosing who to watch and coping when they leave or die.
+
+With streaming enabled, the area around a distant player may not be loaded on your device. The server can set `player.ReplicationFocus` to their root part, so that the world streams in around them.
+
+>>> Spectate | LocalScript | StarterGui/SpectateGui | A screen with Previous, Next and Stop buttons and a TextLabel called PlayerName.
+local Players = game:GetService("Players")
+
+local gui = script.Parent :: ScreenGui
+local nameLabel = gui:WaitForChild("PlayerName") :: TextLabel
+local localPlayer = Players.LocalPlayer
+local index = 0
+
+local function candidates(): { Player }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if player ~= localPlayer and humanoid and humanoid.Health > 0 then
+			table.insert(list, player)
+		end
+	end
+	return list
+end
+
+local function stop()
+	local humanoid = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		workspace.CurrentCamera.CameraSubject = humanoid
+	end
+	nameLabel.Text = ""
+end
+
+local function show(step: number)
+	local list = candidates()
+	if #list == 0 then
+		stop()
+		return
+	end
+	index = (index - 1 + step) % #list + 1 --> Wraps round at both ends.
+	local player = list[index]
+	local humanoid = (player.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
+	workspace.CurrentCamera.CameraSubject = humanoid
+	nameLabel.Text = player.DisplayName
+	humanoid.Died:Once(function()
+		if workspace.CurrentCamera.CameraSubject == humanoid then
+			show(1) --> They are out: move on to someone else.
+		end
+	end)
+end
+
+(gui:WaitForChild("Next") :: TextButton).Activated:Connect(function()
+	show(1)
+end);
+(gui:WaitForChild("Previous") :: TextButton).Activated:Connect(function()
+	show(-1)
+end);
+(gui:WaitForChild("Stop") :: TextButton).Activated:Connect(stop)
+<<<
+@expect Next and Previous cycle through living players and show their names.
+@bug Players pop in and out in the distance: set ReplicationFocus on the server.
+@try Add a free camera for people who organise tournaments.

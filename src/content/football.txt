@@ -1,0 +1,608 @@
+=== football-ball | Ball physics and ownership
+level: 2
+mins: 12
+demo: shoot
+sum: A ball that rolls, bounces and curves properly, and who gets to simulate it.
+docs: physics/network-ownership, reference/engine/datatypes/PhysicalProperties, physics/assemblies, c:BasePart
+yt: ball
+df: ball
+q: Roblox soccer ball physics tutorial
+rel: football-possession, football-shooting, movement-validation
+---
+A football is a sphere with the right weight, bounce and friction. Most trouble comes from **network ownership**: whichever computer simulates the ball sees it instantly, and everyone else sees it slightly late.
+
+By default Roblox hands loose parts to a nearby player, and changes its mind as players move. That is why untouched ball scripts stutter. Decide for yourself: the server owns the free ball.
+
+**Curve** comes from the Magnus effect. A spinning ball is pushed sideways, at right angles to both its spin and its direction. That is a cross product again.
+
+>>> BallService | Script | ServerScriptService | The server creates and owns the ball, so its position is the truth.
+local RunService = game:GetService("RunService")
+
+local MAGNUS = 0.012
+local AIR_DRAG = 0.15
+
+local ball = Instance.new("Part")
+ball.Name = "Ball"
+ball.Shape = Enum.PartType.Ball
+ball.Size = Vector3.one * 2.4
+ball.Position = Vector3.new(0, 6, 0)
+ball.CustomPhysicalProperties = PhysicalProperties.new(0.25, 0.4, 0.65, 1, 1) --> Density, friction, bounce, then how strongly friction and bounce count.
+ball.Parent = workspace
+ball:SetNetworkOwner(nil) --> nil means the server. Must be called after parenting, on an unanchored part.
+
+RunService.Heartbeat:Connect(function(dt: number)
+	if ball.Anchored or not ball.CanCollide then
+		return --> Someone is carrying it.
+	end
+	local velocity = ball.AssemblyLinearVelocity
+	if velocity.Magnitude < 1 then
+		return
+	end
+	local curve = ball.AssemblyAngularVelocity:Cross(velocity) * MAGNUS --> Sideways push from spin.
+	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+	ball.AssemblyLinearVelocity = velocity + (curve - flat * AIR_DRAG) * dt
+end)
+<<<
+@expect The ball drops, bounces a few times and rolls to a stop. With spin applied, it bends in the air.
+@bug "Network Ownership API cannot be called on Anchored parts": unanchor it first.
+@bug The ball rolls for ever. Raise AIR_DRAG, or lower the friction weight on the pitch.
+@try Print `ball.AssemblyAngularVelocity` after a kick, then change the spin and watch the curve.
+
+=== football-possession | Ball possession and dribbling
+level: 3
+mins: 20
+demo: dribble
+sys: possession
+sum: Take the ball on contact, keep it at your feet, and make it look alive.
+docs: c:WeldConstraint, c:Motor6D, physics/network-ownership, reference/engine/classes/WorldRoot
+yt: ball
+df: ball
+q: Roblox ball possession dribble system
+rel: football-ball, football-shooting, football-tackling
+---
+There are two ways to dribble. **Attached:** the ball is joined to the player. It never lags, never slips, and only the server can release it. **Physical:** the ball is pushed ahead with each step. It looks real, but suffers from lag and is hard to balance.
+
+Fast anime football games usually feel like the attached kind: the ball is glued to you until someone takes it. This lesson builds that, then animates the ball so it does not look glued.
+
+## How it works
+- The server checks a small sphere around the free ball a few times a second.
+- The nearest living, unstunned player within it becomes the owner.
+- A Motor6D joins the ball to their root. A joint moves with them exactly, on every screen.
+- Each client rolls the ball locally through the joint's `Transform`, purely for looks.
+
+>>> PossessionService | ModuleScript | ServerScriptService | Who has the ball decides goals and skills, so only the server may change it.
+local Players = game:GetService("Players")
+
+local PICKUP_RADIUS = 4.5
+local LOSE_COOLDOWN = 0.6
+local HOLD_OFFSET = CFrame.new(0, -1.9, -2.6) --> At the feet, slightly ahead.
+
+local PossessionService = {}
+
+local ball = workspace:WaitForChild("Ball") :: BasePart
+local owner: Player? = nil
+local joint: Motor6D? = nil
+local blocked: { [Player]: number } = {}
+
+local overlap = OverlapParams.new()
+overlap.FilterType = Enum.RaycastFilterType.Exclude
+overlap.FilterDescendantsInstances = { ball }
+
+function PossessionService.getOwner(): Player?
+	return owner
+end
+
+--#validate
+local function canTake(player: Player): boolean
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid or humanoid.Health <= 0 then
+		return false
+	end
+	return not character:GetAttribute("Stunned") and os.clock() > (blocked[player] or 0) --> You cannot retake a ball you have only just lost.
+end
+--#
+
+--#attach
+function PossessionService.give(player: Player): boolean
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if owner or not root or not root:IsA("BasePart") or not canTake(player) then
+		return false
+	end
+	owner = player
+	ball.CanCollide = false
+	ball.Massless = true --> Otherwise the ball's weight tips the player over.
+	ball.CFrame = root.CFrame * HOLD_OFFSET
+
+	local motor = Instance.new("Motor6D")
+	motor.Name = "BallJoint"
+	motor.Part0 = root
+	motor.Part1 = ball
+	motor.C0 = HOLD_OFFSET
+	motor.Parent = root
+	joint = motor
+
+	ball:SetAttribute("Owner", player.UserId) --> The interface and other scripts listen to this.
+	return true
+end
+--#
+
+--#release
+function PossessionService.release(velocity: Vector3?, spin: Vector3?): Player?
+	local previous = owner
+	if not previous then
+		return nil
+	end
+	owner = nil
+	blocked[previous] = os.clock() + LOSE_COOLDOWN
+	if joint then
+		joint:Destroy()
+		joint = nil
+	end
+	ball.CanCollide = true
+	ball.Massless = false
+	ball:SetNetworkOwner(nil) --> Take it back, or the last carrier keeps simulating it.
+	ball.AssemblyLinearVelocity = velocity or Vector3.zero
+	ball.AssemblyAngularVelocity = spin or Vector3.zero
+	ball:SetAttribute("Owner", nil)
+	ball:SetAttribute("LastTouch", previous.UserId) --> Used later to credit the goal.
+	return previous
+end
+--#
+
+--#contact
+function PossessionService.start()
+	Players.PlayerRemoving:Connect(function(player)
+		if owner == player then
+			PossessionService.release() --> A leaving player must not take the ball along.
+		end
+		blocked[player] = nil
+	end)
+
+	while true do
+		task.wait(0.05)
+		if owner then
+			local character = owner.Character
+			local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			if not character or not humanoid or humanoid.Health <= 0 or character:GetAttribute("Stunned") then
+				PossessionService.release()
+			end
+			continue
+		end
+
+		local best: Player? = nil
+		local bestDistance = math.huge
+		for _, part in workspace:GetPartBoundsInRadius(ball.Position, PICKUP_RADIUS, overlap) do
+			local model = part:FindFirstAncestorOfClass("Model")
+			local player = model and Players:GetPlayerFromCharacter(model)
+			if player and canTake(player) then
+				local distance = (part.Position - ball.Position).Magnitude
+				if distance < bestDistance then --> Two players arrive together: the closer one gets it.
+					best, bestDistance = player, distance
+				end
+			end
+		end
+		if best then
+			PossessionService.give(best)
+		end
+	end
+end
+--#
+
+return PossessionService
+
+>>> PossessionStart | Script | ServerScriptService | Starts the module once.
+local ServerScriptService = game:GetService("ServerScriptService")
+local PossessionService = require(ServerScriptService:WaitForChild("PossessionService"))
+PossessionService.start()
+
+>>> BallRoll | LocalScript | StarterPlayer/StarterPlayerScripts | Cosmetic, so every client works it out for itself.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local ball = workspace:WaitForChild("Ball") :: BasePart
+local angle, step = 0, 0
+
+--#roll
+RunService.PreSimulation:Connect(function(dt: number)
+	local userId = ball:GetAttribute("Owner")
+	if typeof(userId) ~= "number" then
+		return
+	end
+	local player = Players:GetPlayerByUserId(userId)
+	local character = player and player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local joint = root and root:FindFirstChild("BallJoint")
+	if not root or not root:IsA("BasePart") or not joint or not joint:IsA("Motor6D") then
+		return
+	end
+	local velocity = root.AssemblyLinearVelocity
+	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
+	angle -= speed / (ball.Size.X / 2) * dt --> Distance divided by radius is how far a rolling ball turns.
+	step += speed * dt * 0.45
+	local push = math.abs(math.sin(step)) * math.min(speed / 26, 1) --> Moves away and back, like small touches.
+	joint.Transform = CFrame.new(math.sin(step * 0.5) * 0.4, 0, -push) * CFrame.Angles(angle, 0, 0)
+end)
+--#
+<<<
+@expect Walk near the ball and it snaps to your feet, rolling and tapping ahead as you run.
+@bug The player tips over or slows down: Massless is off, or CanCollide is still on.
+@bug You retake the ball the moment you shoot. That is what LOSE_COOLDOWN prevents.
+@bug Doing the pickup check on the client and telling the server "I have it". A cheater would then always have it.
+@try Slow the carrier by 10% so that defenders can catch up.
+
+=== football-shooting | Shooting and passing
+level: 3
+mins: 17
+demo: shoot
+sum: Aim with the camera, charge the power, and let the server do the kick.
+docs: c:RemoteEvent, reference/engine/classes/WorldRoot, reference/engine/datatypes/Vector3
+yt: ball
+df: ball
+q: Roblox kick ball shooting script
+rel: football-possession, football-goal, combat-cooldowns
+---
+The client measures how long the button was held and where the camera points. The server decides whether this player has the ball, clamps the numbers and kicks.
+
+A **pass** is a shot with a better target. Look for teammates within a cone in front, score each by angle and distance, and lead the winner: aim at where they will be, not where they are.
+
+>>> KickServer | Script | ServerScriptService | Needs PossessionService. The server applies the force.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local PossessionService = require(ServerScriptService:WaitForChild("PossessionService"))
+
+local MIN_POWER, MAX_POWER = 60, 150
+local PASS_SPEED, PASS_RANGE = 75, 90
+
+local kick = Instance.new("RemoteEvent")
+kick.Name = "Kick"
+kick.Parent = ReplicatedStorage
+
+local function findTeammate(player: Player, origin: Vector3, look: Vector3): Model?
+	local best: Model? = nil
+	local bestScore = 0.6 --> Roughly a 50 degree cone. Anyone outside it is ignored.
+	for _, other in Players:GetPlayers() do
+		local character = other.Character
+		local root = character and character.PrimaryPart
+		if other ~= player and other.Team == player.Team and character and root then
+			local offset = root.Position - origin
+			if offset.Magnitude < PASS_RANGE then
+				local score = offset.Unit:Dot(look) - offset.Magnitude / PASS_RANGE * 0.2 --> Mostly angle, with a small preference for closer players.
+				if score > bestScore then
+					best, bestScore = character, score
+				end
+			end
+		end
+	end
+	return best
+end
+
+kick.OnServerEvent:Connect(function(player: Player, kind: unknown, direction: unknown, charge: unknown)
+	if PossessionService.getOwner() ~= player then
+		return --> No ball, no kick. The most important line here.
+	end
+	if typeof(direction) ~= "Vector3" or direction ~= direction or direction.Magnitude < 0.5 or direction.Magnitude > 1.5 then
+		return
+	end
+	local look = direction.Unit
+	local ball = workspace:FindFirstChild("Ball") :: BasePart
+
+	if kind == "Pass" then
+		local target = findTeammate(player, ball.Position, look)
+		local root = target and target.PrimaryPart
+		if root then
+			local time = (root.Position - ball.Position).Magnitude / PASS_SPEED
+			local lead = root.Position + root.AssemblyLinearVelocity * time --> Where they will be when the ball arrives.
+			look = (lead - ball.Position).Unit
+		end
+		PossessionService.release(look * PASS_SPEED + Vector3.new(0, 8, 0))
+	elseif kind == "Shoot" and typeof(charge) == "number" and charge == charge then
+		local power = MIN_POWER + (MAX_POWER - MIN_POWER) * math.clamp(charge, 0, 1) --> Clamp: an exploiter would send 9999.
+		local spin = Vector3.new(0, -look.X * 20, 0)
+		PossessionService.release(look * power + Vector3.new(0, power * 0.12, 0), spin)
+	end
+end)
+
+>>> KickClient | LocalScript | StarterPlayer/StarterPlayerScripts | Reads the button and the camera.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local kick = ReplicatedStorage:WaitForChild("Kick") :: RemoteEvent
+local CHARGE_TIME = 0.9
+local pressedAt: number? = nil
+
+local function aim(): Vector3
+	local camera = workspace.CurrentCamera
+	return if camera then camera.CFrame.LookVector else Vector3.zAxis
+end
+
+UserInputService.InputBegan:Connect(function(input, typing)
+	if typing then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		pressedAt = os.clock()
+	elseif input.KeyCode == Enum.KeyCode.E then
+		kick:FireServer("Pass", aim())
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 and pressedAt then
+		local charge = math.clamp((os.clock() - pressedAt) / CHARGE_TIME, 0, 1)
+		pressedAt = nil
+		kick:FireServer("Shoot", aim(), charge)
+	end
+end)
+<<<
+@expect Hold and release the mouse to shoot harder; press E to find a teammate in front of you.
+@bug The ball hits your own legs. Release it a stud further ahead, or put the ball and players in collision groups for a moment.
+@bug Other players see the kick start late. Play the kick animation at once on the client; the ball leaving a few frames later looks natural.
+@try Show a power bar while charging, using the UI lesson on bars.
+
+=== football-tackling | Tackling and stealing
+level: 3
+mins: 12
+demo: steal
+sum: A committed lunge with a hitbox that opens only for a moment.
+docs: reference/engine/classes/WorldRoot, reference/engine/datatypes/OverlapParams, scripting/security/security-tactics
+yt: ball
+df: hitbox
+q: Roblox tackle steal ball script
+rel: football-possession, combat-hitbox, movement-slide
+---
+A good tackle is a risk. Move the defender forward, open a hitbox for a fraction of a second, and punish a miss with a slow recovery.
+
+The server only needs three facts: the tackler is allowed to tackle, someone else has the ball, and the carrier is inside the box in front of the tackler.
+
+>>> TackleServer | Script | ServerScriptService | Needs PossessionService. Stealing changes who has the ball.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local PossessionService = require(ServerScriptService:WaitForChild("PossessionService"))
+
+local COOLDOWN, ACTIVE, BOX = 2.5, 0.25, Vector3.new(6, 5, 7)
+
+local tackle = Instance.new("RemoteEvent")
+tackle.Name = "Tackle"
+tackle.Parent = ReplicatedStorage
+
+local lastTackle: { [Player]: number } = {}
+Players.PlayerRemoving:Connect(function(player)
+	lastTackle[player] = nil
+end)
+
+tackle.OnServerEvent:Connect(function(player: Player)
+	local character = player.Character
+	local root = character and character.PrimaryPart
+	if not character or not root or character:GetAttribute("Stunned") then
+		return
+	end
+	if os.clock() - (lastTackle[player] or 0) < COOLDOWN or PossessionService.getOwner() == player then
+		return
+	end
+	lastTackle[player] = os.clock()
+
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+
+	local ends = os.clock() + ACTIVE
+	while os.clock() < ends do --> Checks repeatedly while the slide is dangerous.
+		local carrier = PossessionService.getOwner()
+		local target = carrier and carrier.Character
+		if carrier and target and carrier.Team ~= player.Team then
+			for _, part in workspace:GetPartBoundsInBox(root.CFrame * CFrame.new(0, 0, -3.5), BOX, params) do
+				if part:IsDescendantOf(target) then
+					PossessionService.release(root.CFrame.LookVector * 18)
+					target:SetAttribute("Stunned", true)
+					task.delay(0.7, function()
+						target:SetAttribute("Stunned", nil)
+					end)
+					return --> One steal per tackle.
+				end
+			end
+		end
+		task.wait()
+	end
+end)
+<<<
+@expect Fire the Tackle remote from a key press while sliding. If the carrier is in front, the ball pops loose and they stumble.
+@bug Tackling team mates: compare teams on the server.
+@bug The tackle hits from behind a wall. Raycast from the tackler to the carrier before accepting.
+@try Let a perfectly timed skill move by the carrier dodge the tackle.
+
+=== football-skill-moves | Skill moves
+level: 3
+mins: 11
+demo: dribble
+sum: A short dash that keeps the ball and beats a tackle.
+docs: c:LinearVelocity, scripting/attributes, c:AnimationTrack
+yt: ball
+df: ball
+q: Roblox dribble skill move script
+rel: football-possession, movement-dash, football-tackling
+---
+A skill move is a dash with three extras: it needs the ball, it goes sideways relative to where you face, and for a few frames nobody can take the ball from you.
+
+Those protected frames are called **i-frames** (invulnerability frames). The server sets them as an attribute with an end time, and the tackle code checks it. Keep them short: 0.25 seconds rewards timing, a full second is just annoying.
+
+>>> SkillMoveServer | Script | ServerScriptService | Needs PossessionService. The server grants the protected moment.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local PossessionService = require(ServerScriptService:WaitForChild("PossessionService"))
+
+local COOLDOWN, PROTECTED = 3, 0.25
+
+local skillMove = Instance.new("RemoteEvent")
+skillMove.Name = "SkillMove"
+skillMove.Parent = ReplicatedStorage
+
+local lastUse: { [Player]: number } = {}
+Players.PlayerRemoving:Connect(function(player)
+	lastUse[player] = nil
+end)
+
+skillMove.OnServerEvent:Connect(function(player: Player)
+	local character = player.Character
+	if not character or PossessionService.getOwner() ~= player then
+		return
+	end
+	if os.clock() - (lastUse[player] or 0) < COOLDOWN then
+		return
+	end
+	lastUse[player] = os.clock()
+	character:SetAttribute("ProtectedUntil", workspace:GetServerTimeNow() + PROTECTED) --> A time, not a true/false that something must remember to clear.
+end)
+
+>>> SkillMoveClient | LocalScript | StarterPlayer/StarterCharacterScripts | Moves your own character sideways.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local skillMove = ReplicatedStorage:WaitForChild("SkillMove") :: RemoteEvent
+local ball = workspace:WaitForChild("Ball") :: BasePart
+local player = game:GetService("Players").LocalPlayer
+local root = (script.Parent :: Model):WaitForChild("HumanoidRootPart") :: BasePart
+
+local lastUse = 0
+
+local function move(side: number)
+	if ball:GetAttribute("Owner") ~= player.UserId or os.clock() - lastUse < 3 then
+		return
+	end
+	lastUse = os.clock()
+	skillMove:FireServer()
+
+	local mover = Instance.new("LinearVelocity")
+	mover.Attachment0 = root:WaitForChild("RootAttachment") :: Attachment
+	mover.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	mover.MaxAxesForce = Vector3.new(80000, 0, 80000)
+	mover.VectorVelocity = root.CFrame.RightVector * side * 45 + root.CFrame.LookVector * 20 --> Mostly sideways, slightly forward.
+	mover.Parent = root
+	task.wait(0.2)
+	mover:Destroy()
+end
+
+local connection = UserInputService.InputBegan:Connect(function(input, typing)
+	if typing then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.Z then
+		move(-1)
+	elseif input.KeyCode == Enum.KeyCode.X then
+		move(1)
+	end
+end)
+script.Destroying:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Z and X slip you left and right with the ball. A tackle within the first quarter second should fail.
+@bug Tackles still win. Add this to TackleServer before releasing: skip the target if `ProtectedUntil` is later than `workspace:GetServerTimeNow()`.
+@try Slow time for the defender's camera when they are beaten, as a style effect.
+
+=== football-goal | Goal detection
+level: 2
+mins: 13
+demo: goal
+sys: goal
+sum: Know for certain that the ball crossed the line, once, and who scored.
+docs: reference/engine/classes/WorldRoot, reference/engine/datatypes/OverlapParams, scripting/debounce
+yt: ball
+df: goal
+q: Roblox goal detection script soccer
+rel: football-possession, systems-match, ui-tween
+---
+`Touched` is tempting but unreliable: a fast ball can pass straight through a thin part between two physics steps, and it fires many times.
+
+Use a **zone** instead: an invisible box that fills the inside of the goal. Every physics step, ask whether the ball's centre is inside. For very fast shots, also check the line between the last position and this one.
+
+>>> GoalDetector | Script | ServerScriptService | Put two anchored parts named GoalRed and GoalBlue in Workspace, filling the inside of each goal.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local ball = workspace:WaitForChild("Ball") :: BasePart
+--#zone
+local zones = {
+	Blue = workspace:WaitForChild("GoalRed") :: BasePart, --> A ball in Red's goal is a point for Blue.
+	Red = workspace:WaitForChild("GoalBlue") :: BasePart,
+}
+--#
+
+local goalRemote = Instance.new("RemoteEvent")
+goalRemote.Name = "GoalScored"
+goalRemote.Parent = ReplicatedStorage
+
+local locked = false
+local previous = ball.Position
+
+--#check
+local function crossed(zone: BasePart, from: Vector3, to: Vector3): boolean
+	local half = zone.Size / 2
+	for i = 1, 4 do --> Four points along this step's path, so a rocket shot cannot skip the zone.
+		local point = zone.CFrame:PointToObjectSpace(from:Lerp(to, i / 4)) --> Into the zone's own space, so rotated goals work too.
+		if math.abs(point.X) <= half.X and math.abs(point.Y) <= half.Y and math.abs(point.Z) <= half.Z then
+			return true
+		end
+	end
+	return false
+end
+--#
+
+--#credit
+local function getScorer(): Player?
+	local id = ball:GetAttribute("LastTouch")
+	return if typeof(id) == "number" then Players:GetPlayerByUserId(id) else nil
+end
+--#
+
+local function onGoal(teamName: string)
+	--#guard
+	locked = true --> From here until the reset, nothing else can count.
+	--#
+
+	--#score
+	local key = teamName .. "Score"
+	workspace:SetAttribute(key, ((workspace:GetAttribute(key) :: number?) or 0) + 1)
+	--#
+
+	--#feedback
+	local scorer = getScorer()
+	goalRemote:FireAllClients(teamName, scorer and scorer.DisplayName) --> Clients add the banner, the sound and the camera shake.
+	--#
+
+	--#reset
+	task.wait(4)
+	ball.AssemblyLinearVelocity = Vector3.zero
+	ball.AssemblyAngularVelocity = Vector3.zero
+	ball.CFrame = CFrame.new(0, 6, 0)
+	previous = ball.Position --> Otherwise the jump back to the centre counts as a path through the goal.
+	locked = false
+	--#
+end
+
+RunService.Heartbeat:Connect(function()
+	if locked then
+		return
+	end
+	local current = ball.Position
+	for teamName, zone in zones do
+		if crossed(zone, previous, current) then
+			task.spawn(onGoal, teamName)
+			break
+		end
+	end
+	previous = current
+end)
+<<<
+@expect The score goes up exactly once, everyone is told who scored, and the ball returns to the centre after four seconds.
+@bug Goals from behind the net count. Make the zone start just behind the line and check that the ball was moving into the goal.
+@bug Own goals credit the wrong player. Compare the scorer's team with the team that got the point.
+@try Track the last two touches and award an assist.

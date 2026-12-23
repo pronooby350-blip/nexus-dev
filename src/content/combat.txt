@@ -1,0 +1,1029 @@
+=== combat-hitbox | Hitboxes and hurtboxes
+level: 3
+mins: 18
+demo: hit
+sys: hitbox
+sum: Decide who was hit, once each, on the server.
+docs: reference/engine/classes/WorldRoot, reference/engine/datatypes/OverlapParams, tutorials/curriculums/gameplay-scripting/detect-hits
+yt: hitbox
+df: hitbox
+gh: raycasthitbox
+q: Roblox hitbox tutorial GetPartBoundsInBox
+rel: combat-damage, combat-knockback, movement-raycast
+---
+A **hitbox** is the volume an attack covers. A **hurtbox** is the volume where a character can be hit; in Roblox that is normally the body parts themselves.
+
+Avoid `Touched` for attacks. It depends on physics contacts, so it misses fast swings and still targets. Ask directly with a spatial query while the attack is active.
+
+## The flow
+- The player presses attack. The client plays the animation at once.
+- The server checks cooldown and state, then waits out the wind-up.
+- During the active frames it queries a box in front of the attacker.
+- Each character found is hit once, however many of their parts are inside.
+
+>>> Hitbox | ModuleScript | ServerStorage | Hits decide damage, so this stays on the server.
+local Hitbox = {}
+
+export type Options = {
+	owner: Model,
+	offset: CFrame, --> Relative to the attacker's root, so the box moves and turns with them.
+	size: Vector3,
+	duration: number,
+	onHit: (target: Model, humanoid: Humanoid) -> (),
+}
+
+--#hitbox
+function Hitbox.run(options: Options)
+	local root = options.owner.PrimaryPart
+	if not root then
+		return
+	end
+	--#filter
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { options.owner } --> You cannot hit yourself.
+
+	local alreadyHit: { [Model]: boolean } = {}
+	--#hitbox
+	local ends = os.clock() + options.duration
+	repeat
+		for _, part in workspace:GetPartBoundsInBox(root.CFrame * options.offset, options.size, params) do
+			local model = part:FindFirstAncestorOfClass("Model")
+			local humanoid = model and model:FindFirstChildOfClass("Humanoid")
+			if model and humanoid and humanoid.Health > 0 and not alreadyHit[model] then
+				alreadyHit[model] = true --> One hit per swing, even with fifteen body parts in the box.
+				options.onHit(model, humanoid)
+			end
+		end
+		task.wait()
+	until os.clock() >= ends
+end
+--#
+
+return Hitbox
+
+>>> PunchServer | Script | ServerScriptService | Checks the request, then runs the hitbox.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Hitbox = require(ServerStorage:WaitForChild("Hitbox"))
+
+local COOLDOWN, WINDUP, DAMAGE = 0.45, 0.12, 8
+
+local punch = Instance.new("RemoteEvent")
+punch.Name = "Punch"
+punch.Parent = ReplicatedStorage
+
+local lastPunch: { [Player]: number } = {}
+Players.PlayerRemoving:Connect(function(player)
+	lastPunch[player] = nil
+end)
+
+punch.OnServerEvent:Connect(function(player: Player)
+	--#validate
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid or humanoid.Health <= 0 or character:GetAttribute("Stunned") then
+		return
+	end
+	if os.clock() - (lastPunch[player] or 0) < COOLDOWN then
+		return
+	end
+	lastPunch[player] = os.clock()
+	--#
+
+	task.wait(WINDUP) --> Matches the moment the fist reaches forward in the animation.
+
+	Hitbox.run({
+		owner = character,
+		offset = CFrame.new(0, 0, -3),
+		size = Vector3.new(5, 5, 5),
+		duration = 0.1,
+		--#damage
+		onHit = function(target, targetHumanoid)
+			targetHumanoid:TakeDamage(DAMAGE) --> TakeDamage respects ForceField spawn protection. Setting Health does not.
+			target:SetAttribute("LastHitBy", player.UserId)
+		end,
+		--#
+	})
+end)
+
+>>> PunchClient | LocalScript | StarterPlayer/StarterCharacterScripts | Reads input and plays the swing without waiting.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local punch = ReplicatedStorage:WaitForChild("Punch") :: RemoteEvent
+local humanoid = (script.Parent :: Model):WaitForChild("Humanoid") :: Humanoid
+local animator = humanoid:WaitForChild("Animator") :: Animator
+
+--#swing
+local tracks: { AnimationTrack } = {}
+for _, id in { "rbxassetid://0", "rbxassetid://0" } do --> Your own left and right punch animations.
+	local animation = Instance.new("Animation")
+	animation.AnimationId = id
+	local track = animator:LoadAnimation(animation)
+	track.Priority = Enum.AnimationPriority.Action
+	table.insert(tracks, track)
+end
+--#
+
+local combo, lastPunch = 0, 0
+
+--#input
+local connection = UserInputService.InputBegan:Connect(function(input, typing)
+	if typing or input.UserInputType ~= Enum.UserInputType.MouseButton1 or os.clock() - lastPunch < 0.45 then
+		return
+	end
+	lastPunch = os.clock()
+	combo = combo % #tracks + 1 --> Goes 1, 2, 1, 2...
+	tracks[combo]:Play(0.05)
+	punch:FireServer()
+end)
+--#
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Click near a rig from the Rig Builder: it loses 8 health per punch, never more than once per swing.
+@bug Damage is multiplied by the number of body parts. That is the missing `alreadyHit` table.
+@bug Hits feel unfair at speed: the server sees moving players slightly behind. Make the box a little longer rather than trusting the client.
+@bug To see the box, add an anchored, see-through part with the same CFrame and size while testing.
+@try Turn the punch into a four-hit combo whose last hit is slower and larger.
+
+=== combat-damage | Damage and health
+level: 2
+mins: 10
+demo: hit
+sum: Route every point of damage through one function.
+docs: c:Humanoid, scripting/attributes, tutorials/curriculums/gameplay-scripting/spawn-respawn
+yt: hitbox
+df: combat
+q: Roblox damage system health script
+rel: combat-hitbox, combat-block, ui-bars
+---
+If five skills each call `TakeDamage`, then adding armour means editing five skills. Put one function in charge. It works out the final number, applies it, remembers who did it, and tells the clients to show it.
+
+Order matters: check protection, then blocking, then multipliers, then apply.
+
+>>> DamageService | ModuleScript | ServerStorage | Only the server may change health.
+local Players = game:GetService("Players")
+
+local DamageService = {}
+
+export type Hit = {
+	target: Model,
+	amount: number,
+	attacker: Player?,
+	unblockable: boolean?,
+}
+
+local BLOCK_REDUCTION = 0.8
+
+function DamageService.apply(hit: Hit): number --> Returns what was really dealt, for numbers on screen and combo counters.
+	local humanoid = hit.target:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return 0
+	end
+
+	local victim = Players:GetPlayerFromCharacter(hit.target)
+	if victim and hit.attacker and victim.Team and victim.Team == hit.attacker.Team then
+		return 0 --> No friendly fire.
+	end
+
+	local amount = hit.amount
+	if hit.target:GetAttribute("Blocking") and not hit.unblockable then
+		amount *= 1 - BLOCK_REDUCTION
+	end
+	local armour = hit.target:GetAttribute("Armour")
+	if typeof(armour) == "number" then
+		amount *= 100 / (100 + armour) --> 100 armour halves damage, 200 cuts it to a third. It never reaches zero.
+	end
+
+	local before = humanoid.Health
+	humanoid:TakeDamage(amount)
+	if hit.attacker then
+		hit.target:SetAttribute("LastHitBy", hit.attacker.UserId)
+	end
+	return before - humanoid.Health
+end
+
+return DamageService
+<<<
+@expect Every attack in the game calls `DamageService.apply`, and one change here affects all of them.
+@bug Health refills by itself: the default Health script regenerates it. Add an empty Script named Health to StarterCharacterScripts to replace it.
+@bug Two players without a team both have `Team` nil and count as the same team, unless you check that a team exists.
+@try Add a "Marked" attribute that makes the next hit deal 50% more and then clears.
+
+=== combat-knockback | Knockback
+level: 3
+mins: 11
+demo: hit
+sum: Push a character so that it looks right on every screen.
+docs: physics/network-ownership, c:BasePart, c:LinearVelocity
+yt: hitbox
+df: combat
+q: Roblox knockback script
+rel: combat-hitbox, combat-stun
+---
+A player's own device simulates their character. If the server pushes it, the push may be lost or arrive late. So tell the victim's client to apply it. For NPCs, the server owns the physics and can push directly.
+
+Give the push a direction (away from the attacker), a strength and a little lift, so that friction with the ground does not eat it.
+
+>>> KnockbackService | ModuleScript | ServerStorage | Decides the push and sends it to whoever simulates the target.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remote = Instance.new("RemoteEvent")
+remote.Name = "Knockback"
+remote.Parent = ReplicatedStorage
+
+local KnockbackService = {}
+
+function KnockbackService.push(target: Model, from: Vector3, strength: number, lift: number)
+	local root = target.PrimaryPart
+	if not root then
+		return
+	end
+	local away = root.Position - from
+	away = Vector3.new(away.X, 0, away.Z) --> Flat, so a taller attacker does not push you into the floor.
+	local direction = if away.Magnitude > 0.1 then away.Unit else -root.CFrame.LookVector
+	local velocity = direction * strength + Vector3.new(0, lift, 0)
+
+	local player = Players:GetPlayerFromCharacter(target)
+	if player then
+		target:SetAttribute("Teleported", os.clock()) --> Lets the speed check start afresh.
+		remote:FireClient(player, velocity)
+	else
+		root.AssemblyLinearVelocity = velocity --> NPCs: the server owns them, so push directly.
+	end
+end
+
+return KnockbackService
+
+>>> KnockbackClient | LocalScript | StarterPlayer/StarterCharacterScripts | Applies the push where the physics runs.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local remote = ReplicatedStorage:WaitForChild("Knockback") :: RemoteEvent
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+
+local connection = remote.OnClientEvent:Connect(function(velocity: Vector3)
+	humanoid:ChangeState(Enum.HumanoidStateType.Freefall) --> Leaves the ground state, so walking friction does not cancel the push.
+	root.AssemblyLinearVelocity = velocity
+end)
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Light hits nudge; a finisher with strength 80 and lift 40 sends the target flying in an arc.
+@bug The push hardly moves them, because the Humanoid walks against it. Stun them for as long as they are in the air.
+@bug A cheater ignores the remote and never moves. For key moments, check on the server whether they did.
+@try Make strength grow with missing health, like a platform fighter.
+
+=== combat-stun | Stun and hit reactions
+level: 3
+mins: 12
+demo: hit
+sum: Stop the target from acting, with stuns that overlap correctly.
+docs: scripting/attributes, c:Humanoid, reference/engine/libraries/task
+yt: hitbox
+df: combat
+q: Roblox stun system combat script
+rel: movement-state, combat-block, combat-knockback
+---
+The classic bug: a one second stun lands, then half a second later another one second stun. The first one's timer runs out and frees the victim early.
+
+Store **when the stun ends**, not whether one is active. A new stun only extends the end time if it lasts longer.
+
+>>> StunService | ModuleScript | ServerStorage | Every system reads the Stunned attribute; only this module writes it.
+local StunService = {}
+
+local endsAt: { [Model]: number } = {}
+
+local function release(character: Model)
+	endsAt[character] = nil
+	character:SetAttribute("Stunned", nil)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = 16
+		humanoid.JumpHeight = 7.2
+	end
+end
+
+function StunService.stun(character: Model, seconds: number)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local finish = os.clock() + seconds
+	local current = endsAt[character]
+	if current and current >= finish then
+		return --> A longer stun is already running.
+	end
+	endsAt[character] = finish
+	if current then
+		return --> A loop is already waiting. It will see the new end time.
+	end
+
+	character:SetAttribute("Stunned", true)
+	humanoid.WalkSpeed = 0
+	humanoid.JumpHeight = 0
+	task.spawn(function()
+		while character.Parent and endsAt[character] and os.clock() < endsAt[character] do
+			task.wait(endsAt[character] - os.clock()) --> Sleeps exactly until the end, then checks whether it was extended.
+		end
+		release(character)
+	end)
+end
+
+function StunService.clear(character: Model) --> For abilities that break a stun.
+	if endsAt[character] then
+		endsAt[character] = 0
+		release(character)
+	end
+end
+
+return StunService
+<<<
+@expect Two overlapping stuns end together at the later time, and speed always comes back.
+@bug Characters stuck at speed 0: the script stored the current WalkSpeed, which was already 0. Restore a known value, or let your state machine decide.
+@bug Endless stun-locks are no fun. Shorten each stun in a combo and give a moment of immunity after the last.
+@try Play one of three random hit reaction animations with each stun.
+
+=== combat-block | Blocking and parrying
+level: 3
+mins: 14
+demo: block
+sum: Hold to reduce damage, or tap at the right moment to turn it around.
+docs: scripting/attributes, input/index, c:AnimationTrack
+yt: hitbox
+df: combat
+q: Roblox block parry system tutorial
+rel: combat-damage, combat-stun, combat-hitbox
+---
+Blocking is a held state. A **parry** is the first moment of that state: if a hit lands within about 0.2 seconds of raising the guard, the attacker is stunned instead.
+
+The server records when the block started, using its own clock. A block needs a weakness as well, or nobody will ever drop it. **Guard** is a small health bar for the block that breaks and leaves you open.
+
+>>> BlockServer | Script | ServerScriptService | Timing decides the winner, so the server's clock is the one that counts.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remote = Instance.new("RemoteEvent")
+remote.Name = "Block"
+remote.Parent = ReplicatedStorage
+
+remote.OnServerEvent:Connect(function(player: Player, on: unknown)
+	local character = player.Character
+	if not character or typeof(on) ~= "boolean" then
+		return
+	end
+	if on then
+		if character:GetAttribute("Stunned") or character:GetAttribute("Blocking") then
+			return
+		end
+		local lastEnd = character:GetAttribute("BlockEndedAt")
+		if typeof(lastEnd) == "number" and os.clock() - lastEnd < 0.4 then
+			return --> Stops players from tapping the button quickly to parry everything.
+		end
+		character:SetAttribute("BlockStartedAt", os.clock())
+		character:SetAttribute("Blocking", true)
+	else
+		character:SetAttribute("Blocking", nil)
+		character:SetAttribute("BlockEndedAt", os.clock())
+	end
+end)
+
+>>> GuardService | ModuleScript | ServerStorage | Call this before applying damage.
+local ServerStorage = game:GetService("ServerStorage")
+local StunService = require(ServerStorage:WaitForChild("StunService"))
+
+local PARRY_WINDOW, MAX_GUARD = 0.2, 50
+
+local GuardService = {}
+
+export type Result = "Hit" | "Blocked" | "Parried" | "Broken"
+
+function GuardService.resolve(attacker: Model, target: Model, damage: number): Result
+	if not target:GetAttribute("Blocking") then
+		return "Hit"
+	end
+
+	local attackerRoot, targetRoot = attacker.PrimaryPart, target.PrimaryPart
+	if attackerRoot and targetRoot then
+		local toAttacker = (attackerRoot.Position - targetRoot.Position).Unit
+		if targetRoot.CFrame.LookVector:Dot(toAttacker) < 0 then
+			return "Hit" --> Attacks from behind ignore the block.
+		end
+	end
+
+	local startedAt = target:GetAttribute("BlockStartedAt")
+	if typeof(startedAt) == "number" and os.clock() - startedAt <= PARRY_WINDOW then
+		StunService.stun(attacker, 1)
+		return "Parried"
+	end
+
+	local guard = ((target:GetAttribute("Guard") :: number?) or MAX_GUARD) - damage
+	if guard <= 0 then
+		target:SetAttribute("Guard", MAX_GUARD)
+		target:SetAttribute("Blocking", nil)
+		StunService.stun(target, 1.5) --> A broken guard is a real opening.
+		return "Broken"
+	end
+	target:SetAttribute("Guard", guard)
+	return "Blocked"
+end
+
+return GuardService
+<<<
+@expect Raising the block just before a punch stuns the attacker. Holding it soaks up hits until it breaks.
+@bug Parries feel impossible with high ping. Widen the window slightly before you try anything cleverer.
+@bug Letting the client report "I parried". Always work it out on the server.
+@try Refill Guard slowly while the player is not blocking.
+
+=== combat-cooldowns | Cooldowns, stamina and energy
+level: 2
+mins: 13
+demo: skill
+sum: Limit how often things happen, and show the player exactly how long is left.
+docs: scripting/debounce, reference/engine/libraries/os, scripting/attributes
+yt: hitbox
+df: skills
+q: Roblox cooldown system module
+rel: combat-skills, ui-cooldown, luau-oop
+---
+Do not count down with a loop. Store the time a cooldown **ends** and compare it with now. It costs nothing while waiting and cannot drift.
+
+`workspace:GetServerTimeNow()` is nearly the same on every device, so the server can send an end time and each client can draw a smooth countdown by itself.
+
+**Energy** works the same way. Keep a value and the time it was last updated, and calculate the current amount only when someone asks.
+
+>>> Cooldowns | ModuleScript | ReplicatedStorage | The server uses it for rules, the client for prediction.
+local Cooldowns = {}
+Cooldowns.__index = Cooldowns
+
+function Cooldowns.new()
+	return setmetatable({ ends = {} :: { [string]: number } }, Cooldowns)
+end
+
+function Cooldowns:Remaining(name: string): number
+	return math.max(0, (self.ends[name] or 0) - workspace:GetServerTimeNow())
+end
+
+function Cooldowns:Try(name: string, seconds: number): boolean --> Checks and starts in one step, so you cannot forget the second half.
+	if self:Remaining(name) > 0 then
+		return false
+	end
+	self.ends[name] = workspace:GetServerTimeNow() + seconds
+	return true
+end
+
+function Cooldowns:Reset(name: string)
+	self.ends[name] = nil
+end
+
+return Cooldowns
+
+>>> Energy | ModuleScript | ReplicatedStorage | A resource that refills without any loop.
+local Energy = {}
+Energy.__index = Energy
+
+function Energy.new(max: number, perSecond: number)
+	return setmetatable({ max = max, rate = perSecond, value = max, updated = os.clock() }, Energy)
+end
+
+function Energy:Get(): number
+	local now = os.clock()
+	self.value = math.min(self.max, self.value + (now - self.updated) * self.rate) --> Adds everything earned since the last look.
+	self.updated = now
+	return self.value
+end
+
+function Energy:Spend(amount: number): boolean
+	if self:Get() < amount then
+		return false
+	end
+	self.value -= amount
+	return true
+end
+
+return Energy
+<<<
+@expect `cooldowns:Try("Dash", 2)` is true, then false for the next two seconds.
+@bug A cooldown shared by everyone. Make one object per player and remove it when they leave.
+@bug Using `tick()`. It is outdated and follows the device's clock; use `os.clock()` for durations.
+@try Add a haste effect that makes cooldowns finish 30% sooner.
+
+=== combat-skills | Skill framework
+level: 4
+mins: 22
+demo: skill
+sys: skill
+sum: Add a new ability by writing one small module, not by editing five scripts.
+docs: scripting/module, scripting/events/remote, scripting/security/security-tactics
+yt: hitbox
+df: skills
+q: Roblox ability system framework battlegrounds
+rel: combat-cooldowns, combat-hitbox, vfx-activation, ui-cooldown
+---
+Every battleground and anime football game is a list of skills that share the same steps: check, pay, wind up, act, recover. Write those steps once. Each skill then only describes what makes it different.
+
+## The pieces
+- **SkillDefinitions** (shared): name, cooldown, cost, key. The UI and the server read the same table.
+- **SkillServer**: receives a request, checks everything, then calls the skill's own function.
+- **Skill modules** (server): one ModuleScript per skill with an `execute` function.
+- **Effects** (client): the server announces what happened and each client draws it.
+
+>>> SkillDefinitions | ModuleScript | ReplicatedStorage | Data both sides need. No secrets here.
+export type Definition = { name: string, cooldown: number, cost: number, windup: number, key: Enum.KeyCode }
+
+local SkillDefinitions: { [string]: Definition } = {
+	MeteorShot = { name = "Meteor Shot", cooldown = 10, cost = 40, windup = 0.4, key = Enum.KeyCode.One },
+	GravityWell = { name = "Gravity Well", cooldown = 16, cost = 55, windup = 0.6, key = Enum.KeyCode.Two },
+}
+
+return SkillDefinitions
+
+>>> SkillServer | Script | ServerScriptService | The one gate that every skill passes through.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Definitions = require(ReplicatedStorage:WaitForChild("SkillDefinitions"))
+local Cooldowns = require(ReplicatedStorage:WaitForChild("Cooldowns"))
+local Energy = require(ReplicatedStorage:WaitForChild("Energy"))
+
+local useSkill = Instance.new("RemoteEvent")
+useSkill.Name = "UseSkill"
+useSkill.Parent = ReplicatedStorage
+
+local skillEffect = Instance.new("RemoteEvent")
+skillEffect.Name = "SkillEffect"
+skillEffect.Parent = ReplicatedStorage
+
+local skills: { [string]: any } = {}
+for _, module in ServerStorage:WaitForChild("Skills"):GetChildren() do --> Drop a new ModuleScript into this folder and it just works.
+	if module:IsA("ModuleScript") then
+		skills[module.Name] = (require :: any)(module)
+	end
+end
+
+local sessions: { [Player]: { cooldowns: any, energy: any, busy: boolean } } = {}
+local function onPlayer(player: Player)
+	sessions[player] = { cooldowns = Cooldowns.new(), energy = Energy.new(100, 8), busy = false }
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in Players:GetPlayers() do
+	onPlayer(player)
+end
+Players.PlayerRemoving:Connect(function(player)
+	sessions[player] = nil
+end)
+
+useSkill.OnServerEvent:Connect(function(player: Player, id: unknown, aim: unknown)
+	--#validate
+	local session = sessions[player]
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not session or session.busy or not character or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	if typeof(id) ~= "string" or typeof(aim) ~= "Vector3" or aim ~= aim or aim.Magnitude < 0.5 or character:GetAttribute("Stunned") then
+		return
+	end
+	local definition, skill = Definitions[id], skills[id]
+	if not definition or not skill then
+		return
+	end
+	--#
+
+	--#cooldown
+	if session.cooldowns:Remaining(id) > 0 or not session.energy:Spend(definition.cost) then
+		return
+	end
+	session.cooldowns:Try(id, definition.cooldown)
+	player:SetAttribute("CD_" .. id, workspace:GetServerTimeNow() + definition.cooldown) --> The skill bar draws its countdown from this end time.
+	--#
+
+	--#effects
+	skillEffect:FireAllClients(id, character, "Windup", aim.Unit) --> Clients play the animation and charge effect.
+	--#
+	session.busy = true
+	task.wait(definition.windup)
+	session.busy = false
+
+	if humanoid.Health <= 0 or character:GetAttribute("Stunned") then
+		return --> Interrupted during the wind-up. The cost is still paid.
+	end
+
+	--#execute
+	local ok, message = pcall(skill.execute, player, character, aim.Unit)
+	if not ok then
+		warn("Skill", id, "failed:", message) --> One broken skill must not break the rest.
+		return
+	end
+	skillEffect:FireAllClients(id, character, "Release", aim.Unit)
+	--#
+end)
+
+>>> MeteorShot | ModuleScript | ServerStorage/Skills | One skill, one file. Needs PossessionService.
+local ServerScriptService = game:GetService("ServerScriptService")
+local PossessionService = require(ServerScriptService:WaitForChild("PossessionService"))
+
+local MeteorShot = {}
+
+function MeteorShot.execute(player: Player, _character: Model, aim: Vector3)
+	if PossessionService.getOwner() ~= player then
+		return
+	end
+	PossessionService.release(aim * 190 + Vector3.new(0, 18, 0), Vector3.new(0, 25, 0)) --> Faster than any normal shot, with heavy curve.
+end
+
+return MeteorShot
+
+>>> SkillInput | LocalScript | StarterPlayer/StarterPlayerScripts | Turns keys into requests.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Definitions = require(ReplicatedStorage:WaitForChild("SkillDefinitions"))
+local useSkill = ReplicatedStorage:WaitForChild("UseSkill") :: RemoteEvent
+local player = game:GetService("Players").LocalPlayer
+
+--#input
+UserInputService.InputBegan:Connect(function(input, typing)
+	if typing then
+		return
+	end
+	for id, definition in Definitions do
+		if input.KeyCode == definition.key then
+			local ends = (player:GetAttribute("CD_" .. id) :: number?) or 0
+			local camera = workspace.CurrentCamera
+			if camera and workspace:GetServerTimeNow() >= ends then --> Skip pointless requests. The server still checks.
+				useSkill:FireServer(id, camera.CFrame.LookVector)
+			end
+			return
+		end
+	end
+end)
+--#
+<<<
+@expect Press 1 with the ball: a short wind-up, then a curving rocket of a shot. The key does nothing for the next ten seconds.
+@bug Skills cancel each other. The `busy` flag allows one at a time; replace it with the state machine for finer control.
+@bug Putting damage numbers in SkillDefinitions is fine, since clients may read them. Accepting them from the client is not.
+@try Write GravityWell: pull every enemy within 20 studs towards you for one second.
+
+=== combat-awakening | Awakenings and ultimates
+level: 4
+mins: 16
+demo: awaken
+sum: A meter that fills through play, a dramatic change, and a powered-up state that ends safely.
+docs: scripting/attributes, c:Highlight, environment/post-processing-effects
+yt: vfx
+df: skills
+q: Roblox awakening ultimate system tutorial
+rel: combat-skills, vfx-awakening, camera-cutscene
+---
+An awakening is a timed state with a reward attached. Players fill a meter by doing what you want them to do: scoring, passing, landing hits. When it is full they choose the moment.
+
+Split it in two. The server owns the meter, the timer and the stat boost. Clients own the spectacle: camera, aura, flash and music. They share one attribute, `Awakened`.
+
+>>> AwakeningServer | ModuleScript | ServerStorage | Other server code calls add() when a player does something good.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local MAX, DURATION, INTRO = 100, 25, 1.6
+
+local remote = Instance.new("RemoteEvent")
+remote.Name = "Awaken"
+remote.Parent = ReplicatedStorage
+
+local AwakeningServer = {}
+
+function AwakeningServer.add(player: Player, amount: number)
+	local character = player.Character
+	if character and character:GetAttribute("Awakened") then
+		return --> No charging the next one during this one.
+	end
+	local meter = (player:GetAttribute("Meter") :: number?) or 0
+	player:SetAttribute("Meter", math.clamp(meter + amount, 0, MAX)) --> The meter bar in the interface listens to this.
+end
+
+local function finish(player: Player, character: Model)
+	character:SetAttribute("Awakened", nil)
+	character:SetAttribute("SpeedBonus", nil)
+	player:SetAttribute("Meter", 0)
+end
+
+remote.OnServerEvent:Connect(function(player: Player)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character.PrimaryPart
+	if not character or not humanoid or not root or humanoid.Health <= 0 then
+		return
+	end
+	if player:GetAttribute("Meter") ~= MAX or character:GetAttribute("Awakened") then
+		return
+	end
+
+	character:SetAttribute("Awakened", true) --> Every client sees this change and plays the effect.
+	root.Anchored = true
+	local shield = Instance.new("ForceField") --> Nobody should be punished for watching their own cutscene.
+	shield.Visible = false
+	shield.Parent = character
+
+	task.wait(INTRO)
+	root.Anchored = false
+	shield:Destroy()
+	character:SetAttribute("SpeedBonus", 6)
+
+	local ended = false
+	local function finishOnce()
+		if not ended then
+			ended = true
+			finish(player, character)
+		end
+	end
+	task.delay(DURATION, finishOnce)
+	humanoid.Died:Once(finishOnce) --> Ends on whichever comes first.
+end)
+
+Players.PlayerAdded:Connect(function(player)
+	player:SetAttribute("Meter", 0)
+end)
+
+return AwakeningServer
+<<<
+@expect With a full meter, firing Awaken freezes and protects you for 1.6 seconds, then boosts you for 25.
+@bug The boost survives death: the state was stored on the player and never cleared. Store it on the character.
+@bug The module never runs. A ModuleScript needs a Script that requires it.
+@try Give each character a different awakening by keeping duration and bonuses in a definitions table.
+
+=== systems-match | Match, round and team systems
+level: 3
+mins: 18
+demo: goal
+sum: Lobby, teams, countdown, play, result, repeat, whatever players do in the meantime.
+docs: tutorials/curriculums/gameplay-scripting/add-rounds, tutorials/curriculums/gameplay-scripting/create-teams, players/teams
+yt: rounds
+df: rounds
+q: Roblox round system teams tutorial
+rel: football-goal, ui-scoreboard, systems-matchmaking
+---
+A match is a loop with phases. Write each phase as a function that returns when it is over, and the loop reads like the rules of the game.
+
+Players will leave in the middle of every phase. After each wait, check again that you still have enough of them.
+
+Publish the phase and the end time as attributes on Workspace. Any script or interface can follow the match without extra remotes.
+
+>>> MatchService | Script | ServerScriptService | The match clock belongs to the server.
+local Players = game:GetService("Players")
+local Teams = game:GetService("Teams")
+
+local MIN_PLAYERS, INTERMISSION, LENGTH, RESULT = 2, 15, 300, 8
+
+local function makeTeam(name: string, color: BrickColor): Team
+	local team = Instance.new("Team")
+	team.Name = name
+	team.TeamColor = color
+	team.AutoAssignable = false --> We decide who goes where.
+	team.Parent = Teams
+	return team
+end
+local red = makeTeam("Red", BrickColor.new("Bright red"))
+local blue = makeTeam("Blue", BrickColor.new("Bright blue"))
+
+local function setPhase(name: string, seconds: number)
+	workspace:SetAttribute("Phase", name)
+	workspace:SetAttribute("PhaseEnds", workspace:GetServerTimeNow() + seconds) --> One end time, not a message every second.
+end
+
+local function waitFor(seconds: number, stop: () -> boolean): boolean --> True if time ran out, false if stop() ended it early.
+	local ends = os.clock() + seconds
+	while os.clock() < ends do
+		if stop() then
+			return false
+		end
+		task.wait(0.25)
+	end
+	return true
+end
+
+local function tooFew(): boolean
+	return #Players:GetPlayers() < MIN_PLAYERS
+end
+
+local function assignTeams()
+	local list = Players:GetPlayers()
+	Random.new():Shuffle(list) --> Random order, then alternate: teams are never more than one player apart.
+	for index, player in list do
+		player.Team = if index % 2 == 0 then red else blue
+		player.Neutral = false
+		player:LoadCharacterAsync() --> Respawns everyone at their team's SpawnLocations.
+	end
+end
+
+local function isDecided(): boolean
+	return workspace:GetAttribute("RedScore") ~= workspace:GetAttribute("BlueScore")
+end
+
+while true do
+	setPhase("Waiting", 0)
+	while tooFew() do
+		task.wait(1)
+	end
+
+	setPhase("Intermission", INTERMISSION)
+	if not waitFor(INTERMISSION, tooFew) then
+		continue --> Someone left. Back to waiting.
+	end
+
+	workspace:SetAttribute("RedScore", 0)
+	workspace:SetAttribute("BlueScore", 0)
+	assignTeams()
+	setPhase("Playing", LENGTH)
+	local fullTime = waitFor(LENGTH, tooFew)
+
+	if fullTime and not isDecided() then
+		setPhase("Overtime", 60)
+		waitFor(60, isDecided) --> The first goal ends it.
+	end
+
+	local r = (workspace:GetAttribute("RedScore") :: number?) or 0
+	local b = (workspace:GetAttribute("BlueScore") :: number?) or 0
+	workspace:SetAttribute("Winner", if r == b then "Draw" elseif r > b then "Red" else "Blue")
+	setPhase("Result", RESULT)
+	task.wait(RESULT)
+	for _, player in Players:GetPlayers() do
+		player.Team = nil
+		player.Neutral = true
+	end
+end
+<<<
+@expect Start a local server with two players: 15 seconds of intermission, then two teams and a five-minute match.
+@bug The timer on screen jumps. Do not send the remaining seconds; send the end time and let each client count.
+@bug Late joiners have no team. In PlayerAdded, put them on the smaller side when the phase is Playing.
+@try Add a vote between three maps during the intermission.
+
+=== systems-matchmaking | Matchmaking and servers
+level: 4
+mins: 14
+sum: Queue players across servers and send each group to its own match.
+docs: projects/teleport, cloud-services/memory-stores/queue, cloud-services/memory-stores/sorted-map, c:TeleportService
+yt: rounds
+df: rounds
+q: Roblox matchmaking MemoryStoreService teleport tutorial
+rel: systems-match, luau-saving
+---
+Popular games split into places: a **lobby** where people gather, and **matches** that hold one game each. A queue connects them.
+
+`MemoryStoreService` is fast storage that all your servers share, and it expires by itself. Each lobby adds waiting players to a sorted map. When enough are waiting, one server reserves a private match server and teleports the group.
+
+The tricky part is making sure two servers do not grab the same players. Removing an entry and checking that you were the one who removed it solves this. This version matches players within one lobby server, which is the right place to start.
+
+>>> LobbyQueue | Script | ServerScriptService | Teleports and private servers can only be created by the server.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+
+local MATCH_PLACE_ID = 0 --> The ID of your match place, from the Asset Manager.
+local TEAM_SIZE = 2
+
+local joinQueue = Instance.new("RemoteEvent")
+joinQueue.Name = "JoinQueue"
+joinQueue.Parent = ReplicatedStorage
+
+local queue: { Player } = {}
+
+local function leave(player: Player)
+	local index = table.find(queue, player)
+	if index then
+		table.remove(queue, index)
+		player:SetAttribute("Queued", nil)
+	end
+end
+Players.PlayerRemoving:Connect(leave)
+
+joinQueue.OnServerEvent:Connect(function(player: Player)
+	if table.find(queue, player) then
+		leave(player) --> The same button joins and leaves.
+	else
+		table.insert(queue, player)
+		player:SetAttribute("Queued", true)
+	end
+end)
+
+local function send(group: { Player }): boolean
+	local options = Instance.new("TeleportOptions")
+	options.ReservedServerId = HttpService:GenerateGUID(false) --> A new ID means a new, private server just for this group.
+	local ok, message = pcall(function()
+		TeleportService:TeleportAsync(MATCH_PLACE_ID, group, options)
+	end)
+	if not ok then
+		warn("Teleport failed:", message)
+	end
+	return ok
+end
+
+while true do
+	task.wait(1)
+	local needed = TEAM_SIZE * 2
+	if #queue >= needed then
+		local group = {}
+		for _ = 1, needed do
+			table.insert(group, table.remove(queue, 1) :: Player) --> First in, first out.
+		end
+		if not send(group) then
+			for index, player in group do
+				if player.Parent then
+					table.insert(queue, index, player) --> Failed: back to the front of the queue.
+				end
+			end
+		end
+	end
+end
+<<<
+@expect In a published game, four queued players arrive together in a private match server. Teleports do not work inside Studio.
+@bug Testing in Studio and thinking it is broken. Publish, then join from the Roblox app.
+@bug Trusting teleport data sent by clients. Decide ranks and rewards from your own saved data.
+@try Store a rating for each player and match people within 200 points, widening the range the longer they wait.
+
+=== systems-spawn | Respawning and character selection
+level: 2
+mins: 13
+sum: Let players choose who they are, then spawn them as that character.
+docs: c:Player, characters/appearance, c:HumanoidDescription, tutorials/curriculums/gameplay-scripting/spawn-respawn
+yt: select
+df: ui
+q: Roblox character selection system script
+rel: ui-select, combat-skills, systems-match
+---
+Turn off `Players.CharacterAutoLoads` and you decide when each player appears. The client sends the **name** of the chosen character. The server checks that they own it, remembers it, and spawns them.
+
+A character here means a look plus a set of skills. Keep both in one definitions table, so adding a character is adding a row.
+
+>>> CharacterDefinitions | ModuleScript | ReplicatedStorage | The menu shows these; the server enforces them.
+export type Definition = { title: string, speed: number, skills: { string }, unlocked: boolean }
+
+local CharacterDefinitions: { [string]: Definition } = {
+	Striker = { title = "The Striker", speed = 17, skills = { "MeteorShot" }, unlocked = true },
+	Sweeper = { title = "The Sweeper", speed = 16, skills = { "GravityWell" }, unlocked = true },
+	Phantom = { title = "The Phantom", speed = 19, skills = { "MeteorShot", "GravityWell" }, unlocked = false },
+}
+
+return CharacterDefinitions
+
+>>> SpawnService | Script | ServerScriptService | The server checks ownership and creates the character.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Definitions = require(ReplicatedStorage:WaitForChild("CharacterDefinitions"))
+local RESPAWN_TIME = 4
+
+Players.CharacterAutoLoads = false --> Nobody spawns until we say so. You can also untick this in Studio.
+
+local choose = Instance.new("RemoteEvent")
+choose.Name = "ChooseCharacter"
+choose.Parent = ReplicatedStorage
+
+local function spawnAs(player: Player, id: string)
+	local definition = Definitions[id]
+	player:SetAttribute("Character", id)
+	player:LoadCharacterAsync() --> Waits until the character has been built.
+
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return
+	end
+	humanoid.WalkSpeed = definition.speed
+	humanoid.Died:Once(function()
+		task.wait(RESPAWN_TIME)
+		if player.Parent then --> They may have left while waiting.
+			spawnAs(player, (player:GetAttribute("Character") :: string?) or id)
+		end
+	end)
+end
+
+choose.OnServerEvent:Connect(function(player: Player, id: unknown)
+	if typeof(id) ~= "string" then
+		return
+	end
+	local definition = Definitions[id]
+	if not definition or not (definition.unlocked or player:GetAttribute("Owns" .. id)) then
+		return --> Unknown or locked.
+	end
+	local phase = workspace:GetAttribute("Phase")
+	if phase == "Playing" and player.Character then
+		player:SetAttribute("Character", id) --> In the middle of a match, the choice counts from the next respawn.
+		return
+	end
+	spawnAs(player, id)
+end)
+<<<
+@expect Nobody spawns on joining. Firing ChooseCharacter with "Striker" spawns them, and they come back four seconds after dying.
+@bug The interface disappears on respawn. Set `ResetOnSpawn` to false on ScreenGuis that should stay.
+@bug Giving out locked characters because only the menu hides them. The server must check too.
+@try Save the last chosen character with the data lesson and select it on joining.

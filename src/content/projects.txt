@@ -1,0 +1,441 @@
+=== project-sprint | Create a sprint system
+level: 2
+mins: 35
+demo: run
+sys: sprint
+sum: Hold a key to run faster, with stamina, a wider view and a live bar.
+docs: c:Humanoid, scripting/attributes, input/mouse-and-keyboard
+yt: sprint
+df: sprint
+q: Roblox sprint system stamina bar
+rel: movement-sprint, ui-bars, movement-validation
+need: Variables, functions, RemoteEvents
+---
+You will build the sprint used in most action games: the client asks, the server decides, and attributes carry the result back to the interface.
+@step Create a new Baseplate place and save it.
+@step Add SprintServer to ServerScriptService. Press Play and check that a remote called Sprint appears in ReplicatedStorage.
+@step Add SprintClient to StarterPlayerScripts. Hold Left Shift while walking: you should speed up and the view should widen.
+@step Select your player under Players while the game runs. Watch the Stamina attribute fall and rise in the Properties window.
+@step Add SprintAnimation to StarterCharacterScripts and put in the ID of your own run animation. You can skip this step for now.
+@step Tune WALK, SPRINT, DRAIN and REGEN at the top of the server script until it feels right.
+>>> @movement-sprint/SprintServer
+>>> @movement-sprint/SprintClient
+>>> @movement-sprint/SprintAnimation
+@expect Speed rises from 16 to 26 while you hold the key. After four seconds the stamina is empty and you slow down.
+@test Hold the key while standing still: stamina must not drain.
+@test Empty the bar: you must release and press again to sprint.
+@test Start a local server with two players and check that each has their own stamina.
+@bug Nothing happens: the remote is missing, because the server script has an error. Check Output.
+@bug The camera turns oddly with Shift: disable EnableMouseLockOption in StarterPlayer.
+@try Show the stamina on screen with the bar from project 9.
+
+=== project-dash | Create a dash system
+level: 3
+mins: 50
+demo: dash
+sys: dash
+sum: A directional dash with a cooldown, a trail that everyone sees and a camera kick.
+docs: c:LinearVelocity, effects/trails, scripting/security/security-tactics
+yt: dash
+df: dash
+q: Roblox dash system tutorial
+rel: movement-dash, movement-validation, vfx-dash
+need: RemoteEvents, ModuleScripts, basic vectors
+---
+Four scripts share the work. Two make the dash for you, one lets others see it, and one keeps it honest.
+@step Add DashServer to ServerScriptService and the DashEffect module to ReplicatedStorage.
+@step Add DashClient to StarterCharacterScripts. Press Q: you should burst forwards with a blue ribbon.
+@step Dash while holding A, S and D. The direction must follow the keys.
+@step Add DashViewer to StarterPlayerScripts and start a local server with two players. Each must see the other's ribbon.
+@step Make four short dash animations and enter their IDs in the ANIMATIONS table.
+@step Change SPEED and DURATION. Distance is roughly speed times duration.
+>>> @movement-dash/DashServer
+>>> @movement-dash/DashEffect
+>>> @movement-dash/DashClient
+>>> @movement-dash/DashViewer
+@expect A burst of about 17 studs in the chosen direction, at most once every 1.5 seconds.
+@test Press Q repeatedly as fast as you can. You should not get more than one dash per cooldown.
+@test Dash off a ledge. You should fall in a natural arc, not hang in the air.
+@test Set the Stunned attribute on your character to true. The dash must refuse to run.
+@bug `RootAttachment` is not found on a custom rig. Create an Attachment in the HumanoidRootPart with that name.
+@bug An animation with ID 0 prints a loading warning. That is expected until you enter your own.
+@try Add a second dash charge.
+
+=== project-shake | Create a custom camera shake
+level: 2
+mins: 30
+demo: fx-shake
+sys: camera
+sum: A reusable shake module that any system can call with one line.
+docs: c:Camera, c:RunService
+yt: camera
+df: shake
+gh: camerashaker
+q: Roblox camera shake module
+rel: camera-shake, vfx-impact, camera-fov
+need: ModuleScripts, functions
+---
+You will build a shake that is smooth, adds up over several hits and always returns to rest.
+@step Add the CameraShake module to ReplicatedStorage.
+@step Add ShakeTest to StarterPlayerScripts and press Play.
+@step Press K for a small shake and L for a big one. Press K quickly several times and feel it build up.
+@step Press B to set off a marker 60 studs away. It should shake less than L.
+@step Change MAX_ANGLE, FREQUENCY and RECOVERY one at a time and note what each does.
+>>> @camera-shake/CameraShake
+>>> ShakeTest | LocalScript | StarterPlayer/StarterPlayerScripts | Keys for testing. Delete it when you are done.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local CameraShake = require(ReplicatedStorage:WaitForChild("CameraShake"))
+
+UserInputService.InputBegan:Connect(function(input, typing)
+	if typing then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.K then
+		CameraShake.add(0.3)
+	elseif input.KeyCode == Enum.KeyCode.L then
+		CameraShake.add(0.9)
+	elseif input.KeyCode == Enum.KeyCode.B then
+		local camera = workspace.CurrentCamera
+		CameraShake.addAt(camera.CFrame.Position + camera.CFrame.LookVector * 60, 0.9, 100) --> 60 of 100 studs away, so 40% of the strength.
+	end
+end)
+<<<
+@expect Small knocks are subtle, big ones are strong, and the view always settles exactly where it was.
+@test Shake while turning the camera with the mouse. Aiming must stay under your control.
+@test Set `CameraShake.scale` to 0. There must be no shake at all.
+@bug No shake: another script writes the camera's CFrame later in the frame. Raise the priority number in BindToRenderStep.
+@try Add a settings slider for `CameraShake.scale`.
+
+=== project-possession | Create a soccer ball possession system
+level: 3
+mins: 60
+demo: dribble
+sys: possession
+sum: Pick up the ball, dribble it, shoot, pass and lose it.
+docs: c:Motor6D, physics/network-ownership, reference/engine/classes/WorldRoot
+yt: ball
+df: ball
+q: Roblox soccer ball possession system
+rel: football-ball, football-possession, football-shooting
+need: ModuleScripts, RemoteEvents, attributes
+---
+This is the heart of any football game. The server creates the ball, decides who has it, and applies every kick.
+@step Add BallService to ServerScriptService and press Play. A ball should drop and bounce.
+@step Add the PossessionService module and the PossessionStart script to ServerScriptService. Walk to the ball: it should snap to your feet.
+@step Add BallRoll to StarterPlayerScripts. The ball should now roll and tap ahead as you run.
+@step Add KickServer and KickClient. Hold and release the left mouse button to shoot.
+@step Start a local server with two players on the same team and try passing with E.
+>>> @football-ball/BallService
+>>> @football-possession/PossessionService
+>>> @football-possession/PossessionStart
+>>> @football-possession/BallRoll
+>>> @football-shooting/KickServer
+>>> @football-shooting/KickClient
+@expect The ball sticks to whoever reaches it first, rolls as they run, and flies where they aim.
+@test Shoot straight ahead: you must not pick the ball up again at once.
+@test Leave the game while carrying the ball. It must stay on the pitch.
+@test Two players run at a loose ball. Exactly one of them gets it.
+@bug `Ball` is not a valid member of Workspace: BallService has an error or has not run yet.
+@bug The ball lags behind the carrier: it is not joined by the Motor6D. Check that BallJoint is in the HumanoidRootPart.
+@try Add tackling from the tackling lesson.
+
+=== project-hitbox | Create a hitbox framework
+level: 3
+mins: 45
+demo: hit
+sys: hitbox
+sum: A reusable server hitbox with one hit per target, plus damage and knockback.
+docs: reference/engine/classes/WorldRoot, reference/engine/datatypes/OverlapParams
+yt: hitbox
+df: hitbox
+gh: raycasthitbox
+q: Roblox hitbox module tutorial
+rel: combat-hitbox, combat-damage, combat-knockback
+need: ModuleScripts, RemoteEvents, CFrame basics
+---
+You will build the module once and use it for every attack you ever make.
+@step Insert a rig with the Rig Builder and place it a few studs in front of the spawn.
+@step Add the Hitbox module to ServerStorage and PunchServer to ServerScriptService.
+@step Add PunchClient to StarterCharacterScripts. Click near the rig and watch its Health in the Properties window.
+@step Add the KnockbackService module to ServerStorage and KnockbackClient to StarterCharacterScripts.
+@step In PunchServer, require KnockbackService and call `KnockbackService.push(target, character:GetPivot().Position, 40, 20)` inside onHit.
+@step While testing, draw the box with a see-through part to check its size.
+>>> @combat-hitbox/Hitbox
+>>> @combat-hitbox/PunchServer
+>>> @combat-hitbox/PunchClient
+>>> @combat-knockback/KnockbackService
+>>> @combat-knockback/KnockbackClient
+@expect Each click removes 8 health at most once from each rig in front of you, and pushes them back.
+@test Stand among three rigs and punch. Only those in front should be hit, once each.
+@test Punch while facing away. Nothing should happen.
+@bug The rig does not move when pushed: it is anchored. Unanchor every part, including the root.
+@try Add a heavy attack with a larger box and a longer wind-up.
+
+=== project-awakening | Create an awakening VFX
+level: 4
+mins: 70
+demo: awaken
+sum: A full cinematic: hush, gather, stillness, release.
+docs: c:TweenService, environment/post-processing-effects, c:Highlight
+yt: vfx
+df: vfx
+q: Roblox awakening VFX tutorial
+rel: vfx-awakening, combat-awakening, camera-cutscene
+need: ModuleScripts, tweens, particles, camera basics
+---
+Four small modules and one conductor. Build and test each module by itself, then put them together.
+@step Add Aura, Shockwave, ScreenFX and CameraShake to ReplicatedStorage.
+@step Add AwakeningScene to StarterPlayerScripts.
+@step Add the AwakeningTest script to ServerScriptService and press Play. The scene runs five seconds after you spawn.
+@step Tune the beats: change the `at` times until the pause before the release feels almost too long.
+@step When you are happy, replace the test with AwakeningServer from the awakening lesson, so that players have to earn it.
+>>> @vfx-aura/Aura
+>>> @vfx-rings/Shockwave
+>>> @vfx-screen/ScreenFX
+>>> @camera-shake/CameraShake
+>>> @vfx-awakening/AwakeningScene
+>>> AwakeningTest | Script | ServerScriptService | Triggers the effect for testing. Delete it afterwards.
+local Players = game:GetService("Players")
+
+local function onPlayer(player: Player)
+	player.CharacterAdded:Connect(function(character)
+		task.wait(5)
+		character:SetAttribute("Awakened", true) --> Every client is listening for this.
+		task.wait(12)
+		character:SetAttribute("Awakened", nil)
+	end)
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in Players:GetPlayers() do
+	onPlayer(player)
+end
+<<<
+@expect Colour drains, the camera closes in, one beat of silence, then flash, shockwave and shake. The aura stays for ten more seconds.
+@test Watch another player awaken. You must see their aura, but your own camera must not move.
+@test Reset your character in the middle of the scene. The camera must return to you.
+@bug The colours never return: ScreenFX.reset did not run because an earlier beat had an error.
+@try Give each character their own colour through an attribute.
+
+=== project-select | Create a character selection menu
+level: 3
+mins: 55
+ui: select
+sum: Cards built from data, a turning 3D preview, and a server that checks the choice.
+docs: ui/viewport-frames, c:WorldModel, characters/appearance
+yt: select
+df: ui
+q: Roblox character selection menu tutorial
+rel: ui-select, systems-spawn, ui-tween
+need: UI basics, ModuleScripts, RemoteEvents
+---
+The menu is generated from the same table that the server uses, so they cannot disagree.
+@step Add the CharacterDefinitions module to ReplicatedStorage and SpawnService to ServerScriptService. Press Play: nobody should spawn.
+@step Create a folder CharacterModels in ReplicatedStorage with models named Striker, Sweeper and Phantom. Rigs from the Rig Builder are fine.
+@step In StarterGui, create a ScreenGui named SelectGui with ResetOnSpawn off. Add a Frame named Grid with a UIGridLayout, a TextButton named Template (Visible off) with a TextLabel named Title, a ViewportFrame named Preview and a TextButton named Confirm.
+@step Add CharacterSelect as a LocalScript inside SelectGui.
+@step Press Play, choose a card and press Confirm.
+@step Style the cards with the Theme module from the UI style lesson.
+>>> @systems-spawn/CharacterDefinitions
+>>> @systems-spawn/SpawnService
+>>> @ui-select/CharacterSelect
+@expect Three cards, one of them locked. Choosing one shows it turning, and Confirm spawns you with its speed.
+@test Click the locked card. Nothing should be selected.
+@test Reset your character. You should come back as the same choice after four seconds.
+@test Add a fourth entry to CharacterDefinitions. A new card should appear with no other changes.
+@bug Preview is empty: the model name does not match the definition's key.
+@try Add the character's skills to the card.
+
+=== project-goal | Create a goal detection system
+level: 2
+mins: 40
+demo: goal
+sys: goal
+sum: Reliable goals, a score, a banner and a reset.
+docs: reference/engine/classes/WorldRoot, scripting/attributes
+yt: ball
+df: goal
+q: Roblox soccer goal detection scoreboard
+rel: football-goal, ui-scoreboard, systems-match
+need: Events, attributes, RemoteEvents
+---
+The zone sits inside the goal, the server checks the path of the ball, and the interface listens.
+@step Build two simple goals. Inside each, add an anchored, invisible part with CanCollide off, named GoalRed and GoalBlue, directly in Workspace. Its front should sit just behind the line.
+@step Add BallService and GoalDetector to ServerScriptService.
+@step Press Play and push the ball in. Select Workspace and watch the RedScore and BlueScore attributes.
+@step In StarterGui, create a ScreenGui named ScoreGui with TextLabels named Red, Blue, Clock, Phase and Banner.
+@step Add the Scoreboard LocalScript inside it.
+>>> @football-ball/BallService
+>>> @football-goal/GoalDetector
+>>> @ui-scoreboard/Scoreboard
+@expect The score rises by exactly one, a banner sweeps across, and the ball returns to the centre.
+@test From the server view, set the ball's velocity to 400 towards the goal. It must still count.
+@test Roll the ball slowly so that it sits on the line. It must count once at most.
+@bug GoalDetector waits for ever: the zone parts are misspelt or inside a folder.
+@try Credit the scorer and count goals on the leaderboard.
+
+=== project-stamina | Create a complete stamina system
+level: 3
+mins: 45
+ui: bars
+sum: One shared pool that sprinting, dashing and blocking all draw from.
+docs: scripting/attributes, scripting/module, tutorials/use-case-tutorials/ui/create-hud-meters
+yt: sprint
+df: sprint
+q: Roblox stamina system module
+rel: movement-sprint, combat-cooldowns, ui-bars
+need: ModuleScripts, attributes, UI basics
+---
+Sprint had its own stamina. In a full game several actions share one pool, so move it into a service with two functions: spend a lump, or drain over time.
+@step Add the StaminaService module to ServerStorage.
+@step Add StaminaDemo to ServerScriptService. Walking now drains stamina so that you can see it work.
+@step In StarterGui, create a ScreenGui named HudGui. Add frames named Health, Stamina and Meter, each with a Frame named Fill at size (1, 0, 1, 0). Add another named Ghost to Health, with a lower ZIndex.
+@step Add the Hud LocalScript inside HudGui and press Play.
+@step Use `StaminaService.spend(player, 20)` at the start of your dash on the server and refuse to dash if it returns false.
+>>> StaminaService | ModuleScript | ServerStorage | One pool per player, shared by every action.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local MAX, REGEN, DELAY = 100, 20, 1.2
+
+type Pool = { value: number, lastUsed: number, exhausted: boolean }
+local pools: { [Player]: Pool } = {}
+
+local StaminaService = {}
+
+local function publish(player: Player, pool: Pool)
+	player:SetAttribute("Stamina", math.floor(pool.value)) --> Rounded down, so it only replicates when the number on screen changes.
+	player:SetAttribute("Exhausted", pool.exhausted)
+end
+
+function StaminaService.spend(player: Player, amount: number): boolean --> For one-off costs such as a dash.
+	local pool = pools[player]
+	if not pool or pool.exhausted or pool.value < amount then
+		return false
+	end
+	pool.value -= amount
+	pool.lastUsed = os.clock()
+	publish(player, pool)
+	return true
+end
+
+function StaminaService.drain(player: Player, perSecond: number, dt: number): boolean --> For continuous costs such as sprinting.
+	local pool = pools[player]
+	if not pool or pool.exhausted then
+		return false
+	end
+	pool.value = math.max(0, pool.value - perSecond * dt)
+	pool.lastUsed = os.clock()
+	if pool.value == 0 then
+		pool.exhausted = true --> Empty means a penalty: no actions until it is 30% full again.
+	end
+	publish(player, pool)
+	return true
+end
+
+local function onPlayer(player: Player)
+	pools[player] = { value = MAX, lastUsed = 0, exhausted = false }
+	publish(player, pools[player])
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in Players:GetPlayers() do
+	onPlayer(player)
+end
+Players.PlayerRemoving:Connect(function(player)
+	pools[player] = nil
+end)
+
+RunService.Heartbeat:Connect(function(dt: number)
+	for player, pool in pools do
+		if pool.value < MAX and os.clock() - pool.lastUsed > DELAY then
+			pool.value = math.min(MAX, pool.value + REGEN * dt)
+			if pool.exhausted and pool.value >= MAX * 0.3 then
+				pool.exhausted = false
+			end
+			publish(player, pool)
+		end
+	end
+end)
+
+return StaminaService
+
+>>> StaminaDemo | Script | ServerScriptService | Drains while you walk, to test the service. Delete it afterwards.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+local StaminaService = require(ServerStorage:WaitForChild("StaminaService"))
+
+RunService.Heartbeat:Connect(function(dt: number)
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid.MoveDirection.Magnitude > 0.1 then
+			local ok = StaminaService.drain(player, 25, dt)
+			humanoid.WalkSpeed = if ok then 26 else 10 --> Exhausted players limp along.
+		end
+	end
+end)
+<<<
+>>> @ui-bars/Hud
+@expect The bar falls while you move, waits a moment and refills. If you empty it, you are slow until it is 30% full.
+@test Move in short steps. The refill delay must start again each time.
+@test Call spend with more than you have. It must return false and change nothing.
+@bug `drain` returns false for ever: exhausted is never cleared because something keeps draining. Check who else calls it.
+@try Let players upgrade their maximum stamina and save it.
+
+=== project-cooldown | Create a skill cooldown system
+level: 3
+mins: 60
+demo: skill
+sys: skill
+ui: cooldown
+sum: Skills with cost, wind-up and cooldown, and a bar that counts down exactly.
+docs: scripting/module, scripting/security/security-tactics, c:RunService
+yt: hitbox
+df: skills
+q: Roblox skill cooldown system UI
+rel: combat-skills, combat-cooldowns, ui-cooldown
+need: ModuleScripts, RemoteEvents, UI basics
+---
+You will finish with a framework where a new skill is one new file.
+@step Add SkillDefinitions, Cooldowns and Energy to ReplicatedStorage.
+@step In ServerStorage, create a folder named Skills. Add MeteorShotTest inside it and rename it to MeteorShot. It works without a ball.
+@step Add SkillServer to ServerScriptService and SkillInput to StarterPlayerScripts. Press 1.
+@step In StarterGui, create a ScreenGui named SkillGui with a Frame named MeteorShot. Inside it, add a dark Frame named Shade and a TextLabel named Time.
+@step Add SkillBar as a LocalScript inside SkillGui.
+@step Write a second skill by copying the module, and add it to SkillDefinitions.
+>>> @combat-skills/SkillDefinitions
+>>> @combat-cooldowns/Cooldowns
+>>> @combat-cooldowns/Energy
+>>> @combat-skills/SkillServer
+>>> @combat-skills/SkillInput
+>>> MeteorShotTest | ModuleScript | ServerStorage/Skills | A simple skill that throws a glowing ball. Rename it to MeteorShot.
+local Debris = game:GetService("Debris")
+
+local MeteorShot = {}
+
+function MeteorShot.execute(_player: Player, character: Model, aim: Vector3)
+	local root = character.PrimaryPart
+	if not root then
+		return
+	end
+	local meteor = Instance.new("Part")
+	meteor.Shape = Enum.PartType.Ball
+	meteor.Size = Vector3.one * 3
+	meteor.Material = Enum.Material.Neon
+	meteor.Color = Color3.fromRGB(90, 130, 255)
+	meteor.Position = root.Position + aim * 5
+	meteor.Parent = workspace
+	meteor.AssemblyLinearVelocity = aim * 120
+	Debris:AddItem(meteor, 4) --> Removes itself after four seconds.
+end
+
+return MeteorShot
+<<<
+>>> @ui-cooldown/SkillBar
+@expect Press 1: a short wind-up, a glowing meteor, and a ten-second countdown on the icon.
+@test Press 1 repeatedly. Only one meteor per ten seconds.
+@test Use it until your energy is gone. The skill must refuse even though the cooldown is over.
+@test Set Stunned on your character during the wind-up. The skill must be interrupted.
+@bug "Skills is not a valid member": the folder must be in ServerStorage before the game starts.
+@try Show the remaining energy with a bar.

@@ -1,0 +1,9 @@
+import type { CSSProperties } from 'react';
+// One bright colour per topic, as "r g b". Black text is readable on all of them.
+const C = { blue: '77 155 255', violet: '184 120 255', green: '62 214 128', red: '255 96 88', orange: '255 150 50', yellow: '255 212 64', pink: '255 105 175', teal: '52 214 214', lime: '160 226 76' };
+const BY: Record<string, keyof typeof C> = {
+  luau: 'blue', movement: 'violet', football: 'green', combat: 'red', vfx: 'orange', anim: 'yellow', animation: 'yellow', ui: 'pink', camera: 'teal', world: 'lime', projects: 'yellow', mentor: 'teal', library: 'lime', systems: 'orange', academy: 'blue', home: 'blue',
+  stadium: 'lime', 'in-azure': 'teal', 'in-striker': 'blue', 'in-battle': 'orange', 'in-anime': 'red', 'bp-football': 'green', 'bp-battleground': 'red', 'bp-openworld': 'orange', 'bp-simulator': 'pink',
+  'p-dash': 'violet', 'p-sprint': 'blue', 'p-shake': 'teal', 'p-hitbox': 'red', 'p-possession': 'green', 'p-goal': 'orange', 'p-awakening': 'blue', 'p-select': 'pink', 'p-cooldown': 'yellow', 'p-stamina': 'lime',
+};
+export const tint = (key = '') => ({ '--a': C[BY[key] || 'blue'] }) as CSSProperties;

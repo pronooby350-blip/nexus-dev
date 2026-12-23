@@ -1,0 +1,1433 @@
+=== movement-basics | Walking, running and acceleration
+level: 1
+mins: 10
+demo: run
+sum: How the Humanoid moves you, and how to give speed a ramp instead of a switch.
+docs: c:Humanoid, characters/index, c:RunService, physics/units
+yt: sprint
+df: sprint
+q: Roblox WalkSpeed smooth acceleration script
+rel: movement-sprint, movement-momentum, movement-state
+---
+A character is a Model. Inside it, the **Humanoid** handles walking, jumping and health, and the **HumanoidRootPart** is the invisible block that physics actually moves. Set `Humanoid.WalkSpeed` (16 studs a second by default) and the Humanoid does the rest.
+
+Changing WalkSpeed instantly feels robotic. Real acceleration is a small step towards a target speed each frame. A higher rate feels snappy, a lower one heavy. Using a slower rate for stopping gives a slide.
+
+>>> SmoothSpeed | LocalScript | StarterPlayer/StarterCharacterScripts | Restarts with each new character, so the Humanoid is always the current one.
+local RunService = game:GetService("RunService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+
+local TOP_SPEED = 22
+local START_SPEED = 8
+local ACCELERATION = 24 --> Studs per second, gained each second.
+local DECELERATION = 40
+
+local speed = START_SPEED
+
+local function approach(current: number, target: number, step: number): number --> Moves towards the target without overshooting.
+	if current < target then
+		return math.min(current + step, target)
+	end
+	return math.max(current - step, target)
+end
+
+local connection = RunService.Heartbeat:Connect(function(dt: number)
+	local moving = humanoid.MoveDirection.Magnitude > 0.1 --> MoveDirection is where the player is pushing, on any device.
+	local target = if moving then TOP_SPEED else START_SPEED
+	local rate = if moving then ACCELERATION else DECELERATION
+	speed = approach(speed, target, rate * dt) --> Multiplying by dt gives the same feel at 30 and 240 FPS.
+	humanoid.WalkSpeed = speed
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect You set off slowly and reach full speed in just over half a second.
+@bug Speed changes with frame rate: you forgot to multiply by `dt`.
+@bug Two scripts both set WalkSpeed and fight. Let one script own it; the state machine lesson shows how.
+@try Make acceleration depend on the ground: ice should be slow to speed up and slow to stop. Use `humanoid.FloorMaterial`.
+
+=== movement-input | Reading input on every device
+level: 2
+mins: 11
+sum: UserInputService, ContextActionService and the newer Input Action System.
+docs: input/index, input/input-action-system, input/mobile, c:ContextActionService, c:UserInputService
+yt: sprint
+df: input
+q: Roblox ContextActionService mobile button tutorial
+rel: movement-sprint, ui-foundations
+---
+Players arrive on phones, keyboards and gamepads. Name the **action** ("Dash") and bind it to many inputs, rather than writing code for one key.
+
+- **UserInputService** reports raw input. Good for mouse movement and quick tests.
+- **ContextActionService** binds a named action to several inputs and can create a touch button. Bindings can be removed when they do not apply, such as in a menu.
+- **Input Action System** is Roblox's newer approach: InputAction and InputBinding objects you set up in the Explorer. It is worth learning for new projects.
+
+>>> ActionInput | LocalScript | StarterPlayer/StarterPlayerScripts | Input is per player and should survive respawning.
+local ContextActionService = game:GetService("ContextActionService")
+
+local ACTION = "Dash"
+
+local function onDash(_name: string, state: Enum.UserInputState, _input: InputObject)
+	if state == Enum.UserInputState.Begin then --> The handler also runs on release (End), so check which one it is.
+		print("Dash pressed")
+	end
+	return Enum.ContextActionResult.Sink --> Sink stops other actions using this press. Return Pass to let it through.
+end
+
+ContextActionService:BindAction(ACTION, onDash, true, Enum.KeyCode.Q, Enum.KeyCode.ButtonB) --> true makes a touch button on phones.
+ContextActionService:SetTitle(ACTION, "Dash")
+ContextActionService:SetPosition(ACTION, UDim2.new(1, -150, 1, -150)) --> Measured inside the touch button area at the bottom right.
+<<<
+@expect Q, gamepad B and an on-screen button all print the same line.
+@bug Binding again on every respawn from StarterCharacterScripts without unbinding first.
+@bug Ignoring `state`. The action then runs twice: once down, once up.
+@try Add a Block action that is on while held and off when released.
+
+=== movement-sprint | Sprinting with stamina
+level: 2
+mins: 16
+demo: run
+sys: sprint
+sum: Hold to run, drain a bar, recover after a pause, and let the server set the speed.
+docs: c:Humanoid, input/mouse-and-keyboard, scripting/attributes, c:TweenService
+yt: sprint
+df: sprint
+q: Roblox sprint stamina system tutorial
+rel: movement-basics, movement-validation, ui-bars, camera-fov
+---
+Sprinting looks simple but touches everything: input, state, a resource, speed, animation and feedback.
+
+The client says "I want to sprint" and the server owns the stamina number and the WalkSpeed. The server writes both to **attributes**, which replicate by themselves, so the UI only has to listen. The widened view is purely cosmetic, so it happens on the client straight away.
+
+>>> SprintServer | Script | ServerScriptService | The server owns stamina, so nobody can run for ever.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local WALK, SPRINT = 16, 26
+local MAX, DRAIN, REGEN, DELAY = 100, 25, 18, 1
+
+local sprintRemote = Instance.new("RemoteEvent")
+sprintRemote.Name = "Sprint"
+sprintRemote.Parent = ReplicatedStorage
+
+type State = { wants: boolean, stamina: number, lastUsed: number }
+local states: { [Player]: State } = {}
+
+--#state
+sprintRemote.OnServerEvent:Connect(function(player: Player, wants: unknown)
+	local state = states[player]
+	if state and typeof(wants) == "boolean" then --> A wish, nothing more. There is no speed or stamina in the message.
+		state.wants = wants
+	end
+end)
+--#
+
+local function onPlayer(player: Player)
+	states[player] = { wants = false, stamina = MAX, lastUsed = 0 }
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in Players:GetPlayers() do
+	onPlayer(player)
+end
+Players.PlayerRemoving:Connect(function(player)
+	states[player] = nil
+end)
+
+RunService.Heartbeat:Connect(function(dt: number)
+	for player, state in states do
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not humanoid then
+			continue
+		end
+
+		--#stamina
+		local moving = humanoid.MoveDirection.Magnitude > 0.1
+		local sprinting = state.wants and moving and state.stamina > 0
+		if sprinting then
+			state.stamina = math.max(0, state.stamina - DRAIN * dt)
+			state.lastUsed = os.clock()
+			if state.stamina == 0 then
+				state.wants = false --> Empty: they must let go and press again.
+			end
+		elseif os.clock() - state.lastUsed > DELAY then --> A pause before refilling makes stamina a real decision.
+			state.stamina = math.min(MAX, state.stamina + REGEN * dt)
+		end
+		--#
+
+		--#speed
+		humanoid.WalkSpeed = if sprinting then SPRINT else WALK
+		player:SetAttribute("Sprinting", sprinting)
+		player:SetAttribute("Stamina", math.floor(state.stamina)) --> Rounded, so it replicates about 25 times a second at most, not 60.
+		--#
+	end
+end)
+
+>>> SprintClient | LocalScript | StarterPlayer/StarterPlayerScripts | Input and camera belong to this player's device.
+local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local sprintRemote = ReplicatedStorage:WaitForChild("Sprint") :: RemoteEvent
+
+--#input
+ContextActionService:BindAction("Sprint", function(_, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		sprintRemote:FireServer(true)
+	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then --> Cancel covers losing window focus while holding the key.
+		sprintRemote:FireServer(false)
+	end
+	return Enum.ContextActionResult.Pass
+end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
+--#
+
+--#feedback
+local FOV_TWEEN = TweenInfo.new(0.3, Enum.EasingStyle.Quad)
+
+player:GetAttributeChangedSignal("Sprinting"):Connect(function() --> React to what the server decided, not to the key.
+	local camera = workspace.CurrentCamera
+	if camera then
+		local fov = if player:GetAttribute("Sprinting") then 80 else 70
+		TweenService:Create(camera, FOV_TWEEN, { FieldOfView = fov }):Play()
+	end
+end)
+--#
+
+>>> SprintAnimation | LocalScript | StarterPlayer/StarterCharacterScripts | Tracks belong to one character, so this restarts with it.
+local Players = game:GetService("Players")
+
+local player = Players.LocalPlayer
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local animator = humanoid:WaitForChild("Animator") :: Animator
+
+--#anim
+local animation = Instance.new("Animation")
+animation.AnimationId = "rbxassetid://0" --> Replace 0 with the ID of a run animation that you own.
+local track = animator:LoadAnimation(animation)
+track.Priority = Enum.AnimationPriority.Movement
+track.Looped = true
+
+local function update()
+	if player:GetAttribute("Sprinting") then
+		track:Play(0.2) --> Fades in over 0.2 seconds.
+	else
+		track:Stop(0.2)
+	end
+end
+--#
+
+local connection = player:GetAttributeChangedSignal("Sprinting"):Connect(update)
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Hold Left Shift while moving: speed and view widen together. After four seconds you drop to a walk, and the bar refills one second later.
+@bug Sprint sticks on after alt-tabbing. Handle `Cancel` as well as `End`.
+@bug Holding Shift also toggles Shift Lock. Turn off EnableMouseLockOption in StarterPlayer, or choose another key.
+@bug The animation fails to load: it must be owned by you, or by the group that owns the game.
+@try Make sprinting while holding the ball cost twice as much stamina.
+
+=== movement-jump | Jumping and double jumping
+level: 2
+mins: 12
+demo: jump
+sum: Detect the second press in the air and launch again.
+docs: c:Humanoid, c:UserInputService, reference/engine/enums/HumanoidStateType
+yt: walls
+df: input
+q: Roblox double jump script tutorial
+rel: movement-air, movement-walljump, movement-state
+---
+The Humanoid tracks a **state**: Running, Jumping, Freefall, Landed and more. For a double jump, wait until the player is in Freefall, allow one extra jump, and reset when they land.
+
+`JumpRequest` fires for the space bar, the touch button and gamepads alike. It also repeats while held, so require a short gap after leaving the ground.
+
+Two kindnesses make jumps feel fair. **Coyote time** still allows a normal jump just after walking off an edge. **Jump buffering** remembers a press made just before landing.
+
+>>> DoubleJump | LocalScript | StarterPlayer/StarterCharacterScripts | You own your character's physics, so your client can launch it instantly.
+local UserInputService = game:GetService("UserInputService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+
+local EXTRA_JUMPS = 1
+local JUMP_VELOCITY = 55
+local MIN_AIR_TIME = 0.18
+
+local jumpsLeft = EXTRA_JUMPS
+local leftGroundAt = 0
+
+humanoid.StateChanged:Connect(function(_old, new)
+	if new == Enum.HumanoidStateType.Landed then
+		jumpsLeft = EXTRA_JUMPS --> Touching the ground gives the jump back.
+	elseif new == Enum.HumanoidStateType.Freefall then
+		leftGroundAt = os.clock()
+	end
+end)
+
+local connection = UserInputService.JumpRequest:Connect(function()
+	local falling = humanoid:GetState() == Enum.HumanoidStateType.Freefall
+	if not falling or jumpsLeft <= 0 then
+		return
+	end
+	if os.clock() - leftGroundAt < MIN_AIR_TIME then --> Stops one long press from using both jumps.
+		return
+	end
+	jumpsLeft -= 1
+	local velocity = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = Vector3.new(velocity.X, JUMP_VELOCITY, velocity.Z) --> Replaces the fall speed, so every double jump reaches the same height. X and Z keep your momentum.
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect One extra jump in mid-air, any time after the first fifth of a second.
+@bug Adding to the fall speed instead of replacing it. A late double jump then barely lifts you.
+@bug Forgetting to disconnect. UserInputService outlives the character, so each respawn adds another listener.
+@try Add a dust ring at the feet on the second jump. The VFX lab has one you can export.
+
+=== movement-crouch | Crouching
+level: 2
+mins: 9
+sum: Lower the camera and the body, and refuse to stand up under a ceiling.
+docs: c:Humanoid, reference/engine/classes/WorldRoot, c:TweenService
+yt: sprint
+df: input
+q: Roblox crouch system tutorial
+rel: movement-slide, movement-raycast
+---
+Crouching has three parts: a slower walk, a lower `HipHeight` or a crouch animation, and a lower camera. The part people forget is standing up again. Before leaving the crouch, check the space above the head.
+
+Use a **blockcast** rather than a thin ray, so that a beam at your shoulder also counts.
+
+>>> Crouch | LocalScript | StarterPlayer/StarterCharacterScripts | Posture is part of your own character.
+local ContextActionService = game:GetService("ContextActionService")
+local TweenService = game:GetService("TweenService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+
+local TWEEN = TweenInfo.new(0.2, Enum.EasingStyle.Quad)
+local crouched = false
+
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+params.FilterDescendantsInstances = { character } --> Otherwise the cast hits your own head.
+
+local function canStand(): boolean
+	local size = Vector3.new(2, 1, 1)
+	local hit = workspace:Blockcast(root.CFrame, size, Vector3.new(0, 4, 0), params) --> Sweeps a box 4 studs upwards.
+	return hit == nil
+end
+
+local function setCrouch(on: boolean)
+	if on == crouched or (not on and not canStand()) then
+		return
+	end
+	crouched = on
+	humanoid.WalkSpeed = if on then 8 else 16
+	TweenService:Create(humanoid, TWEEN, {
+		CameraOffset = Vector3.new(0, if on then -1.5 else 0, 0), --> Moves the view without moving the body.
+	}):Play()
+end
+
+ContextActionService:BindAction("Crouch", function(_, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		setCrouch(not crouched)
+	end
+	return Enum.ContextActionResult.Pass
+end, true, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonR3)
+<<<
+@expect Press once to crouch and once to stand. Under a low roof you stay down.
+@bug The hitbox stays tall because only the camera moved. Add a crouch animation, or shrink a custom collision part.
+@try Play a looping crouch animation at the Movement priority while `crouched` is true.
+
+=== movement-slide | Sliding
+level: 2
+mins: 13
+demo: slide
+sum: Trade a sprint for a fast, low slide that fades out.
+docs: c:LinearVelocity, physics/constraints/linear-velocity, physics/mover-constraints
+yt: dash
+df: dash
+q: Roblox slide system tutorial
+rel: movement-dash, movement-crouch, movement-momentum
+---
+A slide is a dash that runs out. Start faster than a sprint, lose speed over time, and lock the direction so the player has to commit.
+
+The push comes from a **LinearVelocity**, a constraint that drives a part to a chosen velocity. Limit its force to X and Z so gravity keeps working and you follow slopes.
+
+>>> Slide | LocalScript | StarterPlayer/StarterCharacterScripts | Physics on your own character runs on your client.
+local ContextActionService = game:GetService("ContextActionService")
+local RunService = game:GetService("RunService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+local attachment = root:WaitForChild("RootAttachment") :: Attachment
+
+local START_SPEED, END_SPEED, DURATION, COOLDOWN = 48, 12, 0.8, 1.2
+local lastSlide = 0
+
+local function slide()
+	local direction = humanoid.MoveDirection
+	local grounded = humanoid.FloorMaterial ~= Enum.Material.Air --> Air means nothing is underfoot.
+	if direction.Magnitude < 0.1 or not grounded or os.clock() - lastSlide < COOLDOWN then
+		return
+	end
+	lastSlide = os.clock()
+
+	local mover = Instance.new("LinearVelocity")
+	mover.Attachment0 = attachment
+	mover.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	mover.MaxAxesForce = Vector3.new(60000, 0, 60000) --> No force on Y, so gravity still works.
+	mover.Parent = root
+
+	humanoid.AutoRotate = false
+	humanoid.CameraOffset = Vector3.new(0, -2, 0)
+
+	local elapsed = 0
+	while elapsed < DURATION and humanoid.Health > 0 do
+		local alpha = elapsed / DURATION
+		local speed = START_SPEED + (END_SPEED - START_SPEED) * alpha * alpha --> Squaring alpha holds the speed early and drops it late.
+		mover.VectorVelocity = direction * speed
+		elapsed += RunService.Heartbeat:Wait()
+	end
+
+	mover:Destroy() --> Always remove movers, or the character stays stuck to that velocity.
+	humanoid.AutoRotate = true
+	humanoid.CameraOffset = Vector3.zero
+end
+
+ContextActionService:BindAction("Slide", function(_, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		task.spawn(slide)
+	end
+	return Enum.ContextActionResult.Pass
+end, true, Enum.KeyCode.C, Enum.KeyCode.ButtonX)
+<<<
+@expect A quick burst that settles to a crawl in under a second, following ramps downwards.
+@bug The player floats off ledges: the Y force is not zero.
+@bug Using BodyVelocity from an old tutorial. It is deprecated; LinearVelocity replaces it.
+@try Make slides last longer downhill. Raycast to the floor and use the angle of its normal.
+
+=== movement-dash | Dash system
+level: 3
+mins: 20
+demo: dash
+sys: dash
+sum: The full thing: direction, burst, cooldown, animation, camera, trail and a server check.
+docs: c:LinearVelocity, physics/constraints/linear-velocity, effects/trails, scripting/security/security-tactics
+yt: dash
+df: dash
+q: Roblox dash system battlegrounds tutorial
+rel: movement-slide, movement-validation, vfx-dash, camera-fov, anim-tracks
+---
+A dash must feel instant, so the client moves first and tells the server at the same moment. The server checks the cooldown and passes the news on, so other players see the effect.
+
+## Direction
+If the player is pushing a direction, use it. If not, dash the way the character faces. Compare the direction with the way the character faces to choose a forward, back, left or right animation: that comparison is a **dot product**.
+
+## Movement
+A LinearVelocity gives an exact speed for an exact time, so distance is simply speed times duration. Easing the speed out at the end avoids a hard stop.
+
+## Feedback
+Speed alone is not enough. A wider view, a trail and an animation that starts on the same frame are what sell it.
+
+>>> DashServer | Script | ServerScriptService | Holds the real cooldown and shares the effect with everyone else.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local COOLDOWN = 1.5
+local TOLERANCE = 0.2 --> Network timing varies, so allow honest players a little slack.
+
+local dashRemote = Instance.new("RemoteEvent")
+dashRemote.Name = "Dash"
+dashRemote.Parent = ReplicatedStorage
+
+local lastDash: { [Player]: number } = {}
+
+--#server
+dashRemote.OnServerEvent:Connect(function(player: Player)
+	local now = os.clock()
+	if now - (lastDash[player] or 0) < COOLDOWN - TOLERANCE then
+		return
+	end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid or humanoid.Health <= 0 or character:GetAttribute("Stunned") then
+		return
+	end
+	lastDash[player] = now
+	character:SetAttribute("DashedAt", workspace:GetServerTimeNow()) --> The speed check in the validation lesson reads this.
+
+	for _, other in Players:GetPlayers() do
+		if other ~= player then --> The dasher has already seen their own effect.
+			dashRemote:FireClient(other, character)
+		end
+	end
+end)
+--#
+
+Players.PlayerRemoving:Connect(function(player)
+	lastDash[player] = nil
+end)
+
+>>> DashEffect | ModuleScript | ReplicatedStorage | The dasher and everyone watching use the same effect.
+local Debris = game:GetService("Debris")
+
+local DashEffect = {}
+
+--#vfx
+function DashEffect.play(character: Model, duration: number)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+
+	local top = Instance.new("Attachment")
+	top.Position = Vector3.new(0, 1.5, 0)
+	local bottom = Instance.new("Attachment")
+	bottom.Position = Vector3.new(0, -1.5, 0)
+
+	local trail = Instance.new("Trail") --> Draws a ribbon between two attachments as they move.
+	trail.Attachment0 = top
+	trail.Attachment1 = bottom
+	trail.Lifetime = 0.25
+	trail.LightEmission = 1 --> Adds its light to what is behind it, which reads as glow.
+	trail.Color = ColorSequence.new(Color3.fromRGB(90, 160, 255), Color3.fromRGB(140, 90, 255))
+	trail.Transparency = NumberSequence.new(0.2, 1)
+
+	top.Parent = root
+	bottom.Parent = root
+	trail.Parent = root
+
+	task.delay(duration, function()
+		trail.Enabled = false --> Stop drawing, but let the ribbon fade before deleting it.
+	end)
+	for _, item in { top, bottom, trail } :: { Instance } do
+		Debris:AddItem(item, duration + 0.5)
+	end
+end
+--#
+
+return DashEffect
+
+>>> DashClient | LocalScript | StarterPlayer/StarterCharacterScripts | Runs beside the character it moves, and restarts with it.
+local ContextActionService = game:GetService("ContextActionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local DashEffect = require(ReplicatedStorage:WaitForChild("DashEffect"))
+local dashRemote = ReplicatedStorage:WaitForChild("Dash") :: RemoteEvent
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+local attachment = root:WaitForChild("RootAttachment") :: Attachment
+local animator = humanoid:WaitForChild("Animator") :: Animator
+
+local SPEED, DURATION, COOLDOWN = 90, 0.22, 1.5
+local lastDash = -math.huge
+
+local ANIMATIONS = { --> Replace each 0 with the ID of an animation that you own.
+	Forward = "rbxassetid://0",
+	Back = "rbxassetid://0",
+	Left = "rbxassetid://0",
+	Right = "rbxassetid://0",
+}
+local tracks: { [string]: AnimationTrack } = {}
+for name, id in ANIMATIONS do
+	local animation = Instance.new("Animation")
+	animation.AnimationId = id
+	local track = animator:LoadAnimation(animation) --> Load once, up front. Loading on each dash causes a hitch.
+	track.Priority = Enum.AnimationPriority.Action
+	tracks[name] = track
+end
+
+--#direction
+local function getDirection(): (Vector3, string)
+	local direction = humanoid.MoveDirection
+	if direction.Magnitude < 0.1 then
+		direction = root.CFrame.LookVector --> Standing still: go the way we face.
+	end
+	direction = Vector3.new(direction.X, 0, direction.Z).Unit
+
+	local forward = direction:Dot(root.CFrame.LookVector) --> 1 is straight ahead, -1 straight back, 0 sideways.
+	local right = direction:Dot(root.CFrame.RightVector)
+	if math.abs(forward) >= math.abs(right) then
+		return direction, if forward >= 0 then "Forward" else "Back"
+	end
+	return direction, if right >= 0 then "Right" else "Left"
+end
+--#
+
+local function dash()
+	--#cooldown
+	if os.clock() - lastDash < COOLDOWN or humanoid.Health <= 0 or character:GetAttribute("Stunned") then
+		return
+	end
+	lastDash = os.clock()
+	--#
+
+	local direction, side = getDirection()
+	dashRemote:FireServer() --> Sent at once. We do not wait for a reply.
+
+	--#anim
+	tracks[side]:Play(0.05) --> A very short fade, so the pose is there from the first frame.
+	--#
+	DashEffect.play(character, DURATION)
+
+	--#camera
+	local camera = workspace.CurrentCamera
+	if camera then
+		local out = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		camera.FieldOfView = 84 --> Jump wide immediately, then ease back.
+		TweenService:Create(camera, out, { FieldOfView = 70 }):Play()
+	end
+	--#
+
+	--#velocity
+	local mover = Instance.new("LinearVelocity")
+	mover.Attachment0 = attachment
+	mover.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	mover.MaxAxesForce = Vector3.new(100000, 0, 100000) --> Leaves gravity alone.
+	mover.Parent = root
+
+	local elapsed = 0
+	while elapsed < DURATION do
+		local alpha = elapsed / DURATION
+		mover.VectorVelocity = direction * SPEED * (1 - 0.6 * alpha ^ 3) --> Full speed, then a soft finish.
+		elapsed += RunService.Heartbeat:Wait()
+	end
+	mover:Destroy()
+	--#
+end
+
+--#input
+ContextActionService:BindAction("Dash", function(_, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		task.spawn(dash)
+	end
+	return Enum.ContextActionResult.Pass
+end, true, Enum.KeyCode.Q, Enum.KeyCode.ButtonB)
+--#
+
+>>> DashViewer | LocalScript | StarterPlayer/StarterPlayerScripts | Shows other players' dashes. One listener per player is enough.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DashEffect = require(ReplicatedStorage:WaitForChild("DashEffect"))
+local dashRemote = ReplicatedStorage:WaitForChild("Dash") :: RemoteEvent
+
+dashRemote.OnClientEvent:Connect(function(character: Model?)
+	if character then --> nil if that character is streamed out or already gone.
+		DashEffect.play(character, 0.22)
+	end
+end)
+<<<
+@expect Q launches you about 17 studs in the direction you are pushing, with a blue ribbon and a quick widening of the view. A second player sees the ribbon too.
+@bug You fly upwards or stop falling: the Y value of MaxAxesForce is not zero.
+@bug Dashing into a wall flings you. Lower the force, or raycast ahead and shorten the dash.
+@bug Reading `rootPart.CFrame` on the server for the direction adds a full round trip before anything moves.
+@try Give the dash two charges that refill one at a time.
+
+=== movement-air | Air control and momentum
+level: 3
+mins: 11
+demo: jump
+sum: Keep your speed when you leave the ground, and decide how much steering you allow.
+docs: physics/assemblies, c:BasePart, c:VectorForce
+yt: walls
+df: dash
+q: Roblox momentum movement air control
+rel: movement-jump, movement-momentum, movement-custom
+---
+By default the Humanoid steers you in the air almost as well as on the ground, and forgets extra speed quickly. Games with flow do the opposite: they keep your momentum and let you bend it.
+
+Each frame, take the horizontal velocity, add a small push in the direction the player wants, and cap that push so nobody gains speed for free.
+
+>>> AirControl | LocalScript | StarterPlayer/StarterCharacterScripts | Changes only your own character's physics.
+local RunService = game:GetService("RunService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+
+local AIR_ACCELERATION = 45
+local MAX_WISH_SPEED = 18
+
+local velocity = Vector3.zero
+
+local connection = RunService.Heartbeat:Connect(function(dt: number)
+	local current = root.AssemblyLinearVelocity
+	if humanoid:GetState() ~= Enum.HumanoidStateType.Freefall then
+		velocity = Vector3.new(current.X, 0, current.Z) --> On the ground: just remember the speed we have.
+		return
+	end
+
+	local wish = humanoid.MoveDirection
+	if wish.Magnitude > 0.1 then
+		local along = velocity:Dot(wish) --> How fast we already travel in the direction we want.
+		local room = MAX_WISH_SPEED - along
+		if room > 0 then --> Only push if there is room, so steering never becomes free speed.
+			velocity += wish * math.min(AIR_ACCELERATION * dt, room)
+		end
+	end
+	root.AssemblyLinearVelocity = Vector3.new(velocity.X, current.Y, velocity.Z) --> Y stays with gravity.
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Sprint and jump: you keep your sprint speed in the air, and turning takes effort.
+@bug Speed never drops in the air. That is the point; add a small drag if it feels too free: `velocity *= 1 - 0.3 * dt`.
+@bug You stick to walls in mid-air, because the script keeps pushing into them. Raycast ahead and remove the part of the velocity that points into the wall.
+@try Expose AIR_ACCELERATION as an attribute and tune it while the game runs.
+
+=== movement-momentum | Momentum and speed building
+level: 3
+mins: 10
+demo: run
+sum: Reward long runs and clean turns with extra speed.
+docs: c:Humanoid, c:RunService, reference/engine/datatypes/Vector3
+yt: sprint
+df: sprint
+q: Roblox momentum running system
+rel: movement-basics, movement-air
+---
+Momentum is a number that grows while you keep going and falls when you stop or turn sharply. Feed it into WalkSpeed, animation speed, view width and wind effects at once, and running starts to feel powerful.
+
+Compare this frame's direction with the last one. A dot product near 1 is a gentle curve; below about 0.3 is a hard turn that should cost speed.
+
+>>> Momentum | LocalScript | StarterPlayer/StarterCharacterScripts | Drives your own speed. Raise the server's speed limit to match.
+local RunService = game:GetService("RunService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+
+local BASE, BONUS = 16, 14
+local BUILD, LOSE = 0.35, 1.4
+
+local momentum = 0 --> Always between 0 and 1, so it can drive anything.
+local lastDirection = Vector3.zero
+
+local connection = RunService.Heartbeat:Connect(function(dt: number)
+	local direction = humanoid.MoveDirection
+	if direction.Magnitude > 0.1 then
+		local turn = direction.Unit:Dot(lastDirection)
+		if lastDirection.Magnitude > 0 and turn < 0.3 then
+			momentum *= 0.5 --> A hard turn costs half.
+		end
+		momentum = math.min(1, momentum + BUILD * dt)
+		lastDirection = direction.Unit
+	else
+		momentum = math.max(0, momentum - LOSE * dt)
+		lastDirection = Vector3.zero
+	end
+	humanoid.WalkSpeed = BASE + BONUS * momentum
+	character:SetAttribute("Momentum", momentum) --> Lets local camera and VFX scripts read it.
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Running straight for three seconds takes you from 16 to 30. Zigzags keep you slow.
+@bug The server's speed check flags you. Base the limit on the fastest legal speed plus a margin.
+@try Tie wind streaks and FieldOfView to the Momentum attribute.
+
+=== movement-raycast | Raycasting and collision checks
+level: 2
+mins: 10
+demo: wall
+sum: Ask the world what is in front of you, below you or between two points.
+docs: reference/engine/classes/WorldRoot, reference/engine/datatypes/RaycastParams, reference/engine/datatypes/RaycastResult, tutorials/use-case-tutorials/scripting/intermediate-scripting/hit-detection-with-lasers
+yt: walls
+df: wall
+q: Roblox raycasting tutorial
+rel: movement-wallrun, movement-vault, combat-hitbox
+---
+A raycast fires an invisible line and reports the first thing it hits: the part, the exact point, and the **normal**, which is the direction that surface faces. Almost every advanced movement starts with one.
+
+The direction you pass includes the length. `Vector3.new(0, -5, 0)` means five studs down.
+
+- **Raycast**: a thin line. Aiming, ground checks, line of sight.
+- **Blockcast** and **Spherecast**: a moving shape. Fast projectiles, room to stand.
+- **GetPartBoundsInBox** and **GetPartsInPart**: what is inside this volume right now. Hitboxes and zones.
+
+>>> Surroundings | ModuleScript | ReplicatedStorage | Movement scripts share it, and the server can reuse it for checks.
+local Surroundings = {}
+
+export type Hit = { position: Vector3, normal: Vector3, distance: number, part: BasePart }
+
+function Surroundings.paramsFor(character: Model): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	params.RespectCanCollide = true --> Ignores triggers and decoration you can walk through.
+	return params
+end
+
+function Surroundings.cast(origin: Vector3, direction: Vector3, params: RaycastParams): Hit?
+	local result = workspace:Raycast(origin, direction, params)
+	if not result then
+		return nil --> Nothing was hit within that length.
+	end
+	return {
+		position = result.Position,
+		normal = result.Normal,
+		distance = result.Distance,
+		part = result.Instance :: BasePart,
+	}
+end
+
+function Surroundings.isWall(normal: Vector3): boolean
+	return math.abs(normal.Y) < 0.2 --> A wall faces sideways, so its normal has almost no Y.
+end
+
+return Surroundings
+<<<
+@expect `Surroundings.cast(root.Position, root.CFrame.LookVector * 4, params)` returns the wall ahead, or nil.
+@bug The ray hits your own character. Exclude it in the params.
+@bug Passing an end position instead of a direction. Use `target - origin`.
+@bug A ray that starts inside a part does not report that part.
+@try Draw the ray with a thin neon part so you can see it while testing.
+
+=== movement-wallrun | Wall running
+level: 4
+mins: 18
+demo: wall
+sum: Find a wall beside you, travel along it, and let go cleanly.
+docs: reference/engine/classes/WorldRoot, c:LinearVelocity, reference/engine/datatypes/CFrame
+yt: walls
+df: wall
+q: Roblox wall run system tutorial
+rel: movement-raycast, movement-walljump, movement-state
+---
+Three questions, every frame: is there a wall on my left or right, which way is "along" it, and should I still be on it?
+
+The wall's normal points out at you. Take the **cross product** of the normal and straight up, and you get a direction along the wall. It may point backwards, so flip it if it disagrees with where you are facing.
+
+End the run when the wall ends, the timer runs out, the player lands or they jump.
+
+>>> WallRun | LocalScript | StarterPlayer/StarterCharacterScripts | Needs the Surroundings module in ReplicatedStorage from the raycasting lesson.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Surroundings = require(ReplicatedStorage:WaitForChild("Surroundings"))
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+local attachment = root:WaitForChild("RootAttachment") :: Attachment
+
+local SPEED, MAX_TIME, REACH, SINK = 30, 1.4, 3, -4
+local JUMP_OUT, JUMP_UP = 45, 50
+
+local params = Surroundings.paramsFor(character)
+local mover: LinearVelocity? = nil
+local wallNormal = Vector3.zero
+local startedAt = 0
+local blockedUntil = 0
+
+local function findWall(): Surroundings.Hit?
+	for _, side in { root.CFrame.RightVector, -root.CFrame.RightVector } do --> Look right, then left.
+		local hit = Surroundings.cast(root.Position, side * REACH, params)
+		if hit and Surroundings.isWall(hit.normal) then
+			return hit
+		end
+	end
+	return nil
+end
+
+local function stop()
+	if mover then
+		mover:Destroy()
+		mover = nil
+		humanoid.AutoRotate = true
+		blockedUntil = os.clock() + 0.35 --> A short gap, so you do not stick to the same wall straight away.
+	end
+end
+
+local function start()
+	local new = Instance.new("LinearVelocity")
+	new.Attachment0 = attachment
+	new.MaxForce = 100000
+	new.Parent = root
+	mover = new
+	startedAt = os.clock()
+	humanoid.AutoRotate = false
+end
+
+local step = RunService.Heartbeat:Connect(function()
+	local airborne = humanoid.FloorMaterial == Enum.Material.Air
+	local pushing = humanoid.MoveDirection.Magnitude > 0.1
+	local wall = if airborne and pushing and os.clock() > blockedUntil then findWall() else nil
+
+	if not wall or (mover and os.clock() - startedAt > MAX_TIME) then
+		stop()
+		return
+	end
+	if not mover then
+		start()
+	end
+
+	wallNormal = wall.normal
+	local along = wallNormal:Cross(Vector3.yAxis).Unit --> At right angles to both the wall and up: along the wall.
+	if along:Dot(root.CFrame.LookVector) < 0 then
+		along = -along --> It pointed backwards, so turn it round.
+	end
+	if mover then
+		mover.VectorVelocity = along * SPEED - wallNormal * 4 + Vector3.new(0, SINK, 0) --> Forwards, a little into the wall, a little down.
+	end
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + along)
+end)
+
+local jump = UserInputService.JumpRequest:Connect(function()
+	if mover then
+		local normal = wallNormal
+		stop()
+		local velocity = root.AssemblyLinearVelocity
+		root.AssemblyLinearVelocity = Vector3.new(velocity.X, 0, velocity.Z) + normal * JUMP_OUT + Vector3.new(0, JUMP_UP, 0) --> Away from the wall and up, keeping your forward speed.
+	end
+end)
+
+humanoid.Died:Once(function()
+	step:Disconnect()
+	jump:Disconnect()
+	stop()
+end)
+<<<
+@expect Jump beside a wall while running: you travel along it, sinking slowly, for up to 1.4 seconds. Jump to kick off.
+@bug You run backwards along some walls. That is the missing flip on the cross product.
+@bug You drop off curved walls. Lengthen REACH, or cast along the last known normal instead of the character's side.
+@bug It triggers on trees and lamp posts. Tag runnable walls and check the tag on `wall.part`.
+@try Tilt the camera 10 degrees away from the wall while running. The camera lessons show how.
+
+=== movement-walljump | Wall jumping
+level: 3
+mins: 10
+demo: wall
+sum: Slide down a wall, then kick off it.
+docs: reference/engine/classes/WorldRoot, c:Humanoid
+yt: walls
+df: wall
+q: Roblox wall jump script tutorial
+rel: movement-wallrun, movement-jump
+---
+Wall jumping needs a wall in front, a slow slide while you hold on, and a launch along the wall's normal. To stop players climbing a single wall for ever, remember the last wall and refuse to jump from it twice in a row.
+
+>>> WallJump | LocalScript | StarterPlayer/StarterCharacterScripts | Needs the Surroundings module in ReplicatedStorage from the raycasting lesson.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Surroundings = require(ReplicatedStorage:WaitForChild("Surroundings"))
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+
+local SLIDE_SPEED = -8
+local OUT, UP = 42, 52
+
+local params = Surroundings.paramsFor(character)
+local current: Surroundings.Hit? = nil
+local lastNormal: Vector3? = nil
+
+local step = RunService.Heartbeat:Connect(function()
+	if humanoid.FloorMaterial ~= Enum.Material.Air then
+		current, lastNormal = nil, nil --> Landing resets everything.
+		return
+	end
+	local hit = Surroundings.cast(root.Position, root.CFrame.LookVector * 2.5, params)
+	current = if hit and Surroundings.isWall(hit.normal) then hit else nil
+
+	local velocity = root.AssemblyLinearVelocity
+	if current and velocity.Y < SLIDE_SPEED then
+		root.AssemblyLinearVelocity = Vector3.new(velocity.X, SLIDE_SPEED, velocity.Z) --> Caps the fall speed while touching the wall.
+	end
+end)
+
+local jump = UserInputService.JumpRequest:Connect(function()
+	local wall = current
+	if not wall then
+		return
+	end
+	if lastNormal and lastNormal:Dot(wall.normal) > 0.9 then --> Same facing as the last wall: probably the same one.
+		return
+	end
+	lastNormal = wall.normal
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + wall.normal) --> Turn to face away before launching.
+	root.AssemblyLinearVelocity = wall.normal * OUT + Vector3.new(0, UP, 0)
+end)
+
+humanoid.Died:Once(function()
+	step:Disconnect()
+	jump:Disconnect()
+end)
+<<<
+@expect Between two facing walls you can bounce all the way up. On a single wall you get one jump.
+@bug The jump barely leaves the wall because the Humanoid steers you back. Set WalkSpeed to 0 for 0.15 seconds after the jump.
+@try Allow three jumps on one wall, each weaker than the last.
+
+=== movement-vault | Vaulting and climbing ledges
+level: 4
+mins: 15
+demo: vault
+sum: Detect a low obstacle, find its top, and move over it.
+docs: reference/engine/classes/WorldRoot, c:TweenService, reference/engine/datatypes/CFrame
+yt: walls
+df: wall
+q: Roblox vault mantle system tutorial
+rel: movement-raycast, anim-tracks
+---
+Two rays answer the question. The first goes **forward** at waist height: is something there? The second goes **down** from above and just beyond it: where is its top? If the top is low enough and there is room, vault.
+
+Anchor the root for the short move, so physics cannot fight it, and play the animation for exactly the same time.
+
+>>> Vault | LocalScript | StarterPlayer/StarterCharacterScripts | Needs the Surroundings module in ReplicatedStorage from the raycasting lesson.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local Surroundings = require(ReplicatedStorage:WaitForChild("Surroundings"))
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+
+local MIN_HEIGHT, MAX_HEIGHT, REACH, TIME = 1.5, 6, 4, 0.35
+local params = Surroundings.paramsFor(character)
+local busy = false
+
+local function findLedge(): Vector3?
+	local forward = root.CFrame.LookVector
+	local front = Surroundings.cast(root.Position - Vector3.new(0, 1, 0), forward * REACH, params) --> Ray one: is there something ahead?
+	if not front or not Surroundings.isWall(front.normal) then
+		return nil
+	end
+
+	local feet = root.Position.Y - humanoid.HipHeight - root.Size.Y / 2
+	local above = front.position + forward * 1.5 + Vector3.new(0, MAX_HEIGHT + 2, 0)
+	local top = Surroundings.cast(above, Vector3.new(0, -(MAX_HEIGHT + 4), 0), params) --> Ray two: straight down, to find the top.
+	if not top or top.normal.Y < 0.7 then
+		return nil
+	end
+
+	local height = top.position.Y - feet
+	if height < MIN_HEIGHT or height > MAX_HEIGHT then
+		return nil
+	end
+	return top.position + Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0) --> Where the root must be for the feet to touch the top.
+end
+
+local function vault()
+	local target = findLedge()
+	if busy or not target then
+		return
+	end
+	busy = true
+	root.Anchored = true --> Physics off for a third of a second.
+
+	local rotation = root.CFrame.Rotation
+	local lift = CFrame.new(root.Position.X, target.Y, root.Position.Z) * rotation
+	local up = TweenService:Create(root, TweenInfo.new(TIME * 0.5, Enum.EasingStyle.Quad), { CFrame = lift }) --> Up first, then across, so you never pass through the corner.
+	up:Play()
+	up.Completed:Wait()
+	local over = TweenService:Create(root, TweenInfo.new(TIME * 0.5, Enum.EasingStyle.Linear), { CFrame = CFrame.new(target) * rotation })
+	over:Play()
+	over.Completed:Wait()
+
+	root.Anchored = false
+	root.AssemblyLinearVelocity = root.CFrame.LookVector * 20 --> Hand some speed back, so it flows into a run.
+	busy = false
+end
+
+local connection = UserInputService.JumpRequest:Connect(vault)
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Jumping in front of a crate or low wall carries you over it in about a third of a second.
+@bug You end up inside the obstacle: the second ray started too low, so it began inside the part.
+@bug Still anchored after dying in mid-vault. Set `Anchored = false` in the Died handler too.
+@try Choose between a hand vault for low walls and a slower climb for tall ones.
+
+=== movement-glide | Gliding
+level: 2
+mins: 8
+demo: glide
+sum: Hold jump to fall slowly, using an upward force that almost cancels gravity.
+docs: c:VectorForce, physics/constraints/vector-force, c:Workspace
+yt: walls
+df: dash
+q: Roblox glider system VectorForce
+rel: movement-air, movement-jump
+---
+Gravity pulls with `mass × workspace.Gravity`. A **VectorForce** with the same strength pointing up would make you weightless; 85% of it makes you drift. Because it is a force, everything else in the physics keeps working.
+
+>>> Glide | LocalScript | StarterPlayer/StarterCharacterScripts | A force on your own character.
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+
+local LIFT = 0.85
+local MAX_FALL = -12
+
+local force = Instance.new("VectorForce")
+force.Attachment0 = root:WaitForChild("RootAttachment") :: Attachment
+force.RelativeTo = Enum.ActuatorRelativeTo.World --> Up means world up, even when the character leans.
+force.ApplyAtCenterOfMass = true --> Stops the force from spinning you.
+force.Force = Vector3.zero
+force.Parent = root
+
+local connection = RunService.Heartbeat:Connect(function()
+	local velocity = root.AssemblyLinearVelocity
+	local holding = UserInputService:IsKeyDown(Enum.KeyCode.Space) or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA)
+	local gliding = holding and velocity.Y < -2 and humanoid.FloorMaterial == Enum.Material.Air --> Only on the way down.
+
+	force.Force = if gliding then Vector3.new(0, root.AssemblyMass * workspace.Gravity * LIFT, 0) else Vector3.zero
+	if gliding and velocity.Y < MAX_FALL then
+		root.AssemblyLinearVelocity = Vector3.new(velocity.X, MAX_FALL, velocity.Z)
+	end
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Hold Space after the top of a jump and you float down at 12 studs a second or slower.
+@bug It works for one character and not another. Use AssemblyMass, not a fixed number: bodies weigh different amounts.
+@bug Phones have no Space key. Track the touch jump button through `JumpRequest` and a release timer.
+@try Add a glider model, and lean the character into turns.
+
+=== movement-directional | Directional movement and strafing
+level: 3
+mins: 13
+demo: strafe
+sum: Face the camera or a target, move relative to the view, and blend eight directions.
+docs: c:Humanoid, characters/adaptive-animation, c:Camera, input/mouse-and-keyboard
+yt: anim
+df: animation
+q: Roblox directional movement strafe animation
+rel: movement-custom, anim-state, camera-lock
+---
+**Camera-relative** movement means "forward" is wherever the camera looks. The Humanoid already does this for you. What changes in combat and football games is **facing**: the body stays turned to the camera or a target while the legs move sideways.
+
+Turn off `AutoRotate`, turn the root yourself, then convert the world movement into the body's own space. That gives two numbers, forward and right, which decide the animation.
+
+>>> Strafe | LocalScript | StarterPlayer/StarterCharacterScripts | Facing and animation of your own character.
+local RunService = game:GetService("RunService")
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+local animator = humanoid:WaitForChild("Animator") :: Animator
+
+local TURN_SPEED = 14
+local IDS = { Forward = "rbxassetid://0", Back = "rbxassetid://0", Left = "rbxassetid://0", Right = "rbxassetid://0" } --> Use walk cycles that you own, all the same length.
+
+local tracks: { [string]: AnimationTrack } = {}
+for name, id in IDS do
+	local animation = Instance.new("Animation")
+	animation.AnimationId = id
+	local track = animator:LoadAnimation(animation)
+	track.Priority = Enum.AnimationPriority.Movement
+	track.Looped = true
+	track:Play(0, 0.001) --> Play all four at almost zero weight, so they stay in step with each other.
+	tracks[name] = track
+end
+
+humanoid.AutoRotate = false
+
+local connection = RunService.RenderStepped:Connect(function(dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local look = camera.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude > 0.01 then
+		local goal = CFrame.lookAt(root.Position, root.Position + flat)
+		root.CFrame = root.CFrame:Lerp(goal, 1 - math.exp(-TURN_SPEED * dt)) --> Smooth turning that behaves the same at any frame rate.
+	end
+
+	local moving = root.CFrame:VectorToObjectSpace(humanoid.MoveDirection) --> From "which way in the world" to "which way for my body".
+	local forward, right = -moving.Z, moving.X --> In Roblox, forward is negative Z.
+	tracks.Forward:AdjustWeight(math.max(forward, 0.001), 0.1)
+	tracks.Back:AdjustWeight(math.max(-forward, 0.001), 0.1)
+	tracks.Right:AdjustWeight(math.max(right, 0.001), 0.1)
+	tracks.Left:AdjustWeight(math.max(-right, 0.001), 0.1)
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect The body always faces where the camera looks, and diagonals mix two walk cycles.
+@bug The feet slide: your animations move at a different speed from WalkSpeed. Use `AdjustSpeed(WalkSpeed / 16)`.
+@bug Fighting with Shift Lock, which also turns the character. Use one or the other.
+@try Swap the camera direction for the direction to the nearest enemy to make a lock-on.
+
+=== movement-state | Movement state machines
+level: 3
+mins: 15
+demo: jump
+sys: animation
+sum: One place that decides what the player is doing, so systems stop fighting.
+docs: c:Humanoid, scripting/attributes, animation/graph-editor-state-machine
+yt: modules
+df: state
+q: Roblox state machine movement
+rel: movement-dash, anim-state, combat-stun
+---
+Once you have sprint, dash, slide, block and stun, bugs come from combinations: dashing while stunned, sliding while blocking. A **state machine** fixes that. The character is in exactly one state, and a table lists which states may follow.
+
+Each state can run code when it starts and when it ends. Cleaning up in `exit` means it happens however the state ended.
+
+>>> StateMachine | ModuleScript | ReplicatedStorage | Movement, combat and matches can all use it.
+local StateMachine = {}
+StateMachine.__index = StateMachine
+
+export type State = {
+	from: { string }?, --> Which states may lead here. Leave it out to allow any.
+	enter: ((previous: string) -> ())?,
+	exit: ((next: string) -> ())?,
+}
+
+function StateMachine.new(states: { [string]: State }, initial: string)
+	assert(states[initial], "Unknown initial state " .. initial)
+	return setmetatable({ states = states, current = initial, changedAt = os.clock() }, StateMachine)
+end
+
+function StateMachine:Can(name: string): boolean
+	local target = self.states[name]
+	assert(target, "Unknown state " .. name) --> A typo should fail loudly.
+	if name == self.current then
+		return false
+	end
+	return target.from == nil or table.find(target.from, self.current) ~= nil
+end
+
+function StateMachine:Set(name: string): boolean
+	if not self:Can(name) then
+		return false --> The caller learns it was refused and can simply stop.
+	end
+	local previous = self.current
+	local old, new = self.states[previous], self.states[name]
+	if old.exit then
+		old.exit(name)
+	end
+	self.current = name
+	self.changedAt = os.clock()
+	if new.enter then
+		new.enter(previous)
+	end
+	return true
+end
+
+return StateMachine
+
+>>> MovementStates | LocalScript | StarterPlayer/StarterCharacterScripts | One script owns WalkSpeed, so nothing else has to touch it.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StateMachine = require(ReplicatedStorage:WaitForChild("StateMachine"))
+
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+
+local function speed(value: number)
+	return function()
+		humanoid.WalkSpeed = value
+	end
+end
+
+local machine = StateMachine.new({
+	Walk = { enter = speed(16) },
+	Sprint = { from = { "Walk" }, enter = speed(26) },
+	Block = { from = { "Walk", "Sprint" }, enter = speed(6) },
+	Dash = { from = { "Walk", "Sprint" }, enter = speed(0) }, --> No dashing out of a block, because Block is not listed.
+	Stunned = { enter = speed(0) }, --> No from list: anything can be interrupted by a stun.
+}, "Walk")
+
+character:GetAttributeChangedSignal("Stunned"):Connect(function() --> The server sets this attribute.
+	machine:Set(if character:GetAttribute("Stunned") then "Stunned" else "Walk")
+end)
+
+print(machine:Set("Block"), machine:Set("Dash"), machine.current)
+<<<
+@expect true false Block. The dash was refused because blocking does not allow it.
+@bug Keeping five separate true/false variables. With five of them there are 32 combinations, most of them bugs.
+@bug Changing state from inside `enter`. Finish the change first, then use `task.defer`.
+@try Add a Slide state that is only reachable from Sprint.
+
+=== movement-custom | Custom movement physics
+level: 4
+mins: 16
+demo: strafe
+sum: Replace the Humanoid's walking with your own acceleration, friction and camera-relative input.
+docs: characters/character-controller-library/index, physics/mover-constraints, physics/constraints/align-orientation, c:ControllerManager
+yt: walls
+df: state
+q: Roblox custom character controller physics
+rel: movement-directional, movement-air, camera-custom
+---
+When the Humanoid's feel is not enough, drive the character yourself. You read the player's input, turn it into a direction using the camera, accelerate a velocity vector and give it to a mover.
+
+Before you do, look at Roblox's Character Controller Library and ControllerManager. They are official, physics-based and handle slopes and swimming.
+
+**Friction** slows you a fraction each second. **Acceleration** pushes towards the wanted direction. Top speed is where the two balance.
+
+>>> CustomMover | LocalScript | StarterPlayer/StarterCharacterScripts | Uses the default control script for input, then takes over the physics.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = script.Parent :: Model
+local humanoid = character:WaitForChild("Humanoid") :: Humanoid
+local root = character:WaitForChild("HumanoidRootPart") :: BasePart
+local attachment = root:WaitForChild("RootAttachment") :: Attachment
+
+local playerModule = player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: any
+local controls = require(playerModule):GetControls() --> Gives you keyboard, touch and gamepad input already combined.
+
+local ACCELERATION, FRICTION = 120, 5 --> Top speed is about 120 / 5 = 24 studs a second.
+
+humanoid.WalkSpeed = 0 --> The Humanoid stays for animation and health, but no longer walks.
+
+local mover = Instance.new("LinearVelocity")
+mover.Attachment0 = attachment
+mover.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+mover.MaxAxesForce = Vector3.new(40000, 0, 40000)
+mover.Parent = root
+
+local velocity = Vector3.zero
+
+local connection = RunService.Heartbeat:Connect(function(dt: number)
+	local camera = workspace.CurrentCamera
+	if not camera then
+		return
+	end
+	local move: Vector3 = controls:GetMoveVector() --> X is left and right, Z is forward (negative) and back.
+	local _, yaw = camera.CFrame:ToOrientation()
+	local wish = CFrame.Angles(0, yaw, 0):VectorToWorldSpace(move) --> Turned by the camera's heading only, so looking down does not slow you.
+
+	velocity += wish * ACCELERATION * dt
+	velocity *= math.exp(-FRICTION * dt) --> Friction that does not depend on frame rate.
+	mover.VectorVelocity = velocity
+
+	if velocity.Magnitude > 1 then
+		local goal = CFrame.lookAt(root.Position, root.Position + velocity)
+		root.CFrame = root.CFrame:Lerp(goal, 1 - math.exp(-12 * dt))
+	end
+end)
+
+humanoid.Died:Once(function()
+	connection:Disconnect()
+end)
+<<<
+@expect Movement has weight: you curve through turns and drift to a stop.
+@bug Default walk animations stop, because WalkSpeed is 0. Play your own from the velocity.
+@bug You lose slopes, stairs and swimming. That is the price; the Character Controller Library keeps them.
+@try Halve FRICTION on ice and double it on mud.
+
+=== movement-validation | Server validation for movement
+level: 4
+mins: 14
+sys: dash
+sum: Clients own their characters, so the server watches for the impossible.
+docs: scripting/security/network-ownership, scripting/security/server-side-detection, physics/network-ownership, projects/server-authority/index
+yt: remotes
+df: remotes
+q: Roblox anti speed hack server check
+rel: luau-security, movement-dash
+---
+Each player **owns** the physics of their character. That is why movement feels instant, and why a cheater can teleport. You cannot prevent it with a remote, but the server can measure.
+
+Every half second, compare how far each root moved with how far it legally could. Allow for lag, falls and your own dashes. On a violation, move them back rather than kicking; a bad connection looks just like a cheat.
+
+Roblox also offers **server authority**, where the server simulates and the client predicts. For a competitive game, read that guide first.
+
+>>> SpeedCheck | Script | ServerScriptService | Only the server's opinion of position counts.
+local Players = game:GetService("Players")
+
+local INTERVAL = 0.5
+local MARGIN = 1.5 --> 50% extra for lag. Start loose and tighten with real data.
+local DASH_BONUS = 20
+
+type Record = { position: Vector3, strikes: number }
+local records: { [Player]: Record } = {}
+
+local function watch(player: Player)
+	player.CharacterAdded:Connect(function(character)
+		records[player] = nil --> Spawning is a teleport. Start again.
+		character:GetAttributeChangedSignal("Teleported"):Connect(function() --> Set this from your own server code after moving a player.
+			records[player] = nil
+		end)
+	end)
+end
+Players.PlayerAdded:Connect(watch)
+for _, player in Players:GetPlayers() do
+	watch(player)
+end
+Players.PlayerRemoving:Connect(function(player)
+	records[player] = nil
+end)
+
+while true do
+	local dt = task.wait(INTERVAL) --> Returns the time that really passed.
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local root = character and character.PrimaryPart
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not character or not root or not humanoid then
+			continue
+		end
+
+		local record = records[player]
+		if not record then
+			records[player] = { position = root.Position, strikes = 0 }
+			continue
+		end
+
+		local offset = root.Position - record.position
+		local distance = Vector3.new(offset.X, 0, offset.Z).Magnitude --> Ignore height: falling is fast and legal.
+		local allowed = humanoid.WalkSpeed * dt * MARGIN + 4
+		local dashedAt = character:GetAttribute("DashedAt")
+		if typeof(dashedAt) == "number" and workspace:GetServerTimeNow() - dashedAt < 1 then
+			allowed += DASH_BONUS
+		end
+
+		if distance > allowed then
+			record.strikes += 1
+			if record.strikes >= 3 then --> One spike is lag. Three in a row is not.
+				root.CFrame = CFrame.new(record.position)
+				record.strikes = 0
+			end
+		else
+			record.strikes = math.max(0, record.strikes - 0.25)
+			record.position = root.Position --> Only trusted positions are remembered.
+		end
+	end
+end
+<<<
+@expect Honest players never notice it. Someone with a speed cheat keeps being pulled back.
+@bug WalkSpeed set by a cheater on their client does not replicate, so the server's value is the honest one. For the same reason, set speed on the server.
+@bug Vehicles, launch pads and knockback trip the check. Set a Teleported attribute or raise the allowance around them.
+@try Log violations for a week before you act on any of them.
