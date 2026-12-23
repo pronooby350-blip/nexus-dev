@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "check:luau": "node scripts/check-luau.mjs",
-    "check:links": "node scripts/check-content.mjs"
+    "check:links": "node scripts/check-content.mjs",
+    "release": "npm run build && cp -r dist/. .. && cp -r dist/. ../docs/"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.24.0",

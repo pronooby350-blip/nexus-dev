@@ -10,13 +10,13 @@ A Roblox development academy: 99 lessons, 10 projects, 9 animated system diagram
 
 ## AI mentor
 
-Inside a Claude artifact it uses the viewer's Claude account. Anywhere else it asks for the viewer's own Anthropic API key, keeps it in that browser's localStorage and sends it only to Anthropic. Anyone with access to that browser can read the key. For a public site, put the key behind your own server instead (`src/lib/ai.ts`).
+Inside a Claude artifact it uses the viewer's Claude account. Anywhere else it asks for the viewer's own Anthropic API key, keeps it in that browser's localStorage and sends it only to Anthropic. Anyone with access to that browser can read the key. For a public site, put the key behind your own server instead (`source/src/lib/ai.ts`).
 
 ## Where things are
 
-- `src/content/` lessons and projects as plain text, scripts included
-- `src/data/` system diagrams, blueprints, paths, external links
-- `src/pages/`, `src/components/`, `src/lib/` the app
+- `source/src/content/` lessons and projects as plain text, scripts included
+- `source/src/data/` system diagrams, blueprints, paths, external links
+- `source/src/pages/`, `source/src/components/`, `source/src/lib/` the app
 
 ## Pictures
 
@@ -24,7 +24,9 @@ The football photos come from [Pexels](https://www.pexels.com/license/), which a
 
 ## Website
 
-`docs/` is the built site for GitHub Pages: Settings, Pages, Deploy from a branch, `main`, `/docs`. After a change, run `npm run build` and copy `dist/` over `docs/`.
+Live at https://pronooby350-blip.github.io/nexus-dev/
+
+The code is in `source/`. The built site is in the main folder, with a copy in `docs/`, so GitHub Pages works with either folder setting. After a change, run `npm install` once and then `npm run release` inside `source/`, and commit.
 
 ## Checks
 
