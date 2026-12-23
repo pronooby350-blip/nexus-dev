@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, CircleHelp, Eye, Lightbulb, Play, RotateCcw, Sparkles, Target, X } from 'lucide-react';
+import { ArrowRight, Bot, Check, CircleHelp, Eye, Lightbulb, Play, RotateCcw, Sparkles, Target, X } from 'lucide-react';
+import { callHelper, setFocus } from '../lib/focus';
 import { improve, run, type Report } from '../lib/vm/run';
 import { tasksOf, type Task } from '../lib/practice';
 import { get as read, markActive, useStore } from '../lib/store';
@@ -17,15 +18,18 @@ export function TaskBox({ t }: { t: Task }) {
   const { get, set } = useStore(); const k = 'try:' + t.id, code = get<string>(k) ?? t.start, passed = !!get('pass:' + t.id), tries = get<number>('tries:' + t.id, 0);
   const [r, setR] = useState<Report & { checked: boolean }>(), [hints, setHints] = useState(0), [show, setShow] = useState(false), [ask, setAsk] = useState(false); const res = useRef<HTMLDivElement>(null);
   useEffect(() => { if (r) res.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [r]);
+  const report = (x = r) => !x ? undefined : x.error ? `It stops on line ${x.error.line}: ${x.error.text}` : x.checked ? x.tests.map(y => `${y.ok ? 'passed' : 'failed'}: ${y.label}${!y.ok && y.want !== undefined ? ` (${y.call} gave ${y.got}, should give ${y.want})` : ''}`).join('\n') : undefined;
+  const tell = (c = code, x = r) => setFocus({ title: `task ${t.n + 1} of this lesson`, task: t.text, code: c, result: report(x), apply: v => { set(k, v); setR(undefined); tell(v, undefined); document.getElementById('task-' + (t.n + 1))?.scrollIntoView({ behavior: 'smooth' }); } });
+  useEffect(() => { if (t.n === 0) tell(); return () => { if (t.n === 0) setFocus(null); }; }, []);
   const go = (check: boolean) => {
-    const x = run(code, check ? t.tests : []); setR({ ...x, checked: check }); setAsk(false); markActive();
+    const x = run(code, check ? t.tests : []); setR({ ...x, checked: check }); tell(code, { ...x, checked: check }); setAsk(false); markActive();
     if (check && x.passed) { set('pass:' + t.id, 1); if (tasksOf(t.lesson).every(o => o.id === t.id || read('pass:' + o.id))) set('done:' + t.lesson, 1); } else if (check) set('tries:' + t.id, tries + 1);
   };
   const good = r?.checked && r.passed, tips = good ? improve(code) : [], left = r?.checked && !r.error ? r.tests.filter(x => !x.ok).length : 0;
   return <section className="mt-10 border-2 border-el bg-el/[.07] p-4 sm:p-5" id={'task-' + (t.n + 1)} aria-label="Coding task">
     <h2 className="flex flex-wrap items-center gap-2 text-xl font-semibold text-el"><Target size={20} />{t.of > 1 ? `Your turn: task ${t.n + 1} of ${t.of}` : 'Your turn'}{passed && <span className="inline-flex items-center gap-1 text-sm text-ok"><Check size={16} />Solved</span>}</h2>
     <div className="mb-4 mt-2">{t.text.split('\n').map((p, i) => <p key={i}>{inline(p)}</p>)}</div>
-    <Editor id={'ed-' + t.id} label="Your Luau code" value={code} onChange={v => { set(k, v === t.start ? null : v); }} line={r?.error?.line || undefined} />
+    <Editor id={'ed-' + t.id} label="Your Luau code" value={code} onChange={v => { set(k, v === t.start ? null : v); tell(v); }} line={r?.error?.line || undefined} />
     <div className="mt-3 flex flex-wrap gap-2"><button className="btn-p" onClick={() => go(true)}><Check size={18} />Check my code</button><button className="btn-s" onClick={() => go(false)}><Play size={16} />Run</button>{hints < t.hints.length && <button className="btn-s" onClick={() => setHints(hints + 1)}><Lightbulb size={16} />{hints ? 'Another hint' : 'Hint'}</button>}<button className="btn-g text-sm" disabled={code === t.start} onClick={() => { set(k, null); setR(undefined); }}><RotateCcw size={16} />Start again</button></div>
     {hints > 0 && <ul className="mt-4 space-y-2" aria-live="polite">{t.hints.slice(0, hints).map((h, i) => <li key={i} className="flex gap-3 border-l-2 border-warn bg-warn/[.08] px-3 py-2"><Lightbulb size={17} className="mt-1 shrink-0 text-warn" /><span>{inline(h)}</span></li>)}</ul>}
     <div ref={res} className="scroll-mb-24" aria-live="polite">{r && <>
@@ -34,7 +38,7 @@ export function TaskBox({ t }: { t: Task }) {
       {r.checked && !good && r.tests.some(x => x.got === 'nil' && x.want !== 'nil') && !/\breturn\b/.test(code) && /\bfunction\b/.test(code) && <p className="mt-3 border-l-2 border-warn bg-warn/[.08] px-3 py-2">Your function gives nothing back yet. <code className="i">print</code> only shows a value. Use <code className="i">return</code> to hand it back.</p>}
       <Output r={r} />
       {good && <div className="mt-4"><h3 className="font-semibold">Make it even better</h3>{tips.length ? <ul className="mt-2 space-y-2">{tips.map((x, i) => <li key={i} className="border-l-2 border-el pl-3 text-dim"><span className="text-fg">Line {x.line}: {x.title}.</span> {x.text}</li>)}</ul> : <p className="mt-1 text-dim">Clean code. Compare it with the example answer to see another way.</p>}</div>}
-      <div className="mt-4 flex flex-wrap gap-2">{(good || passed || tries > 1 || hints === t.hints.length) && <button className="btn-s text-sm" aria-expanded={show} onClick={() => setShow(!show)}><Eye size={16} />{show ? 'Hide the example answer' : 'Show an example answer'}</button>}{r.checked && <button className="btn-s text-sm" aria-expanded={ask} onClick={() => setAsk(!ask)}><Sparkles size={16} />Ask the AI mentor about my code</button>}{!good && <a className="btn-g text-sm" href="#forum"><CircleHelp size={16} />Ask in the forum</a>}{good && t.n + 1 < t.of && <button className="btn-p text-sm" onClick={() => document.getElementById('task-' + (t.n + 2))?.scrollIntoView({ behavior: 'smooth' })}>Next task<ArrowRight size={16} /></button>}</div></>}</div>
+      <div className="mt-4 flex flex-wrap gap-2">{(good || passed || tries > 1 || hints === t.hints.length) && <button className="btn-s text-sm" aria-expanded={show} onClick={() => setShow(!show)}><Eye size={16} />{show ? 'Hide the example answer' : 'Show an example answer'}</button>}{r.checked && <button className="btn-s text-sm" aria-expanded={ask} onClick={() => setAsk(!ask)}><Sparkles size={16} />{good ? 'Ask the AI to review my code' : 'Ask the AI about my code'}</button>}{r.checked && !good && <button className="btn-p text-sm" onClick={() => { tell(); callHelper(); }}><Bot size={16} />Help me fix it</button>}{!good && <a className="btn-g text-sm" href="#forum"><CircleHelp size={16} />Ask in the forum</a>}{good && t.n + 1 < t.of && <button className="btn-p text-sm" onClick={() => document.getElementById('task-' + (t.n + 2))?.scrollIntoView({ behavior: 'smooth' })}>Next task<ArrowRight size={16} /></button>}</div></>}</div>
     {show && <CodeView title="One good answer" code={t.answer} />}
     {ask && r && <div className="card mt-4 p-4"><Ask kind="improve" code={code} about={`my answer to this exercise: "${t.text}" ${r.error ? `It stops on line ${r.error.line}: ${r.error.text}.` : left ? `These checks fail: ${r.tests.filter(x => !x.ok).map(x => x.label).join('; ')}.` : 'All checks pass.'} Guide me with questions and small steps before you show a full solution`} /></div>}
     <p className="mt-4 text-sm text-mute">Your code runs only in your browser, in a small practice version of Luau with pretend Roblox objects. Studio can behave differently.</p></section>;

@@ -22,6 +22,10 @@ Inside a Claude artifact it uses the viewer's Claude account. Anywhere else it a
 
 Each lesson has a task in `source/src/practice/`. The student's code runs in their own browser in a small Luau interpreter (`source/src/lib/vm/`). It is a practice version with pretend Roblox objects, not Roblox's own Luau. Code cannot reach the page or the network, and it is stopped if it runs too long.
 
+## Accounts, chat and the AI helper
+
+Members have a username, a coloured tag, saved progress, chat rooms, friends and scripts they write together. This needs a free Firebase project, and the shared AI needs a Cloudflare worker with an Anthropic API key. Follow [setup/README.md](setup/README.md). Until then the site works without them.
+
 ## Forum
 
 Posts and replies are this repository's Issues. To remove a post from the site, close the issue. Delete it or block the author on GitHub if you need to. The starter scripts are in `source/src/data/forum.txt`.
@@ -42,6 +46,7 @@ The code is in `source/`. The built site is in the main folder, with a copy in `
     node scripts/test-flows.mjs                     # main tasks, with a stand-in for Claude
     node scripts/check-data.mjs                     # links between lessons, systems and paths
     node scripts/check-practice.mjs                 # every task's answer passes, and tests of the interpreter
+    node scripts/test-members.mjs                   # accounts, chat, friends, shared code and AI, on the Firebase emulators
     node scripts/check-luau.mjs                     # needs LUAU_LSP and LUAU_DEFS
 
 The Luau was checked against Roblox type definitions. It has not been played in Roblox Studio, so test each system in your own place. Animation and sound IDs of 0 are placeholders for yours.

@@ -1,0 +1,113 @@
+import { useSyncExternalStore } from 'react';
+import { initializeApp } from 'firebase/app';
+import { browserLocalPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
+import { addDoc, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { BACKEND } from '../data/backend';
+import { attachCloud, detachCloud } from './store';
+import { merge3 } from './merge';
+
+const EMU = import.meta.env.VITE_EMU === '1';
+const config = EMU ? { apiKey: 'demo', authDomain: 'localhost', projectId: 'demo-nexus', appId: 'demo' } : BACKEND.firebase;
+export const cloudOn = !!config;
+export interface Profile { name: string; tag: string; role: 'member' | 'owner' }
+export interface Friend { id: string; uid: string; name: string; state: 'ok' | 'asked'; mine: boolean }
+export interface Message { id: string; path: string; uid: string; name: string; tag: string; role: string; text: string; code: string; at?: number }
+export interface Shared { id: string; title: string; owner: string; members: string[]; names: Record<string, string>; code: string; by: string; rev: number; at?: number }
+interface State { ready: boolean; uid: string; email: string; profile: Profile | null; friends: Friend[]; blocked: { uid: string; name: string }[]; banned: boolean }
+const none: State = { ready: !cloudOn, uid: '', email: '', profile: null, friends: [], blocked: [], banned: false };
+let st = none; const subs = new Set<() => void>(); const put = (o: Partial<State>) => { st = { ...st, ...o }; subs.forEach(f => f()); };
+export const me = () => st;
+export const onMe = (f: () => void) => { subs.add(f); };
+export const useMe = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, me);
+
+let db: Firestore, user: User | null = null, stops: (() => void)[] = []; const auth = config ? initializeAuth(initializeApp(config), { persistence: [indexedDBLocalPersistence, browserLocalPersistence] }) : null!;
+if (config) { db = getFirestore(); if (EMU) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', 8085); } }
+export function startCloud() {
+  if (!config) return;
+  onAuthStateChanged(auth, async u => { stops.forEach(f => f()); stops = []; user = u; if (!u) { detachCloud(); st = { ...none, ready: true }; return put({}); } put({ ...none, uid: u.uid, email: u.email || '' }); await enter(); });
+}
+async function enter() {
+  const id = user!.uid; let p; try { p = await getDoc(doc(db, 'users', id)); } catch { return put({ ready: true }); }
+  if (user?.uid !== id) return;
+  if (!p.exists()) return put({ ready: true, profile: null });
+  put({ ready: true, profile: p.data() as Profile });
+  const ref = doc(db, 'progress', id);
+  attachCloud(id, { read: async () => { const d = await getDoc(ref); return d.exists() ? d.data().json : null; }, write: json => setDoc(ref, { json, at: serverTimestamp() }) });
+  stops.push(onSnapshot(query(collection(db, 'friends'), where('users', 'array-contains', id)), s => put({ friends: s.docs.map(d => { const f = d.data(), o = f.users.find((x: string) => x !== id); return { id: d.id, uid: o, name: f.names[o], state: f.state, mine: f.from === id }; }).sort((a, b) => a.name.localeCompare(b.name)) }), () => { }));
+  stops.push(onSnapshot(collection(db, 'blocks', id, 'people'), s => put({ blocked: s.docs.map(d => ({ uid: d.id, name: d.data().name })) }), () => { }));
+  stops.push(onSnapshot(doc(db, 'bans', id), s => put({ banned: s.exists() }), () => { }));
+}
+export class Oops extends Error { }
+const SAY: Record<string, string> = { 'auth/email-already-in-use': 'This email already has an account. Log in instead.', 'auth/invalid-email': 'That email address does not look right.', 'auth/weak-password': 'Use at least 8 characters for the password.', 'auth/password-does-not-meet-requirements': 'That password is too simple. Make it longer.', 'auth/invalid-credential': 'The email or password is wrong.', 'auth/wrong-password': 'The email or password is wrong.', 'auth/user-not-found': 'The email or password is wrong.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/network-request-failed': 'No connection. Check your internet.', 'permission-denied': 'That is not allowed.', 'resource-exhausted': 'The site reached its free limit for today. Try again tomorrow.', unavailable: 'No connection. Check your internet.' };
+export const why = (e: any) => e instanceof Oops ? e.message : SAY[e?.code] || 'Something went wrong. Try again.';
+
+const NAME = /^[A-Za-z0-9_]{3,16}$/;
+export async function checkName(name: string) {
+  if (!NAME.test(name)) throw new Oops('Use 3 to 16 letters, numbers or _ for the username.');
+  if (name.toLowerCase() !== 'sul' && /sul_|_sul|owner|admin|moderator|nexus_?dev|roblox/i.test(name)) throw new Oops('That username is reserved. Choose another.');
+  if ((await getDoc(doc(db, 'names', name.toLowerCase()))).exists()) throw new Oops('That username is taken. Choose another.');
+}
+export async function signUp(email: string, pass: string) { if (pass.length < 8) throw new Oops('Use at least 8 characters for the password.'); await createUserWithEmailAndPassword(auth, email.trim(), pass); }
+export async function makeProfile(name: string, tag: string, code = '') {
+  await checkName(name); const id = user!.uid, b = writeBatch(db), boss = name.toLowerCase() === 'sul';
+  if (boss) b.set(doc(db, 'claims', 'owner'), { uid: id, code: code.trim() });
+  b.set(doc(db, 'names', name.toLowerCase()), { uid: id }); b.set(doc(db, 'users', id), { name, tag, role: boss ? 'owner' : 'member', joined: serverTimestamp() });
+  try { await b.commit(); } catch (e: any) { throw e?.code === 'permission-denied' ? new Oops(boss ? 'The username "sul" belongs to the owner. That owner code is not right.' : 'That username was just taken. Choose another.') : e; }
+  await enter();
+}
+export const logIn = (email: string, pass: string) => signInWithEmailAndPassword(auth, email.trim(), pass);
+export async function logOut() { await detachCloud(true); await signOut(auth); }
+export const resetMail = (email: string) => sendPasswordResetEmail(auth, email.trim());
+export async function setTag(tag: string) { await updateDoc(doc(db, 'users', st.uid), { tag }); put({ profile: { ...st.profile!, tag } }); }
+export const idToken = () => user?.getIdToken();
+export async function removeAccount(pass: string) {
+  const u = user!, id = u.uid; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, pass));
+  const own = async (path: string) => { const s = await getDocs(query(collection(db, path), where('uid', '==', id), limit(400))); await Promise.all(s.docs.map(d => deleteDoc(d.ref))); };
+  for (const r of ROOMS) await own(`rooms/${r.id}/messages`).catch(() => { });
+  for (const f of st.friends) { if (f.state === 'ok') await own(`friends/${f.id}/messages`).catch(() => { }); await deleteDoc(doc(db, 'friends', f.id)); }
+  for (const s of (await getDocs(query(collection(db, 'collab'), where('members', 'array-contains', id)))).docs) await (s.data().owner === id ? deleteDoc(s.ref) : drop({ id: s.id, ...s.data() } as Shared, id));
+  for (const b of st.blocked) await unblock(b.uid);
+  await detachCloud(); await deleteDoc(doc(db, 'progress', id)); await deleteDoc(doc(db, 'pace', id));
+  if (st.profile) { const b = writeBatch(db); b.delete(doc(db, 'names', st.profile.name.toLowerCase())); b.delete(doc(db, 'users', id)); await b.commit(); }
+  await deleteUser(u);
+}
+
+export const ROOMS = [{ id: 'general', name: 'General', text: 'Say hello and talk about making games.' }, { id: 'help', name: 'Help me', text: 'Stuck on a script? Ask here.' }, { id: 'football', name: 'Football games', text: 'Balls, skills, goalkeepers and matches.' }, { id: 'showcase', name: 'Showcase', text: 'Show what you built.' }];
+const msg = (d: any): Message => { const v = d.data({ serverTimestamps: 'estimate' }); return { ...v, id: d.id, path: d.ref.path, at: v.at?.toMillis?.() }; };
+export const watchChat = (path: string, on: (m: Message[]) => void, no: (e: any) => void) => onSnapshot(query(collection(db, path), orderBy('at', 'desc'), limit(60)), s => on(s.docs.map(msg).reverse()), no);
+let last = 0;
+export async function send(path: string, text: string, code = '') {
+  text = text.trim(); code = code.trimEnd(); if (!text && !code) return;
+  if (/https?:\/\/|www\.|discord\.gg|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i.test(text)) throw new Oops('Links and email addresses are not allowed in the chat.');
+  if (/(?:\+?\d[\s().-]?){9,}/.test(text)) throw new Oops('That looks like a phone number. Never share it in a chat.');
+  if (Date.now() - last < 2200) throw new Oops('Slow down a little. Wait two seconds between messages.');
+  const p = st.profile!, b = writeBatch(db); b.set(doc(db, 'pace', st.uid), { at: serverTimestamp() }); b.set(doc(collection(db, path)), { uid: st.uid, name: p.name, tag: p.tag, role: p.role, text, code, at: serverTimestamp() });
+  await b.commit(); last = Date.now();
+}
+export const unsend = (m: Message) => deleteDoc(doc(db, m.path));
+export const report = (m: Message) => setDoc(doc(db, 'reports', `${st.uid}_${m.id}`), { by: st.uid, who: m.uid, name: m.name, text: (m.text + (m.code ? '\n' + m.code : '')).slice(0, 7100), where: m.path, at: serverTimestamp() }).catch(e => { if (e?.code !== 'permission-denied') throw e; });
+export const ban = (uid: string, name: string) => setDoc(doc(db, 'bans', uid), { name, at: serverTimestamp() });
+export const unban = (uid: string) => deleteDoc(doc(db, 'bans', uid));
+export const ownerLists = async () => { const [r, b] = await Promise.all([getDocs(query(collection(db, 'reports'), orderBy('at', 'desc'), limit(50))), getDocs(collection(db, 'bans'))]); return { reports: r.docs.map(d => ({ id: d.id, ...d.data() }) as any), bans: b.docs.map(d => ({ uid: d.id, name: d.data().name })) }; };
+export const closeReport = (id: string) => deleteDoc(doc(db, 'reports', id)); export const removeAt = (path: string) => deleteDoc(doc(db, path));
+
+export async function addFriend(name: string) {
+  const n = await getDoc(doc(db, 'names', name.trim().toLowerCase() || '-')); if (!n.exists()) throw new Oops('Nobody has that username.');
+  const o = n.data().uid as string, id = st.uid; if (o === id) throw new Oops('That is you.'); const f = st.friends.find(x => x.uid === o);
+  if (f) { if (f.state === 'asked' && !f.mine) return accept(f); throw new Oops(f.state === 'ok' ? 'You are friends already.' : 'You asked already. Wait for an answer.'); }
+  const them = (await getDoc(doc(db, 'users', o))).data()!, users = [id, o].sort();
+  try { await setDoc(doc(db, 'friends', users.join('_')), { users, names: { [id]: st.profile!.name, [o]: them.name }, from: id, state: 'asked', at: serverTimestamp() }); } catch (e: any) { throw e?.code === 'permission-denied' ? new Oops('You cannot send a request to this person.') : e; }
+}
+export const accept = (f: Friend) => updateDoc(doc(db, 'friends', f.id), { state: 'ok' });
+export const unfriend = (f: Friend) => deleteDoc(doc(db, 'friends', f.id));
+export async function block(uid: string, name: string) { await setDoc(doc(db, 'blocks', st.uid, 'people', uid), { name }); const f = st.friends.find(x => x.uid === uid); if (f) await unfriend(f); }
+export const unblock = (uid: string) => deleteDoc(doc(db, 'blocks', st.uid, 'people', uid));
+
+export const watchShared = (on: (s: Shared[]) => void, no: (e: any) => void) => onSnapshot(query(collection(db, 'collab'), where('members', 'array-contains', st.uid)), s => on(s.docs.map(d => ({ id: d.id, ...d.data() }) as Shared)), no);
+export const watchOne = (id: string, on: (s: Shared) => void, no: (e: any) => void) => onSnapshot(doc(db, 'collab', id), s => s.exists() ? on({ ...s.data(), id } as Shared) : no({ code: 'gone' }), no);
+export const newShared = async (title: string, code = '') => (await addDoc(collection(db, 'collab'), { title: title.trim().slice(0, 60), owner: st.uid, members: [st.uid], names: { [st.uid]: st.profile!.name }, code, by: st.uid, at: serverTimestamp(), rev: 0 })).id;
+export const invite = (s: Shared, f: Friend) => updateDoc(doc(db, 'collab', s.id), { members: [...s.members, f.uid], ['names.' + f.uid]: f.name, by: st.uid, at: serverTimestamp() });
+export const drop = (s: Shared, uid: string) => updateDoc(doc(db, 'collab', s.id), { members: s.members.filter(x => x !== uid), ['names.' + uid]: deleteField(), by: st.uid, at: serverTimestamp() });
+export const removeShared = (id: string) => deleteDoc(doc(db, 'collab', id));
+// Both people can type at once: my change is put on top of whatever is there now.
+export const saveShared = (id: string, base: string, mine: string) => runTransaction(db, async t => { const r = doc(db, 'collab', id), s = (await t.get(r)).data()!; const code = merge3(base, mine, s.code).slice(0, 20000); if (code !== s.code) t.update(r, { code, by: st.uid, at: serverTimestamp(), rev: s.rev + 1 }); return code; });
