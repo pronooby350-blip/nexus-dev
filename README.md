@@ -20,7 +20,7 @@ Inside a Claude artifact it uses the viewer's Claude account. Anywhere else it a
 
 ## Pictures
 
-The football photos come from [Pexels](https://www.pexels.com/license/), which allows free use and editing.
+The pictures are not covered by any licence here and belong to their owners. Blue Lock © Muneyuki Kaneshiro, Yusuke Nomura, Kodansha / BLUE LOCK Production Committee. One-Punch Man © ONE, Yusuke Murata, Shueisha. Lua logo © its owners, Codemagic picture © Codemagic. Fan art belongs to its artists, including The Two Horned One. This is an unofficial fan site and is not affiliated with any of them. Owners who want a picture removed can open an issue.
 
 ## Website
 
