@@ -1,0 +1,18 @@
+{
+  "name": "SoccerFramework",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$path": "src/ReplicatedStorage",
+      "Remotes": {
+        "$className": "Folder",
+        "Action": { "$className": "RemoteEvent" },
+        "Message": { "$className": "RemoteEvent" },
+        "Command": { "$className": "RemoteEvent" },
+        "BallState": { "$className": "UnreliableRemoteEvent" }
+      }
+    },
+    "ServerScriptService": { "$path": "src/ServerScriptService" },
+    "StarterPlayer": { "StarterPlayerScripts": { "$path": "src/StarterPlayerScripts" } }
+  }
+}
