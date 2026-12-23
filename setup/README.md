@@ -12,16 +12,27 @@
 
 The free plan allows 50,000 reads and 20,000 writes a day.
 
-## Part 2: AI for all members (costs money per question)
+## Part 2: AI for all members (free, no bank card)
 
-1. Get an API key at https://platform.claude.com and set a monthly spending limit there.
-2. At https://dash.cloudflare.com create a **Worker** and replace its code with [ai-worker.js](ai-worker.js).
-3. In the worker's settings, add the secret `ANTHROPIC_API_KEY` and the variable `PROJECT` (your Firebase project ID).
-4. Put the worker's address in `ai` in `source/src/data/backend.ts` and release again.
+Do part 1 first: the AI answers only signed-in members.
 
-Only members can use it, 30 questions a day each. Never put the API key in this repository.
+1. Sign up at https://dash.cloudflare.com and stay on the **Free** plan.
+2. Open **Workers & Pages**, create a **Worker** and deploy it. Press **Edit code**, replace everything with [ai-worker.js](ai-worker.js) and deploy again.
+3. In the worker, open **Bindings**, add **Workers AI** and name it `AI`.
+4. In **Settings**, under **Variables and Secrets**, add the variable `PROJECT` with your Firebase project ID.
+5. Put the worker's address in `ai` in `source/src/data/backend.ts` and release again.
+
+Cloudflare gives 10,000 free "neurons" a day for the whole site, very roughly 100 questions. Each member gets 10 a day. When the free amount is used up, the AI pauses until 00:00 UTC. On the Free plan you are not charged.
+
+The free model (Google's Gemma 4) reads screenshots, but it makes more mistakes than a paid one.
+
+### Better answers, but paid
+
+Get a key at https://platform.claude.com, set a monthly spending limit there, and add it to the worker as the secret `ANTHROPIC_API_KEY`. Claude then answers instead, 30 questions a day for each member. Remove the secret to go back to the free model. Never put the key in this repository.
 
 ## Looking after the chat
 
-Your account page has **Owner tools**: reports, delete and ban. Private chats between friends are visible to you only when someone reports a message. You are responsible for a place where young people talk, so check the reports often, and read Anthropic's rules for products used by minors before you switch on the AI:
-https://support.claude.com/en/articles/9307344
+Your account page has **Owner tools**: reports, delete and ban. Private chats between friends are visible to you only when someone reports a message. You are responsible for a place where young people talk, so check the reports often, and read the AI company's rules before you switch on the AI:
+
+- Free model: https://ai.google.dev/gemma/docs/gemma_4_license
+- Claude, for products used by minors: https://support.claude.com/en/articles/9307344
