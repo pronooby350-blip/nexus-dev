@@ -10,11 +10,13 @@ import { Art, Fade, Back, cx, LessonChip, Level, Mins, Page, Save } from '../com
 import { inline, Rich } from '../components/Text';
 import { ScriptCard, StudioNote } from '../components/Code';
 import { HelpMore } from '../components/Help';
+import { TaskBox } from '../components/TaskBox';
+import { tasksOf } from '../lib/practice';
 import { UIDemo } from '../components/UIDemo';
 
 function Expect({ l }: { l: Lesson }) { return <section className="mt-10"><h2 className="mb-3 flex items-center gap-2 text-xl font-semibold"><Eye size={20} className="text-mute" />Expected result</h2><div className="card whitespace-pre-line p-4 text-dim">{l.expect.map((e, i) => <p key={i}>{inline(e)}</p>)}</div></section>; }
 function Bugs({ l }: { l: Lesson }) { return <section className="mt-10"><h2 className="mb-3 flex items-center gap-2 text-xl font-semibold"><Bug size={20} className="text-mute" />{l.category === 'projects' ? 'Common problems' : 'Common mistakes'}</h2><ul className="space-y-3">{l.bugs.map((b, i) => <li key={i} className="border-l-2 border-line2 pl-4 text-dim">{inline(b)}</li>)}</ul></section>; }
-function Try({ l }: { l: Lesson }) { return <section className="mt-10 rounded-2xl border border-vi/40 bg-vi/10 p-5"><h2 className="flex items-center gap-2 text-xl font-semibold"><Target size={20} className="text-fg" />Challenge</h2>{l.tries.map((t, i) => <p key={i} className="mt-2 text-fg">{inline(t)}</p>)}</section>; }
+function Try({ l }: { l: Lesson }) { return <section className="mt-10 rounded-2xl border border-vi/40 bg-vi/10 p-5"><h2 className="flex items-center gap-2 text-xl font-semibold"><Target size={20} className="text-fg" />{l.category === 'projects' ? 'Challenge' : 'Take it to Studio'}</h2>{l.tries.map((t, i) => <p key={i} className="mt-2 text-fg">{inline(t)}</p>)}</section>; }
 function Finish({ l, next }: { l: Lesson; next?: Lesson }) {
   const { set } = useStore(); const done = isDone(l.id);
   return <div className="mt-10 flex flex-wrap gap-3 border-t border-line pt-7"><button className={done ? 'btn-s' : 'btn-p'} aria-pressed={done} onClick={() => { set('done:' + l.id, done ? null : 1); if (!done) markActive(); }}>{done ? <><CheckCircle2 size={18} className="text-ok" />Completed</> : <><Check size={18} />Mark as complete</>}</button>{next && <a className={done ? 'btn-p' : 'btn-s'} href={'#lesson-' + next.id}>Next: {next.title}<ArrowRight size={17} /></a>}<a className="btn-g" href={'#mentor-' + l.id}><CircleHelp size={17} />Ask the mentor about this</a></div>;
@@ -31,7 +33,9 @@ export function LessonPage({ l }: { l: Lesson }) {
   useStore(); useVisit(l); const c = categoryById.get(l.category)!, all = inCat(l.category), i = all.indexOf(l), sc = scriptsOf(l), sys = systemById.get(l.meta.sys);
   return <Page className="!max-w-[800px]"><Back to={'cat-' + c.id}>{c.title}</Back><Head l={l} />
     <LessonPic l={l} n={i} />{l.meta.ui && <div className="mb-8"><UIDemo name={l.meta.ui} /></div>}
+    {tasksOf(l.id).length > 0 && <a href={`#lesson-${l.id}`} onClick={e => { e.preventDefault(); document.getElementById('task-1')?.scrollIntoView({ behavior: 'smooth' }); }} className="btn-s mb-6 text-sm"><Target size={16} />Jump to the coding task</a>}
     <Rich text={l.body} />
+    {tasksOf(l.id).map(t => <TaskBox key={t.id} t={t} />)}
     {sys && <a href={'#system-' + sys.id} className="card lift mt-6 flex items-center gap-4 p-4"><Workflow className="shrink-0 text-el2" /><span className="flex-1"><span className="block font-medium">See it as a diagram</span><span className="text-sm text-dim">{sys.title}: {sys.nodes.length} parts, step by step</span></span><ArrowRight size={17} className="text-mute" /></a>}
     {sc.length > 0 && <section className="mt-10"><h2 className="text-xl font-semibold">{sc.length > 1 ? 'The scripts' : 'The script'}</h2>{sc.map(s => <ScriptCard key={s.id} s={s} />)}<StudioNote /></section>}
     <Expect l={l} /><Bugs l={l} /><Try l={l} /><HelpMore l={l} />

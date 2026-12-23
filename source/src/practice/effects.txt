@@ -1,0 +1,683 @@
+=== vfx-particles
+Create a `ParticleEmitter` inside `part`. Turn off its steady stream, then make it burst 30 particles at once.
+--- start
+local part = Instance.new("Part")
+
+-- Create the emitter
+
+--- answer
+local part = Instance.new("Part")
+
+local emitter = Instance.new("ParticleEmitter")
+emitter.Enabled = false
+emitter.Parent = part
+emitter:Emit(30)
+--- hints
+`Instance.new("ParticleEmitter")` creates it. Set `Parent` to put it inside the part.
+`Enabled = false` stops the stream. `:Emit(30)` makes one burst.
+--- tests
+? part:FindFirstChildOfClass("ParticleEmitter") ~= nil => true | The emitter is inside the part
+? part:FindFirstChildOfClass("ParticleEmitter").Enabled => false | The steady stream is off
+? part:FindFirstChildOfClass("ParticleEmitter").Emitted => 30 | Bursts 30 particles
+=== vfx-aura
+An aura grows while you charge. Return the particle rate for a charge from 0 to 1: from 10 up to 60. Limit charges outside that range.
+--- start
+local function auraRate(charge)
+
+end
+--- answer
+local function auraRate(charge)
+	charge = math.clamp(charge, 0, 1)
+	return 10 + 50 * charge
+end
+--- hints
+From 10 to 60 is a distance of 50.
+--- tests
+? auraRate(0) => 10 | A calm aura
+? auraRate(0.5) => 35 | Half charged
+? auraRate(1) => 60 | Full power
+? auraRate(3) => 60 | No more than full
+=== vfx-dash
+Show a trail for 0.3 seconds. `flash()` turns the trail on, then off again later, **without** making the caller wait.
+--- start
+local trail = Instance.new("Trail")
+trail.Enabled = false
+
+local function flash()
+	trail.Enabled = true
+end
+--- answer
+local trail = Instance.new("Trail")
+trail.Enabled = false
+
+local function flash()
+	trail.Enabled = true
+	task.delay(0.3, function()
+		trail.Enabled = false
+	end)
+end
+--- hints
+`task.wait` would hold up the dash itself. `task.delay(seconds, func)` does not.
+--- tests
+> flash()
+? trail.Enabled => true | On straight away
+> advance(0.5)
+? trail.Enabled => false | Off after 0.3 seconds
+> t0 = os.clock() flash()
+? os.clock() - t0 => 0 | The caller does not wait
+=== vfx-impact
+Clean up after yourself. `impact(position)` creates an anchored part at that position in `workspace` and removes it after 1 second. Return the part.
+--- start
+local Debris = game:GetService("Debris")
+
+local function impact(position)
+	local part = Instance.new("Part")
+
+	return part
+end
+--- answer
+local Debris = game:GetService("Debris")
+
+local function impact(position)
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.Position = position
+	part.Parent = workspace
+	Debris:AddItem(part, 1)
+	return part
+end
+--- hints
+Set the properties first and `Parent` last.
+`Debris:AddItem(part, 1)` destroys it after 1 second and does not wait.
+--- tests
+> p = impact(Vector3.new(1, 2, 3))
+? p.Position => Vector3.new(1, 2, 3) | Appears in the right place
+? p.Anchored => true | Does not fall
+? p.Parent == workspace => true | Is in the world
+> advance(1.5)
+? p.Parent => nil | Is gone after a second
+=== vfx-rings
+A shockwave grows and fades. For progress `t` from 0 to 1, return its size (from 2 to 20) and its transparency (from 0 to 1).
+--- start
+local function ring(t)
+
+end
+--- answer
+local function ring(t)
+	local size = 2 + 18 * t
+	return size, t
+end
+--- hints
+Return two values: `return size, transparency`.
+From 2 to 20 is a distance of 18.
+--- tests
+? { ring(0) } => { 2, 0 } | Starts small and solid
+? { ring(0.5) } => { 11, 0.5 } | Halfway
+? { ring(1) } => { 20, 1 } | Ends large and invisible
+=== vfx-fire
+Flicker a fire light. `flicker(random)` returns a brightness between 2 and 4, using `random:NextNumber(low, high)`.
+--- start
+local random = Random.new(5)
+
+local function flicker(random)
+	return 3
+end
+--- answer
+local random = Random.new(5)
+
+local function flicker(random)
+	return random:NextNumber(2, 4)
+end
+--- hints
+`random:NextNumber(2, 4)` gives a number with decimals. `NextInteger` would only give 2, 3 or 4.
+--- tests
+> a, b, c = flicker(random), flicker(random), flicker(random)
+? a >= 2 and a <= 4 and b >= 2 and b <= 4 => true | Stays between 2 and 4
+? a ~= b and b ~= c => true | Changes every time
+=== vfx-lightning
+A bolt is a line of points with random offsets. Return `segments + 1` points from `from` to `to`. Add `jitter()` to every point except the first and last.
+--- start
+local function bolt(from, to, segments, jitter)
+	local points = {}
+
+	return points
+end
+--- answer
+local function bolt(from, to, segments, jitter)
+	local points = {}
+	for i = 0, segments do
+		local point = from:Lerp(to, i / segments)
+		if i > 0 and i < segments then
+			point += jitter()
+		end
+		table.insert(points, point)
+	end
+	return points
+end
+--- hints
+Loop from 0 to `segments`. That makes one more point than there are segments.
+`from:Lerp(to, i / segments)` walks along the line.
+--- tests
+> up = function() return Vector3.new(0, 1, 0) end p = bolt(Vector3.zero, Vector3.new(4, 0, 0), 4, up)
+? #p => 5 | Four segments have five points
+? p[1] => Vector3.zero | Starts at the start
+? p[5] => Vector3.new(4, 0, 0) | Ends at the end
+? p[3] => Vector3.new(2, 1, 0) | The middle is moved
+=== vfx-screen
+Flash the screen grey for a moment. Set `effect.Saturation` to `-1`, then tween it back to `0` in 0.5 seconds.
+--- start
+local TweenService = game:GetService("TweenService")
+local effect = Instance.new("ColorCorrectionEffect")
+effect.Parent = game:GetService("Lighting")
+
+local function greyFlash()
+
+end
+--- answer
+local TweenService = game:GetService("TweenService")
+local effect = Instance.new("ColorCorrectionEffect")
+effect.Parent = game:GetService("Lighting")
+
+local function greyFlash()
+	effect.Saturation = -1
+	TweenService:Create(effect, TweenInfo.new(0.5), { Saturation = 0 }):Play()
+end
+--- hints
+`TweenService:Create(object, TweenInfo.new(seconds), { Property = goal })` makes a tween.
+A tween does nothing until you call `:Play()`.
+--- tests
+> greyFlash()
+? effect.Saturation => -1 | Grey at once
+> advance(0.6)
+? effect.Saturation => 0 | The colour comes back
++ TweenService\s*:\s*Create | Uses a tween
+=== vfx-awakening
+A cinematic is a list of moments. Run each step's `run` function at its time `at`. The steps are already in order. Wait only for the time **between** steps.
+--- start
+local function play(steps)
+	for _, step in steps do
+		step.run()
+	end
+end
+--- answer
+local function play(steps)
+	local now = 0
+	for _, step in steps do
+		task.wait(step.at - now)
+		now = step.at
+		step.run()
+	end
+end
+--- hints
+If the last step was at 1 and the next is at 3, wait 2 seconds.
+Keep the time of the last step in a variable.
+--- tests
+> log = {} t0 = os.clock() add = function(n) return function() table.insert(log, n .. "@" .. math.round(os.clock() - t0)) end end
+> play({ { at = 0, run = add("hush") }, { at = 1, run = add("gather") }, { at = 3, run = add("burst") } })
+? log => { "hush@0", "gather@1", "burst@3" } | Every step runs at its own time
+=== vfx-activation
+The server tells everyone, and each client plays the effect. On the server, check that `name` is in `known`, then send it with `FireAllClients`.
+--- start
+local playEffect = Instance.new("RemoteEvent")
+local known = { Aura = true, Impact = true }
+
+playEffect.OnServerEvent:Connect(function(player, name)
+
+end)
+--- answer
+local playEffect = Instance.new("RemoteEvent")
+local known = { Aura = true, Impact = true }
+
+playEffect.OnServerEvent:Connect(function(player, name)
+	if typeof(name) ~= "string" or not known[name] then
+		return
+	end
+	playEffect:FireAllClients(player, name)
+end)
+--- hints
+Refuse names that are not in `known`, or exploiters could spam anything.
+Send the player too, so clients know where to show the effect.
+--- tests
+> seen = {} playEffect.OnClientEvent:Connect(function(...) for _, v in { ... } do if typeof(v) == "string" then table.insert(seen, v) end end end)
+> playEffect:FireServer("Aura")
+? seen => { "Aura" } | Known effects reach everyone
+> playEffect:FireServer("Lag9000") playEffect:FireServer(nil)
+? #seen => 1 | Unknown effects are dropped
+=== vfx-world
+Highlight the ball carrier. `mark(model)` moves the one `highlight` to that model with `Adornee` and turns it on. `mark(nil)` turns it off.
+--- start
+local highlight = Instance.new("Highlight")
+highlight.Enabled = false
+
+local function mark(model)
+
+end
+--- answer
+local highlight = Instance.new("Highlight")
+highlight.Enabled = false
+
+local function mark(model)
+	highlight.Adornee = model
+	highlight.Enabled = model ~= nil
+end
+--- hints
+Set `highlight.Adornee = model`.
+`model ~= nil` is already true or false, so you can use it as the value.
+--- tests
+> m = Instance.new("Model") mark(m)
+? highlight.Adornee == m => true | Points at the carrier
+? highlight.Enabled => true | Is switched on
+> mark(nil)
+? highlight.Enabled => false | Is off when nobody has the ball
+=== vfx-performance
+Reuse parts instead of creating new ones. `take()` gives a part from `pool`, or a new one if the pool is empty. `give(part)` puts it back.
+--- start
+local pool = {}
+local created = 0
+
+local function take()
+	created += 1
+	return Instance.new("Part")
+end
+
+local function give(part)
+
+end
+--- answer
+local pool = {}
+local created = 0
+
+local function take()
+	local part = table.remove(pool)
+	if part then
+		return part
+	end
+	created += 1
+	return Instance.new("Part")
+end
+
+local function give(part)
+	table.insert(pool, part)
+end
+--- hints
+`table.remove(pool)` takes the last one out, or gives nil if the pool is empty.
+--- tests
+> a = take() give(a) b = take()
+? a == b => true | The same part comes back
+? created => 1 | Only one was created
+> take()
+? created => 2 | An empty pool makes a new one
+=== anim-editor
+Turn frames into seconds. The editor counts 30 frames a second. Write `seconds(frame)`, and `frameAt(time)` for the other way, rounded to a whole frame.
+--- start
+local FPS = 30
+
+local function seconds(frame)
+
+end
+
+local function frameAt(time)
+
+end
+--- answer
+local FPS = 30
+
+local function seconds(frame)
+	return frame / FPS
+end
+
+local function frameAt(time)
+	return math.round(time * FPS)
+end
+--- hints
+Divide to get seconds. Multiply to get frames.
+`math.round` gives the nearest whole number.
+--- tests
+? seconds(15) => 0.5 | 15 frames are half a second
+? frameAt(2) => 60 | 2 seconds are 60 frames
+? frameAt(0.34) => 10 | Rounded to a whole frame
+=== anim-rigs
+Tell the rig type from its parts. An R15 character has an `UpperTorso`, and an R6 character has a `Torso`. Return `"R15"`, `"R6"` or `"Unknown"`.
+--- start
+local function rigType(character)
+
+end
+--- answer
+local function rigType(character)
+	if character:FindFirstChild("UpperTorso") then
+		return "R15"
+	elseif character:FindFirstChild("Torso") then
+		return "R6"
+	end
+	return "Unknown"
+end
+--- hints
+`character:FindFirstChild("Name")` gives the part, or nil. A dot would cause an error if it is missing.
+--- tests
+> make = function(n) local m = Instance.new("Model") if n then local p = Instance.new("Part") p.Name = n p.Parent = m end return m end
+? rigType(make("UpperTorso")) => "R15" | Finds R15
+? rigType(make("Torso")) => "R6" | Finds R6
+? rigType(make()) => "Unknown" | Neither
+=== anim-tracks
+Load an animation through the `Animator`, set its priority to `Enum.AnimationPriority.Action`, play it, and return the track.
+--- start
+local animator = Instance.new("Animator")
+local kick = Instance.new("Animation")
+
+local function playKick()
+
+end
+--- answer
+local animator = Instance.new("Animator")
+local kick = Instance.new("Animation")
+
+local function playKick()
+	local track = animator:LoadAnimation(kick)
+	track.Priority = Enum.AnimationPriority.Action
+	track:Play()
+	return track
+end
+--- hints
+`animator:LoadAnimation(kick)` returns a track.
+Without a higher priority, the walk animation hides your kick.
+--- tests
+> track = playKick()
+? track.IsPlaying => true | The track plays
+? track.Priority => Enum.AnimationPriority.Action | It wins over walking
+=== anim-events
+Hit at the right moment. When the track reaches the marker `"Impact"`, set `kicked` to true.
+--- start
+local animator = Instance.new("Animator")
+local track = animator:LoadAnimation(Instance.new("Animation"))
+local kicked = false
+
+--- answer
+local animator = Instance.new("Animator")
+local track = animator:LoadAnimation(Instance.new("Animation"))
+local kicked = false
+
+track:GetMarkerReachedSignal("Impact"):Connect(function()
+	kicked = true
+end)
+--- hints
+`track:GetMarkerReachedSignal("Impact")` gives an event that you can connect to.
+--- tests
+? kicked => false | Not before the marker
+> fire(track:GetMarkerReachedSignal("Windup"))
+? kicked => false | Other markers do nothing
+> fire(track:GetMarkerReachedSignal("Impact"))
+? kicked => true | Kicks on Impact
+=== anim-state
+Choose the animation from the state. In the air: `"Fall"`. Otherwise a speed below 1 is `"Idle"`, below 20 is `"Walk"`, and faster is `"Run"`.
+--- start
+local function choose(speed, inAir)
+
+end
+--- answer
+local function choose(speed, inAir)
+	if inAir then
+		return "Fall"
+	elseif speed < 1 then
+		return "Idle"
+	elseif speed < 20 then
+		return "Walk"
+	end
+	return "Run"
+end
+--- hints
+Being in the air matters more than speed, so test it first.
+--- tests
+? choose(30, true) => "Fall" | In the air, even when fast
+? choose(0, false) => "Idle" | Standing still
+? choose(16, false) => "Walk" | Walking
+? choose(26, false) => "Run" | Running
+=== anim-combat
+Step through a combo. `nextPunch()` returns 1, 2, 3, then 1 again. If more than 1 second passes between punches, start again at 1.
+--- start
+local step = 0
+local last = -math.huge
+
+local function nextPunch()
+
+end
+--- answer
+local step = 0
+local last = -math.huge
+
+local function nextPunch()
+	if os.clock() - last > 1 then
+		step = 0
+	end
+	last = os.clock()
+	step = step % 3 + 1
+	return step
+end
+--- hints
+Reset `step` to 0 if the last punch was too long ago.
+`step % 3 + 1` goes 1, 2, 3, 1, 2, 3.
+--- tests
+? { nextPunch(), nextPunch(), nextPunch(), nextPunch() } => { 1, 2, 3, 1 } | Goes round
+> advance(2)
+? nextPunch() => 1 | A pause starts again
+=== anim-replication
+Late animations should catch up. The server sends when it started. Return how far into the animation to jump: the time since `startedAt`, but never below 0 or above `length`.
+--- start
+local function catchUp(startedAt, now, length)
+
+end
+--- answer
+local function catchUp(startedAt, now, length)
+	return math.clamp(now - startedAt, 0, length)
+end
+--- hints
+The delay is `now - startedAt`.
+Clocks can differ slightly, so the delay may even be negative.
+--- tests
+? catchUp(10, 10.2, 1) => 0.2 | A little late
+? catchUp(10, 15, 1) => 1 | Already over
+? catchUp(10, 9.9, 1) => 0 | Never negative
+=== anim-procedural
+Make a head look at things smoothly. Each frame, move `angle` towards `target` by `speed * dt` of the distance, but never more than all of it.
+--- start
+local function follow(angle, target, speed, dt)
+
+end
+--- answer
+local function follow(angle, target, speed, dt)
+	local amount = math.min(speed * dt, 1)
+	return angle + (target - angle) * amount
+end
+--- hints
+The distance still to go is `target - angle`.
+On a slow frame `speed * dt` can be above 1, and the head would overshoot. Limit it.
+--- tests
+? follow(0, 90, 10, 0.05) => 45 | Goes half of the way
+? follow(0, 90, 10, 1) => 90 | Does not overshoot on a slow frame
+? follow(90, 0, 10, 0.05) => 45 | Also turns back
+=== camera-basics
+Place a camera 10 studs behind and 5 above the player, looking at them. Use `CFrame.lookAt`. Behind means the opposite of `look`.
+--- start
+local function cameraFor(position, look)
+
+end
+--- answer
+local function cameraFor(position, look)
+	local eye = position - look * 10 + Vector3.new(0, 5, 0)
+	return CFrame.lookAt(eye, position)
+end
+--- hints
+Behind the player is `position - look * 10`.
+`CFrame.lookAt(from, to)` stands at `from` and faces `to`.
+--- tests
+> c = cameraFor(Vector3.zero, Vector3.new(0, 0, -1))
+? c.Position => Vector3.new(0, 5, 10) | Behind and above
+? c.LookVector:Dot((Vector3.zero - c.Position).Unit) => 1 | Looks at the player
+=== camera-lock
+Choose a target to lock on to: the one closest to the centre of view. Compare `look:Dot(direction)`, where a higher number is closer. Ignore targets below 0.7.
+--- start
+local function lockTarget(eye, look, targets)
+	local best, bestDot = nil, 0.7
+
+	return best
+end
+--- answer
+local function lockTarget(eye, look, targets)
+	local best, bestDot = nil, 0.7
+	for name, position in targets do
+		local dot = look:Dot((position - eye).Unit)
+		if dot > bestDot then
+			best, bestDot = name, dot
+		end
+	end
+	return best
+end
+--- hints
+The direction to a target is `(position - eye).Unit`.
+Keep the best number so far, and replace it when a target beats it.
+--- tests
+> look = Vector3.new(0, 0, -1)
+? lockTarget(Vector3.zero, look, { A = Vector3.new(8, 0, -10), B = Vector3.new(1, 0, -30) }) => "B" | Picks the one in the centre
+? lockTarget(Vector3.zero, look, { C = Vector3.new(0, 0, 10) }) => nil | Ignores targets behind you
+=== camera-custom
+Follow smoothly at any frame rate. Return the new position: move from `current` towards `goal` by `1 - math.exp(-speed * dt)`.
+--- start
+local function smooth(current, goal, speed, dt)
+
+end
+--- answer
+local function smooth(current, goal, speed, dt)
+	return current:Lerp(goal, 1 - math.exp(-speed * dt))
+end
+--- hints
+Use `:Lerp` with that formula as the amount.
+--- tests
+> a = smooth(Vector3.zero, Vector3.new(10, 0, 0), 5, 0.1) b = smooth(smooth(Vector3.zero, Vector3.new(10, 0, 0), 5, 0.05), Vector3.new(10, 0, 0), 5, 0.05)
+? math.round(a.X * 100) => 393 | Moves about 39% in a tenth of a second
+? a => b | One long frame equals two short ones
+=== camera-shake
+Shakes should add up and fade. `hit(amount)` adds to `trauma` up to 1. `update(dt)` lowers it by 1.5 a second, never below 0, and returns `trauma` squared.
+--- start
+local trauma = 0
+
+local function hit(amount)
+
+end
+
+local function update(dt)
+
+end
+--- answer
+local trauma = 0
+
+local function hit(amount)
+	trauma = math.min(trauma + amount, 1)
+end
+
+local function update(dt)
+	trauma = math.max(trauma - 1.5 * dt, 0)
+	return trauma * trauma
+end
+--- hints
+`math.min(..., 1)` limits the top and `math.max(..., 0)` limits the bottom.
+Squaring makes small hits gentle and big hits strong.
+--- tests
+> hit(0.4) hit(0.4)
+? trauma => 0.8 | Two hits add up
+> hit(5)
+? trauma => 1 | Never above 1
+? update(0.2) => 0.49 | Fades, then squares
+> update(9)
+? trauma => 0 | Never below 0
+=== camera-fov
+Widen the view with speed. At 16 or slower the field of view is 70, at 60 or faster it is 90, and in between it is in proportion.
+--- start
+local function fovFor(speed)
+
+end
+--- answer
+local function fovFor(speed)
+	local t = math.clamp((speed - 16) / (60 - 16), 0, 1)
+	return 70 + 20 * t
+end
+--- hints
+First turn the speed into 0 to 1: `(speed - 16) / (60 - 16)`.
+Limit that with `math.clamp`, then use it to go from 70 to 90.
+--- tests
+? fovFor(16) => 70 | Walking
+? fovFor(38) => 80 | Halfway
+? fovFor(200) => 90 | Never wider than 90
+? fovFor(0) => 70 | Never narrower than 70
+=== camera-cutscene
+Always give the camera back. `cutscene(scene)` sets `CameraType` to `Scriptable`, runs `scene`, then sets it to `Custom`, **even if** the scene has an error.
+--- start
+local camera = workspace.CurrentCamera
+
+local function cutscene(scene)
+	camera.CameraType = Enum.CameraType.Scriptable
+	scene()
+	camera.CameraType = Enum.CameraType.Custom
+end
+--- answer
+local camera = workspace.CurrentCamera
+
+local function cutscene(scene)
+	camera.CameraType = Enum.CameraType.Scriptable
+	local ok, problem = pcall(scene)
+	camera.CameraType = Enum.CameraType.Custom
+	if not ok then
+		warn(problem)
+	end
+end
+--- hints
+If `scene()` has an error, the line after it never runs.
+`pcall(scene)` catches the error and lets your script go on.
+--- tests
+> cutscene(function() during = camera.CameraType end)
+? during => Enum.CameraType.Scriptable | You control the camera during the scene
+? camera.CameraType => Enum.CameraType.Custom | The player gets it back
+> camera.CameraType = Enum.CameraType.Scriptable pcall(cutscene, function() error("oops") end)
+? camera.CameraType => Enum.CameraType.Custom | Also after an error
+=== camera-ball
+Keep both the player and the ball in view. Return the point between them, and a distance of 15 plus half the gap, at most 60.
+--- start
+local function frameBall(player, ball)
+
+end
+--- answer
+local function frameBall(player, ball)
+	local middle = player:Lerp(ball, 0.5)
+	local gap = (ball - player).Magnitude
+	return middle, math.min(15 + gap / 2, 60)
+end
+--- hints
+`player:Lerp(ball, 0.5)` is the middle.
+Return both values with a comma.
+--- tests
+? { frameBall(Vector3.zero, Vector3.new(20, 0, 0)) } => { Vector3.new(10, 0, 0), 25 } | Close together
+? select(2, frameBall(Vector3.zero, Vector3.new(500, 0, 0))) => 60 | Does not zoom out for ever
+=== camera-spectate
+Go through the players with next and previous. `move(step)` changes `index` by 1 or -1, goes round at both ends, and returns the name.
+--- start
+local players = { "Isagi", "Rin", "Nagi" }
+local index = 1
+
+local function move(step)
+	index += step
+	return players[index]
+end
+--- answer
+local players = { "Isagi", "Rin", "Nagi" }
+local index = 1
+
+local function move(step)
+	index = (index - 1 + step) % #players + 1
+	return players[index]
+end
+--- hints
+Lists start at 1, but `%` works from 0. Take 1 away, use `%`, then add 1.
+Two `if` tests work too: past the end goes to 1, and below 1 goes to `#players`.
+--- tests
+? move(1) => "Rin" | Next
+? move(1) => "Nagi" | Next again
+? move(1) => "Isagi" | Goes round to the start
+? move(-1) => "Nagi" | And back round to the end

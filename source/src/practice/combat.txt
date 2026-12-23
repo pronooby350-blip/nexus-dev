@@ -1,0 +1,326 @@
+=== combat-hitbox
+A swing must hit each enemy once. Return a list without repeats: `{ "A", "B", "A" }` becomes `{ "A", "B" }`.
+--- start
+local function uniqueHits(hits)
+	local seen = {}
+	local result = {}
+
+	return result
+end
+--- answer
+local function uniqueHits(hits)
+	local seen = {}
+	local result = {}
+	for _, target in hits do
+		if not seen[target] then
+			seen[target] = true
+			table.insert(result, target)
+		end
+	end
+	return result
+end
+--- hints
+Use `seen` as a checklist: `seen[target] = true`.
+Add a target to `result` only if it was not on the checklist yet.
+--- tests
+? uniqueHits({ "A", "B", "A", "A" }) => { "A", "B" } | Repeats are removed
+? uniqueHits({}) => {} | A miss hits nobody
+=== combat-damage
+Route damage through one function. `applyDamage(target, amount)` ignores dead targets, halves the amount if `target.blocking`, never goes below 0 health, and returns the damage dealt.
+--- start
+local function applyDamage(target, amount)
+	target.health -= amount
+	return amount
+end
+--- answer
+local function applyDamage(target, amount)
+	if target.health <= 0 then
+		return 0
+	end
+	if target.blocking then
+		amount *= 0.5
+	end
+	amount = math.min(amount, target.health)
+	target.health -= amount
+	return amount
+end
+--- hints
+Order matters: is it alive, is it blocking, then take the damage.
+You cannot deal more than the health that is left. Use `math.min`.
+--- tests
+> t = { health = 100 }
+? applyDamage(t, 30) => 30 | A normal hit
+? t.health => 70 | Health went down
+> t.blocking = true
+? applyDamage(t, 30) => 15 | Blocking halves it
+> t.blocking = false applyDamage(t, 500)
+? t.health => 0 | Never below 0
+? applyDamage(t, 10) => 0 | The dead take no damage
+=== combat-knockback
+Push the target away from the attacker with the given force and lift it by 20. Ignore any height difference between them.
+--- start
+local function knockback(attacker, target, force)
+
+end
+--- answer
+local function knockback(attacker, target, force)
+	local away = target - attacker
+	local flat = Vector3.new(away.X, 0, away.Z).Unit
+	return flat * force + Vector3.new(0, 20, 0)
+end
+--- hints
+`target - attacker` points from the attacker to the target.
+Set Y to 0 before you take `.Unit`.
+--- tests
+? knockback(Vector3.zero, Vector3.new(5, 0, 0), 60) => Vector3.new(60, 20, 0) | Straight away
+? knockback(Vector3.zero, Vector3.new(0, 9, -2), 60) => Vector3.new(0, 20, -60) | Height does not weaken it
+=== combat-stun
+A short stun must not cut a long one short. Store **when** the stun ends in the attribute `StunnedUntil`, and keep the later of the two times.
+--- start
+local part = Instance.new("Part")
+
+local function stun(target, seconds)
+	target:SetAttribute("StunnedUntil", os.clock() + seconds)
+end
+
+local function isStunned(target)
+
+end
+--- answer
+local part = Instance.new("Part")
+
+local function stun(target, seconds)
+	local current = target:GetAttribute("StunnedUntil") or 0
+	target:SetAttribute("StunnedUntil", math.max(current, os.clock() + seconds))
+end
+
+local function isStunned(target)
+	return os.clock() < (target:GetAttribute("StunnedUntil") or 0)
+end
+--- hints
+An attribute that was never set is nil. Write `or 0` after it.
+`math.max(current, new)` keeps the later time.
+--- tests
+? isStunned(part) => false | Free at the start
+> stun(part, 3) stun(part, 0.5) advance(1)
+? isStunned(part) => true | The long stun still counts
+> advance(2.5)
+? isStunned(part) => false | Free after 3 seconds
+=== combat-block
+A block raised in the last 0.2 seconds is a parry. `defend(blockStart, now)` returns `"parry"`, `"block"`, or `"hit"` if `blockStart` is nil.
+--- start
+local PARRY = 0.2
+
+local function defend(blockStart, now)
+
+end
+--- answer
+local PARRY = 0.2
+
+local function defend(blockStart, now)
+	if not blockStart then
+		return "hit"
+	end
+	if now - blockStart <= PARRY then
+		return "parry"
+	end
+	return "block"
+end
+--- hints
+Deal with nil first. You cannot subtract from nil.
+`now - blockStart` is how long the block has been up.
+--- tests
+? defend(nil, 10) => "hit" | Not blocking
+? defend(9.9, 10) => "parry" | Just in time
+? defend(8, 10) => "block" | Held for a while
+=== combat-cooldowns
+Write a cooldown that works for any skill. `use(name, seconds)` returns true if that skill is ready, and starts its cooldown. Each skill has its own timer.
+--- start
+local readyAt = {}
+
+local function use(name, seconds)
+
+end
+--- answer
+local readyAt = {}
+
+local function use(name, seconds)
+	local now = os.clock()
+	if now < (readyAt[name] or 0) then
+		return false
+	end
+	readyAt[name] = now + seconds
+	return true
+end
+--- hints
+Save when the skill is ready again: `readyAt[name] = os.clock() + seconds`.
+A skill that was never used is not in the table. `or 0` makes it ready.
+--- tests
+? use("Shot", 3) => true | Ready at first
+? use("Shot", 3) => false | Cooling down
+? use("Dash", 1) => true | Another skill has its own timer
+> advance(3.1)
+? use("Shot", 3) => true | Ready again
+=== combat-skills
+Skills live in a table, so adding one needs no new `if`. `cast(name, player)` pays the energy and runs the skill. Return false if the skill does not exist or the player has too little energy.
+--- start
+local skills = {
+	Fireball = { cost = 30, run = function(player) player.cast = "Fireball" end },
+	Heal = { cost = 50, run = function(player) player.cast = "Heal" end },
+}
+
+local function cast(name, player)
+
+end
+--- answer
+local skills = {
+	Fireball = { cost = 30, run = function(player) player.cast = "Fireball" end },
+	Heal = { cost = 50, run = function(player) player.cast = "Heal" end },
+}
+
+local function cast(name, player)
+	local skill = skills[name]
+	if not skill or player.energy < skill.cost then
+		return false
+	end
+	player.energy -= skill.cost
+	skill.run(player)
+	return true
+end
+--- hints
+`local skill = skills[name]` finds the skill, or gives nil.
+Check, then pay, then run: `skill.run(player)`.
+--- tests
+> p = { energy = 60 }
+? cast("Fireball", p) => true | Has enough energy
+? p.energy => 30 | The cost was paid
+? p.cast => "Fireball" | The skill ran
+? cast("Heal", p) => false | Too little energy
+? p.energy => 30 | A failed cast costs nothing
+? cast("Nope", p) => false | Unknown skills are refused
+=== combat-awakening
+Fill a meter and awaken. `gain(player, amount)` adds to `player.meter` up to 100. At 100, set `awakened` to true and empty the meter. While awakened, the meter does not fill.
+--- start
+local function gain(player, amount)
+	player.meter += amount
+end
+--- answer
+local function gain(player, amount)
+	if player.awakened then
+		return
+	end
+	player.meter = math.min(player.meter + amount, 100)
+	if player.meter >= 100 then
+		player.awakened = true
+		player.meter = 0
+	end
+end
+--- hints
+Leave the function early if the player is awakened.
+Test for 100 after you add.
+--- tests
+> p = { meter = 0, awakened = false } gain(p, 40)
+? p.meter => 40 | The meter fills
+> gain(p, 90)
+? p.awakened => true | Awakens at 100
+? p.meter => 0 | The meter is empty again
+> gain(p, 50)
+? p.meter => 0 | Does not fill while awakened
+=== systems-match
+Run a match in phases. Set `phase` to `"Waiting"`, after 3 seconds to `"Playing"`, and 10 seconds after that to `"Ended"`.
+--- start
+local phase = ""
+
+task.spawn(function()
+
+end)
+--- answer
+local phase = ""
+
+task.spawn(function()
+	phase = "Waiting"
+	task.wait(3)
+	phase = "Playing"
+	task.wait(10)
+	phase = "Ended"
+end)
+--- hints
+Set the phase, wait, then set the next one.
+`task.spawn` lets the rest of the script go on while this part waits.
+--- tests
+? phase => "Waiting" | Starts by waiting
+> advance(4)
+? phase => "Playing" | Playing after 3 seconds
+> advance(10)
+? phase => "Ended" | Ended 10 seconds later
+=== systems-match
+Fair teams: put the next player in the team with fewer players. If both are the same size, choose `"Red"`.
+--- start
+local teams = { Red = {}, Blue = {} }
+
+local function join(name)
+
+end
+--- answer
+local teams = { Red = {}, Blue = {} }
+
+local function join(name)
+	local team = if #teams.Blue < #teams.Red then "Blue" else "Red"
+	table.insert(teams[team], name)
+	return team
+end
+--- hints
+`#teams.Red` is how many players are in Red.
+Return the team's name after you add the player.
+--- tests
+? join("Isagi") => "Red" | The first goes to Red
+? join("Rin") => "Blue" | The second evens it out
+? join("Nagi") => "Red" | Then Red again
+? #teams.Red => 2 | Players were really added
+=== systems-matchmaking
+Group players of similar skill. From a list of ratings, return the two that are closest together, lowest first.
+--- start
+local function closestPair(ratings)
+	table.sort(ratings)
+
+end
+--- answer
+local function closestPair(ratings)
+	table.sort(ratings)
+	local a, b = ratings[1], ratings[2]
+	for i = 2, #ratings - 1 do
+		if ratings[i + 1] - ratings[i] < b - a then
+			a, b = ratings[i], ratings[i + 1]
+		end
+	end
+	return a, b
+end
+--- hints
+In a sorted list, the closest two always stand next to each other.
+Remember the best pair so far and compare each gap with it.
+--- tests
+? { closestPair({ 1500, 900, 1450, 2000 }) } => { 1450, 1500 } | Finds the closest two
+? { closestPair({ 10, 11, 500 }) } => { 10, 11 } | Also at the start of the list
+=== systems-spawn
+Only let players pick characters they own. `choose(player, name)` sets `player.character` and returns true, or returns false and keeps the old one.
+--- start
+local function choose(player, name)
+	player.character = name
+	return true
+end
+--- answer
+local function choose(player, name)
+	if not table.find(player.owned, name) then
+		return false
+	end
+	player.character = name
+	return true
+end
+--- hints
+`table.find(list, value)` gives a position, or nil if the value is not in the list.
+--- tests
+> p = { owned = { "Isagi", "Bachira" }, character = "Isagi" }
+? choose(p, "Bachira") => true | Owns Bachira
+? p.character => "Bachira" | The choice is kept
+? choose(p, "Rin") => false | Does not own Rin
+? p.character => "Bachira" | The old choice stays

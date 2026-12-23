@@ -43,3 +43,6 @@ main section > div:first-child h2, main section > h2, .prose-n h2 { color: rgb(v
 .hue { color: #4d9bff; animation: hue 18s linear infinite; }
 @keyframes hue { 0%, 100% { color: #4d9bff; } 20% { color: #34d6d6; } 40% { color: #ffd440; } 60% { color: #ff9632; } 80% { color: #ff69af; } }
 .mix section:nth-of-type(2) > div:first-child h2 { color: #ff69af; } .mix section:nth-of-type(3) > div:first-child h2 { color: #ff9632; } .mix section:nth-of-type(4) > div:first-child h2 { color: #34d6d6; } .mix section:nth-of-type(5) > div:first-child h2 { color: #3ed680; } .mix section:nth-of-type(6) > div:first-child h2 { color: #ffd440; }
+.mix section:nth-of-type(7) > div:first-child h2 { color: #ff6058; } .mix section:nth-of-type(8) > div:first-child h2 { color: #a0e24c; }
+/* Text below 16px makes iPhones zoom in when you start to type. */
+.editor pre, .editor textarea { font-size: 13px; line-height: 22px; } @media (pointer: coarse) { .editor pre, .editor textarea { font-size: 16px; line-height: 26px; } }

@@ -1,0 +1,416 @@
+=== ui-foundations
+Centre a panel on every screen. Make `panel` half as wide and half as tall as the screen, in the exact middle. Use scale, not pixels.
+--- start
+local panel = Instance.new("Frame")
+
+--- answer
+local panel = Instance.new("Frame")
+panel.Size = UDim2.fromScale(0.5, 0.5)
+panel.Position = UDim2.fromScale(0.5, 0.5)
+panel.AnchorPoint = Vector2.new(0.5, 0.5)
+--- hints
+`UDim2.fromScale(0.5, 0.5)` means half of the screen.
+Position moves the top left corner, unless `AnchorPoint` says to use the middle: `Vector2.new(0.5, 0.5)`.
+--- tests
+? panel.Size => UDim2.fromScale(0.5, 0.5) | Half of the screen
+? panel.Position => UDim2.fromScale(0.5, 0.5) | Placed at the middle
+? panel.AnchorPoint => Vector2.new(0.5, 0.5) | Its own centre is the anchor
+=== ui-layout
+How many columns fit? Each cell is `cell` pixels wide, with `gap` pixels between cells. Return the number that fits in `width`, but at least 1.
+--- start
+local function columns(width, cell, gap)
+
+end
+--- answer
+local function columns(width, cell, gap)
+	return math.max(1, math.floor((width + gap) / (cell + gap)))
+end
+--- hints
+Three cells have only two gaps. Adding one gap to the width makes the division simple.
+`math.floor` rounds down.
+--- tests
+? columns(320, 100, 10) => 3 | A phone fits three
+? columns(319, 100, 10) => 2 | One pixel less fits two
+? columns(50, 100, 10) => 1 | Always at least one
+=== ui-style
+Text must be readable. Brightness is `0.299 * R + 0.587 * G + 0.114 * B`. Return black text for backgrounds brighter than 0.5, and white otherwise.
+--- start
+local BLACK = Color3.new(0, 0, 0)
+local WHITE = Color3.new(1, 1, 1)
+
+local function textColor(background)
+
+end
+--- answer
+local BLACK = Color3.new(0, 0, 0)
+local WHITE = Color3.new(1, 1, 1)
+
+local function textColor(background)
+	local brightness = 0.299 * background.R + 0.587 * background.G + 0.114 * background.B
+	return if brightness > 0.5 then BLACK else WHITE
+end
+--- hints
+Read the parts of a colour with `background.R`, `.G` and `.B`. They go from 0 to 1.
+--- tests
+? textColor(Color3.fromRGB(255, 220, 0)) => Color3.new(0, 0, 0) | Black on yellow
+? textColor(Color3.fromRGB(20, 20, 60)) => Color3.new(1, 1, 1) | White on dark blue
+=== ui-tween
+Make a button grow when the mouse is over it. Tween `scale.Scale` to 1.1 in 0.15 seconds on `MouseEnter`, and back to 1 on `MouseLeave`.
+--- start
+local TweenService = game:GetService("TweenService")
+local button = Instance.new("TextButton")
+local scale = Instance.new("UIScale")
+scale.Parent = button
+
+local function growTo(size)
+
+end
+
+--- answer
+local TweenService = game:GetService("TweenService")
+local button = Instance.new("TextButton")
+local scale = Instance.new("UIScale")
+scale.Parent = button
+
+local function growTo(size)
+	TweenService:Create(scale, TweenInfo.new(0.15), { Scale = size }):Play()
+end
+
+button.MouseEnter:Connect(function()
+	growTo(1.1)
+end)
+button.MouseLeave:Connect(function()
+	growTo(1)
+end)
+--- hints
+Write the tween once in `growTo`, then call it from both events.
+Do not forget `:Play()`.
+--- tests
+> fire(button.MouseEnter) advance(0.2)
+? scale.Scale => 1.1 | Grows on hover
+> fire(button.MouseLeave) advance(0.2)
+? scale.Scale => 1 | Shrinks when the mouse leaves
+=== ui-menu
+Only one menu page is visible at a time. `open(name)` shows that page and hides all the others.
+--- start
+local pages = {
+	Play = Instance.new("Frame"),
+	Shop = Instance.new("Frame"),
+	Settings = Instance.new("Frame"),
+}
+
+local function open(name)
+
+end
+--- answer
+local pages = {
+	Play = Instance.new("Frame"),
+	Shop = Instance.new("Frame"),
+	Settings = Instance.new("Frame"),
+}
+
+local function open(name)
+	for pageName, page in pages do
+		page.Visible = pageName == name
+	end
+end
+--- hints
+Loop over all pages.
+`pageName == name` is true for one page and false for the rest. Use it as the value of `Visible`.
+--- tests
+> open("Shop")
+? pages.Shop.Visible => true | Shop is shown
+? pages.Play.Visible or pages.Settings.Visible => false | The others are hidden
+> open("Play")
+? { pages.Play.Visible, pages.Shop.Visible } => { true, false } | Switching works
+=== ui-select
+Sort characters for a selection screen: owned ones first, and within each group by name from A to Z.
+--- start
+local function sortCharacters(list)
+	table.sort(list, function(a, b)
+		return a.name < b.name
+	end)
+	return list
+end
+--- answer
+local function sortCharacters(list)
+	table.sort(list, function(a, b)
+		if a.owned ~= b.owned then
+			return a.owned
+		end
+		return a.name < b.name
+	end)
+	return list
+end
+--- hints
+The function answers: "Should a come before b?"
+If only one of them is owned, that decides it. Otherwise compare the names.
+--- tests
+> l = sortCharacters({ { name = "Rin", owned = false }, { name = "Nagi", owned = true }, { name = "Barou", owned = false }, { name = "Isagi", owned = true } })
+? { l[1].name, l[2].name, l[3].name, l[4].name } => { "Isagi", "Nagi", "Barou", "Rin" } | Owned first, then A to Z
+=== ui-inventory
+Stack the same items. `add(name)` adds 1 to that item's count. `list()` returns lines such as `"Potion x2"`, sorted.
+--- start
+local counts = {}
+
+local function add(name)
+
+end
+
+local function list()
+	local lines = {}
+
+	table.sort(lines)
+	return lines
+end
+--- answer
+local counts = {}
+
+local function add(name)
+	counts[name] = (counts[name] or 0) + 1
+end
+
+local function list()
+	local lines = {}
+	for name, count in counts do
+		table.insert(lines, `{name} x{count}`)
+	end
+	table.sort(lines)
+	return lines
+end
+--- hints
+The first time, `counts[name]` is nil. `(counts[name] or 0) + 1` handles that.
+Put values into text with backticks: `{name} x{count}`, or join them with `..`.
+--- tests
+> add("Potion") add("Ball") add("Potion")
+? counts.Potion => 2 | Two potions
+? list() => { "Ball x1", "Potion x2" } | One line for each kind
+=== ui-bars
+Update a health bar. Set the size of `fill` to the share of health that is left, and return the text `"75 / 100"`.
+--- start
+local fill = Instance.new("Frame")
+
+local function update(health, maxHealth)
+
+end
+--- answer
+local fill = Instance.new("Frame")
+
+local function update(health, maxHealth)
+	local share = math.clamp(health / maxHealth, 0, 1)
+	fill.Size = UDim2.fromScale(share, 1)
+	return `{math.ceil(health)} / {maxHealth}`
+end
+--- hints
+The share is `health / maxHealth`, from 0 to 1.
+`UDim2.fromScale(share, 1)` changes the width and keeps the full height.
+Use `math.ceil`, so 0.4 health does not look like 0.
+--- tests
+? update(75, 100) => "75 / 100" | Shows the numbers
+? fill.Size => UDim2.fromScale(0.75, 1) | The bar is three quarters full
+? update(0.4, 100) => "1 / 100" | Alive never shows 0
+> update(150, 100)
+? fill.Size => UDim2.fromScale(1, 1) | Never wider than full
+=== ui-cooldown
+Show the time left on a skill. Below 3 seconds use one decimal, such as `"2.4"`. Above that use whole seconds, rounded up. When it is ready, return an empty text.
+--- start
+local function label(left)
+
+end
+--- answer
+local function label(left)
+	if left <= 0 then
+		return ""
+	elseif left < 3 then
+		return string.format("%.1f", left)
+	end
+	return tostring(math.ceil(left))
+end
+--- hints
+`string.format("%.1f", 2.41)` gives "2.4".
+The function must always return text, so use `tostring` for whole numbers.
+--- tests
+? label(0) => "" | Ready
+? label(2.41) => "2.4" | One decimal near the end
+? label(7.2) => "8" | Whole seconds, rounded up
+=== ui-scoreboard
+Write the match clock. `clock(seconds)` returns minutes and seconds, such as `"1:05"`.
+--- start
+local function clock(seconds)
+
+end
+--- answer
+local function clock(seconds)
+	return string.format("%d:%02d", seconds // 60, seconds % 60)
+end
+--- hints
+`seconds // 60` is the whole minutes. `seconds % 60` is what is left.
+`%02d` in `string.format` writes 5 as 05.
+--- tests
+? clock(65) => "1:05" | Adds a zero
+? clock(600) => "10:00" | Ten minutes
+? clock(9) => "0:09" | Less than a minute
+=== world-interaction
+Open a chest once. When the prompt is `Triggered`, add 50 to `coins`, then switch the prompt off so it cannot be used again.
+--- start
+local prompt = Instance.new("ProximityPrompt")
+local coins = 0
+
+--- answer
+local prompt = Instance.new("ProximityPrompt")
+local coins = 0
+
+prompt.Triggered:Connect(function(player)
+	if not prompt.Enabled then
+		return
+	end
+	prompt.Enabled = false
+	coins += 50
+end)
+--- hints
+Connect to `prompt.Triggered`.
+Check `prompt.Enabled` first, because two players can press at the same moment.
+--- tests
+> fire(prompt.Triggered, game.Players.LocalPlayer)
+? coins => 50 | The chest gives 50
+? prompt.Enabled => false | The prompt is off
+> fire(prompt.Triggered, game.Players.LocalPlayer)
+? coins => 50 | A second press gives nothing
+=== world-npc
+Give an NPC a brain. Return `"Attack"` within 5 studs, `"Chase"` within 40, and `"Patrol"` otherwise. Below 20 health it always returns `"Flee"`.
+--- start
+local function decide(distance, health)
+
+end
+--- answer
+local function decide(distance, health)
+	if health < 20 then
+		return "Flee"
+	elseif distance <= 5 then
+		return "Attack"
+	elseif distance <= 40 then
+		return "Chase"
+	end
+	return "Patrol"
+end
+--- hints
+Fleeing beats everything else, so test it first.
+--- tests
+? decide(3, 100) => "Attack" | Very close
+? decide(25, 100) => "Chase" | In sight
+? decide(90, 100) => "Patrol" | Far away
+? decide(3, 10) => "Flee" | Weak NPCs run
+=== world-quests
+Track a quest. `progress(quest, kind)` adds 1 to `quest.done` if `kind` matches `quest.kind`, but not past `quest.goal`. Return true at the moment it is completed.
+--- start
+local function progress(quest, kind)
+
+end
+--- answer
+local function progress(quest, kind)
+	if kind ~= quest.kind or quest.done >= quest.goal then
+		return false
+	end
+	quest.done += 1
+	return quest.done == quest.goal
+end
+--- hints
+Leave early if it is the wrong kind, or already finished.
+Return true only when `done` has just reached `goal`, so the reward is paid once.
+--- tests
+> q = { kind = "Goal", goal = 2, done = 0 }
+? progress(q, "Tackle") => false | The wrong kind does not count
+? progress(q, "Goal") => false | One of two
+? progress(q, "Goal") => true | Completed!
+? progress(q, "Goal") => false | The reward comes only once
+? q.done => 2 | Never past the goal
+=== world-shop
+Sell an item safely. `buy(player, name)` checks the price, that it is not owned yet and the coins. Then it takes the coins, gives the item and returns true.
+--- start
+local prices = { Boots = 100, Cape = 300 }
+
+local function buy(player, name)
+
+end
+--- answer
+local prices = { Boots = 100, Cape = 300 }
+
+local function buy(player, name)
+	local price = prices[name]
+	if not price or player.items[name] or player.coins < price then
+		return false
+	end
+	player.coins -= price
+	player.items[name] = true
+	return true
+end
+--- hints
+Do all the checks before you change anything.
+`player.items[name] = true` gives the item.
+--- tests
+> p = { coins = 250, items = {} }
+? buy(p, "Boots") => true | Can pay for boots
+? p.coins => 150 | The coins were taken
+? buy(p, "Boots") => false | Cannot buy them twice
+? buy(p, "Cape") => false | Too expensive
+? buy(p, "Rocket") => false | Not for sale
+? p.coins => 150 | Failed purchases cost nothing
+=== world-simulator
+Upgrades get more expensive. The first costs 10, and each one after that costs 1.5 times the last, rounded down. Write `cost(level)`, where level 0 is the first.
+--- start
+local function cost(level)
+
+end
+--- answer
+local function cost(level)
+	return math.floor(10 * 1.5 ^ level)
+end
+--- hints
+"1.5 times, again and again" is a power: `1.5 ^ level`.
+Round once, at the end.
+--- tests
+? cost(0) => 10 | The first upgrade
+? cost(1) => 15 | The second
+? cost(2) => 22 | 22.5, rounded down
+? cost(10) => 576 | Gets expensive
+=== world-simulator
+Hatch a pet by weight. `roll` goes from 0 to 1. Common has a weight of 70, Rare 25 and Legendary 5. Walk through the list until the roll fits.
+--- start
+local pets = {
+	{ name = "Common", weight = 70 },
+	{ name = "Rare", weight = 25 },
+	{ name = "Legendary", weight = 5 },
+}
+
+local function hatch(roll)
+
+end
+--- answer
+local pets = {
+	{ name = "Common", weight = 70 },
+	{ name = "Rare", weight = 25 },
+	{ name = "Legendary", weight = 5 },
+}
+
+local function hatch(roll)
+	local total = 0
+	for _, pet in pets do
+		total += pet.weight
+	end
+	local left = roll * total
+	for _, pet in pets do
+		left -= pet.weight
+		if left < 0 then
+			return pet.name
+		end
+	end
+	return pets[#pets].name
+end
+--- hints
+Turn the roll into a number from 0 to 100 by multiplying it by the total weight.
+Take each pet's weight away in turn. The pet that brings it below 0 is the one.
+--- tests
+? hatch(0) => "Common" | The lowest roll
+? hatch(0.69) => "Common" | Still common
+? hatch(0.8) => "Rare" | Rare
+? hatch(0.97) => "Legendary" | Legendary

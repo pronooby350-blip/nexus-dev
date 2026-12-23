@@ -29,4 +29,4 @@ export function ScriptCard({ s, hot, collapsed }: { s: Script; hot?: number[]; c
     </> : <button className="btn-g m-2 text-sm" onClick={() => setOpen(true)}>Show {s.code.split('\n').length} lines of code</button>}
   </article>;
 }
-export const StudioNote = () => <p className="rounded-xl border border-line bg-white/[.03] px-4 py-3 text-sm text-dim">This code needs Roblox Studio. The site never runs Luau: the scripts were checked against Roblox's type definitions, but not played in Studio. Test each one before you publish.</p>;
+export const StudioNote = () => <p className="rounded-xl border border-line bg-white/[.03] px-4 py-3 text-sm text-dim">These full scripts need Roblox Studio. They were checked against Roblox's type definitions, but not played in Studio. Test each one before you publish.</p>;

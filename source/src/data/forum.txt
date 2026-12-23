@@ -1,0 +1,388 @@
+=== start-here | Guide | Read first: how to get a good answer
+Welcome to the locker room. Ask for help, share a script or show your game.
+
+## Asking for help
+- Say what you want to happen, and what happens instead.
+- Paste the **whole error** from the Output window, with its line number.
+- Post the script as text, not as a screenshot, and say where it is: `ServerScriptService`, `StarterPlayerScripts` and so on.
+- Say what you already tried.
+
+## House rules
+- Be kind. Everyone started with a script that did not work.
+- Post only code that you wrote or are allowed to share. Name the author if it is not yours.
+- Never post passwords, cookies, API keys, your real name, your age or where you live.
+- Do not run a script that you cannot read. Be careful with `loadstring`, `require` with a long number, and anything that asks for your account.
+
+Posts and replies live on GitHub, so you need a free GitHub account to write. Anyone can read.
+=== free-kick | Script | Free kick that bends round the wall
+Hold the mouse to charge, aim with the camera, and hold **A** or **D** to bend the ball. The player's device only sends a wish. The server checks it and kicks.
+
+**1. Server.** Put this Script in `ServerScriptService`. It expects a part called `Ball` in the workspace.
+
+```luau
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local REACH = 8
+local MIN_SPEED, MAX_SPEED = 50, 130
+local BEND = 28 -- Sideways push at full spin, in studs per second squared
+
+local kick = Instance.new("RemoteEvent")
+kick.Name = "FreeKick"
+kick.Parent = ReplicatedStorage
+
+local ball = workspace:WaitForChild("Ball") :: BasePart
+local spin = 0
+local nextKick: { [Player]: number } = {}
+
+kick.OnServerEvent:Connect(function(player: Player, aim: unknown, charge: unknown, bend: unknown)
+	if typeof(aim) ~= "Vector3" or typeof(charge) ~= "number" or typeof(bend) ~= "number" then
+		return
+	end
+	if aim.Magnitude < 0.5 or aim ~= aim or charge ~= charge or bend ~= bend then
+		return
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root or (root.Position - ball.Position).Magnitude > REACH then
+		return
+	end
+	if os.clock() < (nextKick[player] or 0) then
+		return
+	end
+	nextKick[player] = os.clock() + 1
+
+	local power = math.clamp(charge, 0, 1)
+	spin = math.clamp(bend, -1, 1)
+	ball:SetNetworkOwner(nil)
+	ball.AssemblyLinearVelocity = aim.Unit * (MIN_SPEED + (MAX_SPEED - MIN_SPEED) * power) + Vector3.new(0, 18, 0)
+end)
+
+RunService.Heartbeat:Connect(function(dt: number)
+	local velocity = ball.AssemblyLinearVelocity
+	if math.abs(spin) < 0.02 or velocity.Magnitude < 10 then
+		spin = 0
+		return
+	end
+	local side = velocity.Unit:Cross(Vector3.yAxis)
+	ball.AssemblyLinearVelocity += side * spin * BEND * dt
+	spin *= math.exp(-0.8 * dt) -- The spin dies down in the air
+end)
+
+game:GetService("Players").PlayerRemoving:Connect(function(player: Player)
+	nextKick[player] = nil
+end)
+```
+
+**2. Client.** Put this LocalScript in `StarterPlayer/StarterPlayerScripts`.
+
+```luau
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local FULL_CHARGE = 0.9
+local kick = ReplicatedStorage:WaitForChild("FreeKick") :: RemoteEvent
+local started: number? = nil
+
+UserInputService.InputBegan:Connect(function(input: InputObject, typing: boolean)
+	if not typing and input.UserInputType == Enum.UserInputType.MouseButton1 then
+		started = os.clock()
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1 or not started then
+		return
+	end
+	local held = os.clock() - (started :: number)
+	local charge = math.min(held / FULL_CHARGE, 1)
+	started = nil
+	local bend = 0
+	if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+		bend -= 1
+	end
+	if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+		bend += 1
+	end
+	kick:FireServer(workspace.CurrentCamera.CFrame.LookVector, charge, bend)
+end)
+```
+
+## Tune it
+Raise `BEND` for anime-style curves. Learn the parts in [[football-shooting]] and [[football-ball]].
+=== keeper | Script | Goalkeeper that reads the shot and dives
+This keeper works out **where the ball will cross the goal line** and moves there. It gives up on shots that go wide.
+
+Put this Script inside a character model that has a `Humanoid` and a `HumanoidRootPart`. Stand the model on its line, facing the pitch.
+
+```luau
+--!strict
+local RunService = game:GetService("RunService")
+
+local keeper = script.Parent :: Model
+local humanoid = keeper:WaitForChild("Humanoid") :: Humanoid
+local root = keeper:WaitForChild("HumanoidRootPart") :: BasePart
+local ball = workspace:WaitForChild("Ball") :: BasePart
+
+local home = root.CFrame -- The middle of the goal, looking at the pitch
+local HALF_GOAL = 12
+local REACT = 1.2 -- Reacts to shots that arrive within this many seconds
+local DIVE_SPEED = 45
+local diving = false
+
+local function dive(side: number)
+	diving = true
+	root.AssemblyLinearVelocity = home.RightVector * math.sign(side) * DIVE_SPEED + Vector3.new(0, 20, 0)
+	task.wait(1.2)
+	diving = false
+end
+
+RunService.Heartbeat:Connect(function()
+	if diving then
+		return
+	end
+	-- Seen from the goal: X is left and right, and -Z is out on the pitch.
+	local position = home:PointToObjectSpace(ball.Position)
+	local velocity = home:VectorToObjectSpace(ball.AssemblyLinearVelocity)
+	local target = math.clamp(position.X * 0.3, -HALF_GOAL, HALF_GOAL)
+
+	if velocity.Z > 15 and position.Z < 0 then
+		local arrives = -position.Z / velocity.Z
+		local crossing = position.X + velocity.X * arrives
+		if arrives < REACT and math.abs(crossing) < HALF_GOAL + 2 then
+			target = crossing
+			local gap = crossing - home:PointToObjectSpace(root.Position).X
+			if arrives < 0.45 and math.abs(gap) > 4 then
+				task.spawn(dive, gap)
+				return
+			end
+		end
+	end
+	local spot = home * Vector3.new(target, 0, 0)
+	humanoid:MoveTo(spot)
+end)
+```
+
+## Make it easier or harder
+A smaller `REACT` makes the keeper slower to notice. A lower `DIVE_SPEED` leaves the corners open. See [[world-npc]] for more on NPCs.
+=== through-ball | Script | Smart pass: finds the best teammate
+Press **Q** to pass. The function scores every teammate by how well you aim at them and how close they are. Then it leads the pass, so a runner does not have to stop.
+
+Put this ModuleScript in `ServerScriptService` and call it from your own pass remote.
+
+```luau
+--!strict
+local Players = game:GetService("Players")
+
+local MAX_DISTANCE = 120
+local MIN_AIM = 0.6 -- 1 is straight ahead. 0.6 is about 53 degrees to either side
+local PASS_SPEED = 75
+
+local Pass = {}
+
+local function rootOf(player: Player): BasePart?
+	local character = player.Character
+	return character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+function Pass.findTarget(passer: Player, look: Vector3): Player?
+	local from = rootOf(passer)
+	if not from then
+		return nil
+	end
+	local best: Player? = nil
+	local bestScore = 0
+	for _, mate in Players:GetPlayers() do
+		local root = rootOf(mate)
+		if mate == passer or mate.Team ~= passer.Team or not root then
+			continue
+		end
+		local offset = root.Position - from.Position
+		local distance = offset.Magnitude
+		if distance < 1 or distance > MAX_DISTANCE then
+			continue
+		end
+		local aim = look:Dot(offset.Unit)
+		if aim < MIN_AIM then
+			continue
+		end
+		local score = aim * 2 + (1 - distance / MAX_DISTANCE)
+		if score > bestScore then
+			best, bestScore = mate, score
+		end
+	end
+	return best
+end
+
+function Pass.velocityTo(ball: BasePart, mate: Player): Vector3?
+	local root = rootOf(mate)
+	if not root then
+		return nil
+	end
+	local travelTime = (root.Position - ball.Position).Magnitude / PASS_SPEED
+	local meet = root.Position + root.AssemblyLinearVelocity * travelTime
+	local offset = meet - ball.Position
+	if offset.Magnitude < 1 then
+		return nil
+	end
+	return offset.Unit * PASS_SPEED + Vector3.new(0, 6, 0)
+end
+
+return Pass
+```
+
+Try the leading part yourself in the second task of [[football-shooting]].
+=== offside | Script | Offside check at the moment of the pass
+A player is offside if, **when the ball is played**, they are in the other half, ahead of the ball, and ahead of the second-last defender.
+
+This ModuleScript only does the sums, so you can test it without a match. `goalDirection` points at the goal that the attackers want to score in.
+
+```luau
+--!strict
+local Offside = {}
+
+-- How far a position is along the pitch, measured from the centre spot.
+local function depth(position: Vector3, centre: Vector3, goalDirection: Vector3): number
+	return (position - centre):Dot(goalDirection)
+end
+
+function Offside.check(attacker: Vector3, ball: Vector3, defenders: { Vector3 }, centre: Vector3, goalDirection: Vector3): boolean
+	local attackerDepth = depth(attacker, centre, goalDirection)
+	if attackerDepth <= 0 or attackerDepth <= depth(ball, centre, goalDirection) then
+		return false
+	end
+	local depths: { number } = {}
+	for _, position in defenders do
+		table.insert(depths, depth(position, centre, goalDirection))
+	end
+	table.sort(depths, function(a: number, b: number)
+		return a > b
+	end)
+	local secondLast = depths[2]
+	if not secondLast then
+		return true -- Fewer than two defenders are left
+	end
+	return attackerDepth > secondLast
+end
+
+return Offside
+```
+
+Store the result when the pass is made, and blow the whistle only if that player then touches the ball.
+=== match-clock | Script | Match clock with half time and stoppage time
+The server keeps one end time and shares it as an attribute. Each player's screen works out what is left. Nothing has to be sent every second.
+
+**1. Server.** A Script in `ServerScriptService`:
+
+```luau
+--!strict
+local HALF = 150
+local BREAK = 15
+local stoppage = 0
+
+local function phase(name: string, seconds: number)
+	workspace:SetAttribute("Phase", name)
+	workspace:SetAttribute("EndsAt", workspace:GetServerTimeNow() + seconds)
+	task.wait(seconds)
+end
+
+-- Fire this event with a number of seconds, for example after a goal or a foul.
+local addTime = Instance.new("BindableEvent")
+addTime.Name = "AddStoppage"
+addTime.Parent = game:GetService("ServerStorage")
+addTime.Event:Connect(function(seconds: number)
+	stoppage = math.min(stoppage + seconds, 45)
+end)
+
+local function half(name: string)
+	stoppage = 0
+	phase(name, HALF)
+	if stoppage > 0 then
+		phase("Stoppage time", stoppage)
+	end
+end
+
+while true do
+	half("First half")
+	phase("Half time", BREAK)
+	half("Second half")
+	phase("Full time", BREAK)
+end
+```
+
+**2. Client.** A LocalScript inside a `TextLabel`:
+
+```luau
+--!strict
+local label = script.Parent :: TextLabel
+
+while true do
+	local endsAt = workspace:GetAttribute("EndsAt") :: number?
+	local phase = workspace:GetAttribute("Phase") :: string?
+	if endsAt and phase then
+		local left = math.max(0, math.ceil(endsAt - workspace:GetServerTimeNow()))
+		label.Text = string.format("%s  %d:%02d", phase, left // 60, left % 60)
+	end
+	task.wait(0.2)
+end
+```
+
+Write the clock text yourself in the task of [[ui-scoreboard]].
+=== ego-meter | Script | Ego meter: play well, then awaken
+An original take on the "flow" idea from anime football. Good actions fill a meter. When it is full, the player is faster for 15 seconds.
+
+Put this ModuleScript in `ServerScriptService`. Call `Ego.add(player, "Goal")` from your goal, tackle and pass code.
+
+```luau
+--!strict
+local Players = game:GetService("Players")
+
+local GAIN: { [string]: number } = { Goal = 45, Assist = 30, Steal = 20, Dribble = 12, Pass = 6 }
+local FULL = 100
+local AWAKENED_TIME = 15
+local BOOST = 1.25
+
+local Ego = {}
+
+local function awaken(player: Player)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		return
+	end
+	player:SetAttribute("Awakened", true)
+	local normal = humanoid.WalkSpeed
+	humanoid.WalkSpeed = normal * BOOST
+	task.delay(AWAKENED_TIME, function()
+		player:SetAttribute("Awakened", false)
+		if humanoid.Parent then
+			humanoid.WalkSpeed = normal
+		end
+	end)
+end
+
+function Ego.add(player: Player, action: string)
+	local gain = GAIN[action]
+	if not gain or player:GetAttribute("Awakened") then
+		return
+	end
+	local ego = math.min((player:GetAttribute("Ego") :: number? or 0) + gain, FULL)
+	if ego >= FULL then
+		player:SetAttribute("Ego", 0)
+		awaken(player)
+	else
+		player:SetAttribute("Ego", ego)
+	end
+end
+
+Players.PlayerAdded:Connect(function(player: Player)
+	player:SetAttribute("Ego", 0)
+	player:SetAttribute("Awakened", false)
+end)
+
+return Ego
+```
+
+Attributes set on the server reach every client, so your bar and your aura can listen to `Ego` and `Awakened`. Build the look with [[vfx-awakening]] and [[ui-bars]].

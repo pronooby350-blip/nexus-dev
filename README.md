@@ -1,6 +1,6 @@
 # Nexus Dev
 
-A Roblox development academy: 99 lessons, 10 projects, 9 animated system diagrams, 4 game blueprints, a VFX lab, a Luau playground and an AI mentor. Independent; not affiliated with Roblox Corporation.
+A Roblox development academy: 99 lessons, 10 projects, 9 animated system diagrams, 4 game blueprints, a VFX lab, a Luau playground, 110 coding tasks that check the student's code, a forum and an AI mentor. Independent; not affiliated with Roblox Corporation.
 
 ## Run it
 
@@ -18,6 +18,14 @@ Inside a Claude artifact it uses the viewer's Claude account. Anywhere else it a
 - `source/src/data/` system diagrams, blueprints, paths, external links
 - `source/src/pages/`, `source/src/components/`, `source/src/lib/` the app
 
+## Coding tasks
+
+Each lesson has a task in `source/src/practice/`. The student's code runs in their own browser in a small Luau interpreter (`source/src/lib/vm/`). It is a practice version with pretend Roblox objects, not Roblox's own Luau. Code cannot reach the page or the network, and it is stopped if it runs too long.
+
+## Forum
+
+Posts and replies are this repository's Issues. To remove a post from the site, close the issue. Delete it or block the author on GitHub if you need to. The starter scripts are in `source/src/data/forum.txt`.
+
 ## Pictures
 
 The pictures are not covered by any licence here and belong to their owners. Blue Lock © Muneyuki Kaneshiro, Yusuke Nomura, Kodansha / BLUE LOCK Production Committee. One-Punch Man © ONE, Yusuke Murata, Shueisha. Lua logo © its owners, Codemagic picture © Codemagic. Fan art belongs to its artists, including The Two Horned One. This is an unofficial fan site and is not affiliated with any of them. Owners who want a picture removed can open an issue.
@@ -33,6 +41,7 @@ The code is in `source/`. The built site is in the main folder, with a copy in `
     npm run build && node scripts/test-routes.mjs   # every page at four widths (needs Playwright)
     node scripts/test-flows.mjs                     # main tasks, with a stand-in for Claude
     node scripts/check-data.mjs                     # links between lessons, systems and paths
+    node scripts/check-practice.mjs                 # every task's answer passes, and tests of the interpreter
     node scripts/check-luau.mjs                     # needs LUAU_LSP and LUAU_DEFS
 
 The Luau was checked against Roblox type definitions. It has not been played in Roblox Studio, so test each system in your own place. Animation and sound IDs of 0 are placeholders for yours.

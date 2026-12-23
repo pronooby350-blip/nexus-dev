@@ -1,0 +1,453 @@
+=== movement-basics
+Smooth acceleration. Write `approach(current, target, step)`. It moves `current` towards `target` by at most `step`, and never past it.
+--- start
+local function approach(current, target, step)
+
+end
+--- answer
+local function approach(current, target, step)
+	if current < target then
+		return math.min(current + step, target)
+	end
+	return math.max(current - step, target)
+end
+--- hints
+If you are below the target, add the step. If you are above it, take the step away.
+`math.min(current + step, target)` stops you from going past the target.
+--- tests
+? approach(0, 16, 4) => 4 | Speeds up
+? approach(14, 16, 4) => 16 | Does not overshoot
+? approach(16, 0, 4) => 12 | Slows down
+? approach(2, 0, 4) => 0 | Stops at zero
+=== movement-input
+Turn keys into a direction. `direction(keys)` gets a table such as `{ W = true, D = true }`. W is -Z, S is +Z, A is -X and D is +X. Return a `Vector3` of length 1, or `Vector3.zero` with no keys.
+--- start
+local function direction(keys)
+	local x, z = 0, 0
+
+	return Vector3.new(x, 0, z)
+end
+--- answer
+local function direction(keys)
+	local x, z = 0, 0
+	if keys.W then z -= 1 end
+	if keys.S then z += 1 end
+	if keys.A then x -= 1 end
+	if keys.D then x += 1 end
+	local move = Vector3.new(x, 0, z)
+	if move.Magnitude == 0 then
+		return Vector3.zero
+	end
+	return move.Unit
+end
+--- hints
+Change `x` and `z` with four `if` lines.
+Walking diagonally should not be faster. `.Unit` makes the length 1.
+`.Unit` of a zero vector is not a number, so check `Magnitude` first.
+--- tests
+? direction({ W = true }) => Vector3.new(0, 0, -1) | W goes forward
+? direction({ W = true, D = true }).Magnitude => 1 | Diagonal is not faster
+? direction({ A = true, D = true }) => Vector3.zero | Opposite keys cancel out
+? direction({}) => Vector3.zero | No keys, no movement
+=== movement-sprint
+Write `updateStamina(stamina, sprinting, dt)`. Sprinting uses 20 a second, resting gives back 10 a second. Keep it between 0 and 100.
+--- start
+local DRAIN = 20
+local REGEN = 10
+
+local function updateStamina(stamina, sprinting, dt)
+
+end
+--- answer
+local DRAIN = 20
+local REGEN = 10
+
+local function updateStamina(stamina, sprinting, dt)
+	if sprinting then
+		stamina -= DRAIN * dt
+	else
+		stamina += REGEN * dt
+	end
+	return math.clamp(stamina, 0, 100)
+end
+--- hints
+`dt` is the time since the last frame, in seconds. Multiply the rate by it.
+Finish with `math.clamp(stamina, 0, 100)`.
+--- tests
+? updateStamina(100, true, 1) => 80 | One second of sprinting
+? updateStamina(50, false, 0.5) => 55 | Half a second of rest
+? updateStamina(5, true, 1) => 0 | Never below 0
+? updateStamina(98, false, 1) => 100 | Never above 100
+=== movement-jump
+Finish the double jump. `tryJump()` returns true for the first two jumps in the air, then false. `land()` makes both jumps available again.
+--- start
+local MAX_JUMPS = 2
+local used = 0
+
+local function tryJump()
+	return true
+end
+
+local function land()
+
+end
+--- answer
+local MAX_JUMPS = 2
+local used = 0
+
+local function tryJump()
+	if used >= MAX_JUMPS then
+		return false
+	end
+	used += 1
+	return true
+end
+
+local function land()
+	used = 0
+end
+--- hints
+Count the jumps in `used`. Refuse when `used` has reached `MAX_JUMPS`.
+Landing sets the count back to 0.
+--- tests
+? tryJump() => true | First jump
+? tryJump() => true | Second jump
+? tryJump() => false | No third jump
+> land()
+? tryJump() => true | Works again after landing
+=== movement-crouch
+Toggle crouching. Each call to `toggle()` switches between standing (WalkSpeed 16, HipHeight 2) and crouching (WalkSpeed 8, HipHeight 1).
+--- start
+local humanoid = Instance.new("Humanoid")
+local crouching = false
+
+local function toggle()
+
+end
+--- answer
+local humanoid = Instance.new("Humanoid")
+local crouching = false
+
+local function toggle()
+	crouching = not crouching
+	humanoid.WalkSpeed = if crouching then 8 else 16
+	humanoid.HipHeight = if crouching then 1 else 2
+end
+--- hints
+`crouching = not crouching` flips true and false.
+`humanoid.WalkSpeed = if crouching then 8 else 16` picks one of two values.
+--- tests
+> toggle()
+? humanoid.WalkSpeed => 8 | Crouching is slow
+? humanoid.HipHeight => 1 | The body is lower
+> toggle()
+? humanoid.WalkSpeed => 16 | Stands up again
+? humanoid.HipHeight => 2 | Back to full height
+=== movement-slide
+A slide slows down over time. Write `slideSpeed(start, friction, t)`: the speed after `t` seconds if it loses `friction` each second. It never goes below 0.
+--- start
+local function slideSpeed(start, friction, t)
+
+end
+--- answer
+local function slideSpeed(start, friction, t)
+	return math.max(0, start - friction * t)
+end
+--- hints
+Lost speed is `friction * t`.
+`math.max(0, x)` gives 0 when x is negative.
+--- tests
+? slideSpeed(40, 20, 0) => 40 | Starts at full speed
+? slideSpeed(40, 20, 1) => 20 | One second later
+? slideSpeed(40, 20, 5) => 0 | Stops, and never slides backwards
+=== movement-dash
+Add a cooldown. `dash()` should return true and remember the time, but return false if the last dash was less than 1.5 seconds ago. Use `os.clock()`.
+--- start
+local COOLDOWN = 1.5
+local lastDash = -math.huge
+
+local function dash()
+	return true
+end
+--- answer
+local COOLDOWN = 1.5
+local lastDash = -math.huge
+
+local function dash()
+	if os.clock() - lastDash < COOLDOWN then
+		return false
+	end
+	lastDash = os.clock()
+	return true
+end
+--- hints
+`os.clock() - lastDash` is how long ago the last dash was.
+Set `lastDash` only when the dash is allowed.
+--- tests
+? dash() => true | The first dash works
+? dash() => false | A second one straight away does not
+> advance(1)
+? dash() => false | Still cooling down after 1 second
+> advance(0.6)
+? dash() => true | Ready after 1.6 seconds
+=== movement-dash
+Dash where the player is moving. Return `moveDirection * SPEED`. If they stand still, dash forwards along `look`.
+--- start
+local SPEED = 90
+
+local function dashVelocity(moveDirection, look)
+	return moveDirection * SPEED
+end
+--- answer
+local SPEED = 90
+
+local function dashVelocity(moveDirection, look)
+	if moveDirection.Magnitude < 0.1 then
+		moveDirection = look
+	end
+	return moveDirection * SPEED
+end
+--- hints
+Someone who stands still has a `moveDirection` with a `Magnitude` of 0.
+--- tests
+? dashVelocity(Vector3.new(1, 0, 0), Vector3.new(0, 0, -1)) => Vector3.new(90, 0, 0) | Moving right dashes right
+? dashVelocity(Vector3.zero, Vector3.new(0, 0, -1)) => Vector3.new(0, 0, -90) | Standing still dashes forwards
+=== movement-air
+Players should steer less in the air. Write `steer(velocity, wish, grounded)`. Move `velocity` towards `wish` with `:Lerp`, by 0.5 on the ground and 0.1 in the air.
+--- start
+local function steer(velocity, wish, grounded)
+
+end
+--- answer
+local function steer(velocity, wish, grounded)
+	local control = if grounded then 0.5 else 0.1
+	return velocity:Lerp(wish, control)
+end
+--- hints
+`a:Lerp(b, 0.5)` gives the point halfway from a to b.
+Choose the amount first, then use it in one Lerp.
+--- tests
+? steer(Vector3.zero, Vector3.new(20, 0, 0), true) => Vector3.new(10, 0, 0) | Strong control on the ground
+? steer(Vector3.zero, Vector3.new(20, 0, 0), false) => Vector3.new(2, 0, 0) | Weak control in the air
+=== movement-momentum
+Reward clean movement. `chain(combo)` returns a speed: 16, plus 3 for every step in the combo, but at most 34.
+--- start
+local function chain(combo)
+
+end
+--- answer
+local function chain(combo)
+	return math.min(16 + combo * 3, 34)
+end
+--- hints
+Work out the speed first, then use `math.min` to limit it.
+--- tests
+? chain(0) => 16 | No combo
+? chain(2) => 22 | A combo of 2
+? chain(6) => 34 | Reaches the limit exactly
+? chain(50) => 34 | Never passes the limit
+=== movement-raycast
+Is the player on the ground? Cast a ray from `origin` straight down by `distance`. Return true if it hits something.
+--- start
+local function isGrounded(origin, distance)
+
+end
+--- answer
+local function isGrounded(origin, distance)
+	local hit = workspace:Raycast(origin, Vector3.new(0, -distance, 0))
+	return hit ~= nil
+end
+--- hints
+`workspace:Raycast(origin, direction)` returns a result, or nil when it hits nothing.
+Down is `Vector3.new(0, -distance, 0)`. Its length is how far the ray goes.
+--- tests
+? isGrounded(Vector3.new(0, 3, 0), 4) => true | The floor is 3 studs below
+? isGrounded(Vector3.new(0, 20, 0), 4) => false | High in the air
+=== movement-wallrun
+To run along a wall you need its direction. Use the cross product of the wall's `normal` and up. Flip it if it points against `look`.
+--- start
+local function alongWall(normal, look)
+	local along = normal:Cross(Vector3.yAxis)
+
+	return along
+end
+--- answer
+local function alongWall(normal, look)
+	local along = normal:Cross(Vector3.yAxis)
+	if along:Dot(look) < 0 then
+		along = -along
+	end
+	return along
+end
+--- hints
+`a:Dot(b)` is negative when the two point in opposite directions.
+`-along` turns a vector around.
+--- tests
+? alongWall(Vector3.new(1, 0, 0), Vector3.new(0, 0, 1)) => Vector3.new(0, 0, 1) | Runs the way you look
+? alongWall(Vector3.new(1, 0, 0), Vector3.new(0, 0, -1)) => Vector3.new(0, 0, -1) | Also in the other direction
+=== movement-walljump
+A wall jump pushes away from the wall and up. Return `normal * 40` plus 50 studs a second upwards.
+--- start
+local function wallJump(normal)
+
+end
+--- answer
+local function wallJump(normal)
+	return normal * 40 + Vector3.new(0, 50, 0)
+end
+--- hints
+The normal already points away from the wall.
+Add two vectors with `+`.
+--- tests
+? wallJump(Vector3.new(1, 0, 0)) => Vector3.new(40, 50, 0) | Away from the wall and up
+? wallJump(Vector3.new(0, 0, -1)) => Vector3.new(0, 50, -40) | Works for any wall
+=== movement-vault
+Choose the move from the obstacle's height. Under 1 stud: `"step"`. Up to 4: `"vault"`. Up to 7: `"climb"`. Higher: `"none"`.
+--- start
+local function chooseMove(height)
+
+end
+--- answer
+local function chooseMove(height)
+	if height < 1 then
+		return "step"
+	elseif height <= 4 then
+		return "vault"
+	elseif height <= 7 then
+		return "climb"
+	end
+	return "none"
+end
+--- hints
+Go from low to high with `if` and `elseif`. The first match wins.
+"Up to 4" includes 4, so use `<=`.
+--- tests
+? chooseMove(0.5) => "step" | A kerb
+? chooseMove(4) => "vault" | Exactly 4 studs
+? chooseMove(6) => "climb" | A wall of 6
+? chooseMove(12) => "none" | Too high
+=== movement-glide
+Gliding limits how fast you fall. Return the velocity with Y no lower than `-12`. Leave X, Z and upward speed alone.
+--- start
+local MAX_FALL = 12
+
+local function glide(velocity)
+
+end
+--- answer
+local MAX_FALL = 12
+
+local function glide(velocity)
+	return Vector3.new(velocity.X, math.max(velocity.Y, -MAX_FALL), velocity.Z)
+end
+--- hints
+A Vector3 cannot be changed. Make a new one with `Vector3.new(x, y, z)`.
+Falling speeds are negative, so "no lower than" is `math.max`.
+--- tests
+? glide(Vector3.new(10, -80, 5)) => Vector3.new(10, -12, 5) | A fast fall is slowed
+? glide(Vector3.new(0, -5, 0)) => Vector3.new(0, -5, 0) | A slow fall is not changed
+? glide(Vector3.new(0, 30, 0)) => Vector3.new(0, 30, 0) | Going up still works
+=== movement-directional
+Pick the dash animation. Compare `move` with `look` and `right` by dot product. Return `"Forward"`, `"Back"`, `"Left"` or `"Right"`.
+--- start
+local function pick(move, look, right)
+	local forward = move:Dot(look)
+	local side = move:Dot(right)
+
+end
+--- answer
+local function pick(move, look, right)
+	local forward = move:Dot(look)
+	local side = move:Dot(right)
+	if math.abs(forward) >= math.abs(side) then
+		return if forward >= 0 then "Forward" else "Back"
+	end
+	return if side >= 0 then "Right" else "Left"
+end
+--- hints
+The number that is further from 0 wins. Compare `math.abs(forward)` with `math.abs(side)`.
+Then its sign tells you which of the two directions it is.
+--- tests
+> look, right = Vector3.new(0, 0, -1), Vector3.new(1, 0, 0)
+? pick(Vector3.new(0, 0, -1), look, right) => "Forward" | Forwards
+? pick(Vector3.new(0, 0, 1), look, right) => "Back" | Backwards
+? pick(Vector3.new(-1, 0, 0), look, right) => "Left" | Left
+? pick(Vector3.new(0.9, 0, -0.3), look, right) => "Right" | Mostly right
+=== movement-state
+Only some changes make sense. Use the `allowed` table: `change(to)` switches `state` and returns true if the move is allowed. Otherwise it returns false and changes nothing.
+--- start
+local allowed = {
+	Idle = { Run = true, Jump = true },
+	Run = { Idle = true, Jump = true, Slide = true },
+	Jump = { Idle = true },
+	Slide = { Run = true },
+}
+local state = "Idle"
+
+local function change(to)
+
+end
+--- answer
+local allowed = {
+	Idle = { Run = true, Jump = true },
+	Run = { Idle = true, Jump = true, Slide = true },
+	Jump = { Idle = true },
+	Slide = { Run = true },
+}
+local state = "Idle"
+
+local function change(to)
+	if not allowed[state][to] then
+		return false
+	end
+	state = to
+	return true
+end
+--- hints
+`allowed[state]` is the list of moves from where you are now.
+`allowed[state][to]` is true or nil.
+--- tests
+? change("Slide") => false | You cannot slide from standing
+? state => "Idle" | The state did not change
+? change("Run") => true | Idle to Run
+? change("Slide") => true | Run to Slide
+? state => "Slide" | The new state is kept
+=== movement-custom
+Apply gravity yourself. Every `RunService.Heartbeat`, take `GRAVITY * dt` from `velocityY`.
+--- start
+local RunService = game:GetService("RunService")
+local GRAVITY = 100
+local velocityY = 50
+
+--- answer
+local RunService = game:GetService("RunService")
+local GRAVITY = 100
+local velocityY = 50
+
+RunService.Heartbeat:Connect(function(dt)
+	velocityY -= GRAVITY * dt
+end)
+--- hints
+`RunService.Heartbeat:Connect(function(dt) ... end)` runs every frame.
+Multiplying by `dt` gives the same fall at 30 and at 240 frames a second.
+--- tests
++ Heartbeat\s*:\s*Connect | Runs every frame
+> before = velocityY advance(1)
+? math.round(before - velocityY) => 100 | Loses 100 in one second
+=== movement-validation
+The server checks each move. Return false if the player went further than `maxSpeed * dt * 1.3` studs. The 1.3 allows for lag.
+--- start
+local function isFair(from, to, maxSpeed, dt)
+	return true
+end
+--- answer
+local function isFair(from, to, maxSpeed, dt)
+	local distance = (to - from).Magnitude
+	return distance <= maxSpeed * dt * 1.3
+end
+--- hints
+The distance between two points is `(to - from).Magnitude`.
+--- tests
+? isFair(Vector3.zero, Vector3.new(16, 0, 0), 16, 1) => true | Normal walking
+? isFair(Vector3.zero, Vector3.new(20, 0, 0), 16, 1) => true | A little lag is fine
+? isFair(Vector3.zero, Vector3.new(200, 0, 0), 16, 1) => false | A teleport is not

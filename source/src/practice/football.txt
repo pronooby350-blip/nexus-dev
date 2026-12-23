@@ -1,0 +1,199 @@
+=== football-ball
+Rolling balls slow down. Write `roll(velocity, drag, dt)` that removes `drag * dt` of the sideways speed but does not touch Y.
+--- start
+local function roll(velocity, drag, dt)
+
+end
+--- answer
+local function roll(velocity, drag, dt)
+	local keep = 1 - drag * dt
+	return Vector3.new(velocity.X * keep, velocity.Y, velocity.Z * keep)
+end
+--- hints
+If you remove a fifth, you keep `1 - 0.2`.
+Multiply X and Z by what you keep. Leave Y alone, because gravity handles it.
+--- tests
+? roll(Vector3.new(10, 0, 0), 0.2, 1) => Vector3.new(8, 0, 0) | Loses a fifth in a second
+? roll(Vector3.new(10, -5, 20), 0.5, 1) => Vector3.new(5, -5, 10) | The fall does not change
+=== football-possession
+Who gets the ball? Return the name of the nearest player within `reach`, but skip anyone who is stunned. Return nil if nobody can.
+--- start
+local function nearest(ball, players, reach)
+	local best, bestDistance = nil, reach
+	for _, player in players do
+
+	end
+	return best
+end
+--- answer
+local function nearest(ball, players, reach)
+	local best, bestDistance = nil, reach
+	for _, player in players do
+		local distance = (player.position - ball).Magnitude
+		if not player.stunned and distance <= bestDistance then
+			best = player.name
+			bestDistance = distance
+		end
+	end
+	return best
+end
+--- hints
+Distance is `(player.position - ball).Magnitude`.
+`bestDistance` starts at `reach`, so anyone further away can never win.
+--- tests
+> rin = { name = "Rin", position = Vector3.new(3, 0, 0) } isagi = { name = "Isagi", position = Vector3.new(1, 0, 0) }
+? nearest(Vector3.zero, { rin, isagi }, 5) => "Isagi" | The nearest one wins
+> isagi.stunned = true
+? nearest(Vector3.zero, { rin, isagi }, 5) => "Rin" | Stunned players are skipped
+? nearest(Vector3.zero, { rin }, 2) => nil | Too far away
+=== football-shooting
+Charge a shot. Holding for 0 seconds gives a speed of 40, holding for 1 second or longer gives 120, and everything in between is in proportion.
+--- start
+local MIN, MAX = 40, 120
+
+local function shotSpeed(held)
+
+end
+--- answer
+local MIN, MAX = 40, 120
+
+local function shotSpeed(held)
+	local charge = math.clamp(held, 0, 1)
+	return MIN + (MAX - MIN) * charge
+end
+--- hints
+First limit the time to between 0 and 1.
+Half a charge is halfway from MIN to MAX: `MIN + (MAX - MIN) * charge`.
+--- tests
+? shotSpeed(0) => 40 | A quick tap
+? shotSpeed(0.5) => 80 | Half charged
+? shotSpeed(1) => 120 | Fully charged
+? shotSpeed(9) => 120 | Holding longer gives no more
+=== football-shooting
+Pass ahead of a running teammate. Aim where they **will be**: their position plus their velocity times how long the ball needs to get there.
+--- start
+local function leadPass(from, mate, mateVelocity, ballSpeed)
+	return mate
+end
+--- answer
+local function leadPass(from, mate, mateVelocity, ballSpeed)
+	local travelTime = (mate - from).Magnitude / ballSpeed
+	return mate + mateVelocity * travelTime
+end
+--- hints
+Time is distance divided by speed.
+In that time they move `mateVelocity * travelTime`.
+--- tests
+? leadPass(Vector3.zero, Vector3.new(0, 0, 50), Vector3.new(10, 0, 0), 50) => Vector3.new(10, 0, 50) | Leads a runner
+? leadPass(Vector3.zero, Vector3.new(0, 0, 50), Vector3.zero, 50) => Vector3.new(0, 0, 50) | A standing player gets it at their feet
+=== football-tackling
+A tackle works if the owner is within 6 studs **and** in front of the tackler. In front means that the dot product of `look` and the direction to the owner is above 0.5.
+--- start
+local function canTackle(tackler, look, owner)
+
+end
+--- answer
+local function canTackle(tackler, look, owner)
+	local offset = owner - tackler
+	if offset.Magnitude > 6 then
+		return false
+	end
+	return look:Dot(offset.Unit) > 0.5
+end
+--- hints
+`owner - tackler` points from the tackler to the owner.
+Use `.Unit` before `:Dot`, so distance does not change the angle test.
+--- tests
+> look = Vector3.new(0, 0, -1)
+? canTackle(Vector3.zero, look, Vector3.new(0, 0, -4)) => true | Right in front
+? canTackle(Vector3.zero, look, Vector3.new(0, 0, 4)) => false | Behind you
+? canTackle(Vector3.zero, look, Vector3.new(0, 0, -10)) => false | Too far away
+=== football-skill-moves
+Read a combo. `press(key)` adds the key to `recent` and keeps only the last 3. It returns `"Elastico"` when those three are Left, Right, Left.
+--- start
+local recent = {}
+
+local function press(key)
+	table.insert(recent, key)
+
+	return nil
+end
+--- answer
+local recent = {}
+
+local function press(key)
+	table.insert(recent, key)
+	if #recent > 3 then
+		table.remove(recent, 1)
+	end
+	if table.concat(recent, " ") == "Left Right Left" then
+		return "Elastico"
+	end
+	return nil
+end
+--- hints
+`table.remove(recent, 1)` throws away the oldest key.
+`table.concat(recent, " ")` turns the list into one text that is easy to compare.
+--- tests
+? press("Left") => nil | One key is not enough
+? press("Right") => nil | Neither are two
+? press("Left") => "Elastico" | Left, Right, Left
+> press("Up") press("Left") press("Right")
+? press("Left") => "Elastico" | Also after other keys
+? #recent => 3 | Keeps only the last three
+=== football-goal
+Is it a goal? The ball must be between the posts (`x` from -12 to 12), under the bar (`y` at most 8) and fully over the line. The line is at `z = 100` and the ball has a radius of 1.2.
+--- start
+local RADIUS = 1.2
+
+local function isGoal(ball)
+	return ball.Z > 100
+end
+--- answer
+local RADIUS = 1.2
+
+local function isGoal(ball)
+	local between = math.abs(ball.X) <= 12
+	local under = ball.Y <= 8
+	local over = ball.Z - RADIUS > 100
+	return between and under and over
+end
+--- hints
+"Fully over" means the back edge of the ball is past the line: `ball.Z - RADIUS`.
+`math.abs(ball.X) <= 12` tests both posts at once.
+--- tests
+? isGoal(Vector3.new(0, 2, 103)) => true | In the net
+? isGoal(Vector3.new(0, 2, 100.5)) => false | Only half over the line
+? isGoal(Vector3.new(20, 2, 103)) => false | Wide of the post
+? isGoal(Vector3.new(0, 12, 103)) => false | Over the bar
+=== football-goal
+One shot must count only once. Finish `onGoal(team)`: add 1 to that team's score, then ignore further goals for 5 seconds.
+--- start
+local score = { Red = 0, Blue = 0 }
+local celebrating = false
+
+local function onGoal(team)
+	score[team] += 1
+end
+--- answer
+local score = { Red = 0, Blue = 0 }
+local celebrating = false
+
+local function onGoal(team)
+	if celebrating then
+		return
+	end
+	celebrating = true
+	score[team] += 1
+	task.delay(5, function()
+		celebrating = false
+	end)
+end
+--- hints
+Return early if `celebrating` is true.
+`task.delay(5, function() ... end)` runs something 5 seconds later without stopping the script.
+--- tests
+> onGoal("Red") onGoal("Red") onGoal("Red")
+? score.Red => 1 | Three touches, one goal
+> advance(6) onGoal("Blue")
+? score.Blue => 1 | The next goal counts again

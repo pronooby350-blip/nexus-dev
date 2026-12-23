@@ -1,0 +1,715 @@
+=== luau-what-is
+Make the script say hello. Use `print` to show exactly `Welcome to the pitch!`
+--- start
+-- Write your code under this line
+
+--- answer
+print("Welcome to the pitch!")
+--- hints
+`print` is a function. Put what you want to show between its brackets.
+Text always goes inside quote marks: `"like this"`.
+--- tests
++ print\s*\( | Uses print
+? printed(1) => "Welcome to the pitch!" | Shows the exact message
+=== luau-what-is
+Luau runs from top to bottom. These lines are in the wrong order. Move them so the output counts down: `3`, `2`, `1`, `Kick off!`
+--- start
+print("Kick off!")
+print(1)
+print(3)
+print(2)
+--- answer
+print(3)
+print(2)
+print(1)
+print("Kick off!")
+--- hints
+The first line in the script is the first line in the output.
+--- tests
+? printed() => "3\n2\n1\nKick off!" | Counts down, then kicks off
+? count() => 4 | Prints four lines
+=== luau-variables
+Create a variable called `playerName` that holds `"Isagi"`, and one called `goals` that holds `0`. Then add 1 to `goals`.
+--- start
+-- Create playerName and goals
+
+-- Add 1 to goals
+
+--- answer
+local playerName = "Isagi"
+local goals = 0
+
+goals += 1
+--- hints
+Start with `local`, then the name, then `=`, then the value.
+Text needs quote marks. Numbers do not.
+`goals += 1` means "take goals and add 1".
+--- tests
+? playerName => "Isagi" | playerName holds the name
+? goals => 1 | goals went up to 1
++ goals\s*(\+=|=\s*goals\s*\+) | goals was changed by adding, not set to 1 directly
+=== luau-variables
+Swap the two scores without typing the numbers again. After your code, `home` should hold what `away` had, and the other way round.
+--- start
+local home = 2
+local away = 5
+
+-- Swap them here
+
+--- answer
+local home = 2
+local away = 5
+
+home, away = away, home
+--- hints
+If you write `home = away` first, the old value of `home` is lost.
+Either keep the old value in a third variable, or change both on one line: `a, b = b, a`.
+--- tests
+? home => 5 | home is now 5
+? away => 2 | away is now 2
+- (home|away)\s*=\s*\d[\s\S]*(home|away)\s*=\s*\d[\s\S]*(home|away)\s*=\s*\d | Swaps instead of typing the numbers again
+=== luau-data-types
+Fill in the function so it describes a value: return `"number"` for 5, `"string"` for "5", `"boolean"` for true, and so on. Then make `total` the real sum of `a` and `b`, which arrive as text.
+--- start
+local a = "10"
+local b = "7"
+
+local function describe(value)
+	-- Return the name of the value's type
+end
+
+local total = a .. b
+--- answer
+local a = "10"
+local b = "7"
+
+local function describe(value)
+	return type(value)
+end
+
+local total = tonumber(a) + tonumber(b)
+--- hints
+There is a function called `type` that does the first job.
+`..` joins text, so "10" and "7" become "107". You want `+`.
+`tonumber("10")` gives the number 10.
+--- tests
+? describe(5) => "number" | Knows a number
+? describe("5") => "string" | Knows text
+? describe(nil) => "nil" | Knows nil
+? total => 17 | total is the number 17
+=== luau-functions
+Write a function `damage(base, multiplier)` that **returns** the base damage times the multiplier.
+--- start
+local function damage(base, multiplier)
+
+end
+
+print(damage(10, 2))
+--- answer
+local function damage(base, multiplier)
+	return base * multiplier
+end
+
+print(damage(10, 2))
+--- hints
+`return` hands a value back to whoever called the function.
+`print` only shows a value. It does not hand it back.
+--- tests
+? damage(10, 2) => 20 | 10 times 2
+? damage(7, 1.5) => 10.5 | Works with other numbers
+? damage(10, 0) => 0 | No multiplier, no damage
+=== luau-functions
+Give a function two results. `shotResult(power)` should return **whether** it scored and a **message**. A power of 60 or more scores and says `"Goal!"`. Anything less says `"Saved"`.
+--- start
+local function shotResult(power)
+
+end
+
+local scored, message = shotResult(75)
+print(scored, message)
+--- answer
+local function shotResult(power)
+	if power >= 60 then
+		return true, "Goal!"
+	end
+	return false, "Saved"
+end
+
+local scored, message = shotResult(75)
+print(scored, message)
+--- hints
+A function can return several values with commas: `return true, "Goal!"`.
+Use `>=` for "60 or more".
+--- tests
+? { shotResult(75) } => { true, "Goal!" } | A strong shot scores
+? { shotResult(20) } => { false, "Saved" } | A weak shot is saved
+? { shotResult(60) } => { true, "Goal!" } | Exactly 60 scores
+=== luau-tables
+Finish the inventory. Add `"Boots"` to the end of `items`, then set the player's `speed` to `20`.
+--- start
+local items = { "Ball", "Gloves" }
+local player = { name = "Bachira", speed = 16 }
+
+-- Your code
+
+--- answer
+local items = { "Ball", "Gloves" }
+local player = { name = "Bachira", speed = 16 }
+
+table.insert(items, "Boots")
+player.speed = 20
+--- hints
+`table.insert(list, value)` adds to the end of a list.
+Reach a named field with a dot: `player.speed`.
+--- tests
+? items => { "Ball", "Gloves", "Boots" } | Boots was added last
+? player.speed => 20 | speed is 20
+? player.name => "Bachira" | The name did not change
+=== luau-tables
+Write `topScorer(goals)`. It gets a table such as `{ Isagi = 3, Rin = 5 }` and returns the name with the most goals.
+--- start
+local function topScorer(goals)
+	local bestName = nil
+	local bestGoals = -1
+	-- Look at every player
+
+	return bestName
+end
+
+print(topScorer({ Isagi = 3, Rin = 5, Nagi = 4 }))
+--- answer
+local function topScorer(goals)
+	local bestName = nil
+	local bestGoals = -1
+	for name, amount in goals do
+		if amount > bestGoals then
+			bestName = name
+			bestGoals = amount
+		end
+	end
+	return bestName
+end
+
+print(topScorer({ Isagi = 3, Rin = 5, Nagi = 4 }))
+--- hints
+`for name, amount in goals do` visits every pair.
+When someone beats `bestGoals`, remember both the name and the number.
+--- tests
+? topScorer({ Isagi = 3, Rin = 5, Nagi = 4 }) => "Rin" | Finds the best of three
+? topScorer({ Barou = 9 }) => "Barou" | Works with one player
+? topScorer({}) => nil | An empty team has no top scorer
+=== luau-loops
+Write `countdown(from)`. It returns a list that counts down to 1. `countdown(3)` gives `{ 3, 2, 1 }`.
+--- start
+local function countdown(from)
+	local list = {}
+
+	return list
+end
+--- answer
+local function countdown(from)
+	local list = {}
+	for i = from, 1, -1 do
+		table.insert(list, i)
+	end
+	return list
+end
+--- hints
+A `for` loop has a start, an end and a step: `for i = 1, 10, 1 do`.
+To count down, the step is `-1`.
+--- tests
++ \b(for|while|repeat)\b | Uses a loop
+? countdown(3) => { 3, 2, 1 } | Counts down from 3
+? #countdown(10) => 10 | Counts down from 10
+=== luau-loops
+This energy bar never fills, because the loop never ends. Fix it so `energy` goes up by 25 every 0.1 seconds and stops at 100.
+--- start
+local energy = 0
+
+while energy < 100 do
+	print("Charging", energy)
+end
+
+print("Full!")
+--- answer
+local energy = 0
+
+while energy < 100 do
+	print("Charging", energy)
+	energy += 25
+	task.wait(0.1)
+end
+
+print("Full!")
+--- hints
+Nothing inside the loop changes `energy`, so the condition stays true for ever.
+Add to `energy`, then pause with `task.wait(0.1)`.
+--- tests
+? energy => 100 | Stops at exactly 100
++ task\.wait | Pauses inside the loop
+? printed(5) => "Full!" | Says Full! after four charges
+=== luau-conditions
+Write `rank(goals)`: 10 or more is `"Legend"`, 5 to 9 is `"Striker"`, anything less is `"Rookie"`.
+--- start
+local function rank(goals)
+
+end
+--- answer
+local function rank(goals)
+	if goals >= 10 then
+		return "Legend"
+	elseif goals >= 5 then
+		return "Striker"
+	else
+		return "Rookie"
+	end
+end
+--- hints
+Test the biggest number first. The first true test wins.
+Use `elseif` (one word) for the middle case.
+--- tests
+? rank(12) => "Legend" | 12 goals
+? rank(10) => "Legend" | Exactly 10 goals
+? rank(5) => "Striker" | Exactly 5 goals
+? rank(4) => "Rookie" | 4 goals
+=== luau-conditions
+Find the bug. A player may shoot only if they **have the ball** and are **not stunned**. Right now stunned players can shoot.
+--- start
+local function canShoot(hasBall, stunned)
+	if hasBall or not stunned then
+		return true
+	end
+	return false
+end
+--- answer
+local function canShoot(hasBall, stunned)
+	return hasBall and not stunned
+end
+--- hints
+`or` needs only one side to be true. Which word needs both?
+--- tests
+? canShoot(true, false) => true | Has the ball and is free
+? canShoot(true, true) => false | Stunned players cannot shoot
+? canShoot(false, false) => false | No ball, no shot
+=== luau-events
+A `BindableEvent` called `goalScored` exists. Connect a function that adds the points it receives to `score`.
+--- start
+local goalScored = Instance.new("BindableEvent")
+local score = 0
+
+-- Connect to goalScored.Event here
+
+--- answer
+local goalScored = Instance.new("BindableEvent")
+local score = 0
+
+goalScored.Event:Connect(function(points)
+	score += points
+end)
+--- hints
+`something.Event:Connect(function(points) ... end)` runs your function each time the event fires.
+Close it with `end)`: `end` for the function and `)` for Connect.
+--- tests
+? score => 0 | Nothing happens before the first goal
+> goalScored:Fire(1)
+? score => 1 | One goal gives 1
+> goalScored:Fire(2)
+? score => 3 | The next goal adds 2 more
+=== luau-modules
+Build a small module. The table `Goals` needs two functions: `Goals.add(amount)`, which adds to a private total, and `Goals.get()`, which returns it.
+--- start
+local Goals = {}
+
+local total = 0
+
+-- Goals.add and Goals.get
+
+return Goals
+--- answer
+local Goals = {}
+
+local total = 0
+
+function Goals.add(amount)
+	total += amount
+end
+
+function Goals.get()
+	return total
+end
+
+return Goals
+--- hints
+Write `function Goals.add(amount)` to put a function into the table.
+Keep `total` local. Other scripts can then change it only through `add`.
+--- tests
+? result.get() => 0 | Starts at 0
+> result.add(2) result.add(3)
+? result.get() => 5 | Adds up to 5
+? result.total => nil | The total stays private
+=== luau-remote-events
+The client asks to shoot by sending `power`. Finish the server side: ignore anything that is not a number, limit it to between 0 and 100, and store it in `lastShot`.
+--- start
+local shoot = Instance.new("RemoteEvent")
+local lastShot = nil
+
+shoot.OnServerEvent:Connect(function(player, power)
+	lastShot = power
+end)
+--- answer
+local shoot = Instance.new("RemoteEvent")
+local lastShot = nil
+
+shoot.OnServerEvent:Connect(function(player, power)
+	if typeof(power) ~= "number" or power ~= power then
+		return
+	end
+	lastShot = math.clamp(power, 0, 100)
+end)
+--- hints
+Check the type first: `if typeof(power) ~= "number" then return end`.
+`math.clamp(value, low, high)` keeps a number inside a range.
+An exploiter can also send NaN, a "number" that is not equal to itself. `power ~= power` catches it.
+--- tests
+> shoot:FireServer("lots")
+? lastShot => nil | Text is ignored
+> shoot:FireServer(80)
+? lastShot => 80 | A fair shot is kept
+> shoot:FireServer(9999)
+? lastShot => 100 | A cheated shot is limited to 100
+> shoot:FireServer(0/0)
+? lastShot => 100 | NaN is ignored
+=== luau-remote-functions
+Answer a question from the client. When it asks for the price of an item, return the price, or `nil` if the item does not exist or the name is not text.
+--- start
+local getPrice = Instance.new("RemoteFunction")
+local prices = { Boots = 100, Ball = 50 }
+
+getPrice.OnServerInvoke = function(player, itemName)
+
+end
+--- answer
+local getPrice = Instance.new("RemoteFunction")
+local prices = { Boots = 100, Ball = 50 }
+
+getPrice.OnServerInvoke = function(player, itemName)
+	if typeof(itemName) ~= "string" then
+		return nil
+	end
+	return prices[itemName]
+end
+--- hints
+Whatever the function returns travels back to the client.
+Use square brackets when the key is in a variable: `prices[itemName]`.
+--- tests
+? getPrice:InvokeServer("Boots") => 100 | Boots cost 100
+? getPrice:InvokeServer("Rocket") => nil | Unknown items have no price
++ typeof?\s*\( | Checks the type of what the client sent
+=== luau-client-server
+Sort the jobs. Fill the table with `"server"` or `"client"` for the place where each job belongs.
+--- start
+local jobs = {
+	saveCoins = "",
+	shakeCamera = "",
+	dealDamage = "",
+	readKeyboard = "",
+	decideGoal = "",
+	playButtonSound = "",
+}
+--- answer
+local jobs = {
+	saveCoins = "server",
+	shakeCamera = "client",
+	dealDamage = "server",
+	readKeyboard = "client",
+	decideGoal = "server",
+	playButtonSound = "client",
+}
+--- hints
+If cheating at it would be unfair to others, it belongs on the server.
+Only the player's own device has a keyboard, a camera and a screen.
+--- tests
+? jobs.saveCoins => "server" | Saving coins
+? jobs.shakeCamera => "client" | Shaking the camera
+? jobs.dealDamage => "server" | Dealing damage
+? jobs.readKeyboard => "client" | Reading the keyboard
+? jobs.decideGoal => "server" | Deciding a goal
+? jobs.playButtonSound => "client" | Playing a button sound
+=== luau-services
+Get the `Players` service, then write `names()` that returns a list with the name of every player in the game.
+--- start
+local Players = nil -- Get the service here
+
+local function names()
+	local list = {}
+
+	return list
+end
+--- answer
+local Players = game:GetService("Players")
+
+local function names()
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		table.insert(list, player.Name)
+	end
+	return list
+end
+--- hints
+`game:GetService("Name")` gives you a service.
+`Players:GetPlayers()` returns a list of players. Loop over it.
+--- tests
++ GetService | Uses GetService
+? Players.Name => "Players" | Players holds the service
+? names() => { "Player1" } | Lists the one player here
+=== luau-oop
+Make a `Ball` class. `Ball.new(speed)` creates a ball with that speed, and `ball:kick(power)` adds the power to its speed.
+--- start
+local Ball = {}
+Ball.__index = Ball
+
+function Ball.new(speed)
+
+end
+
+function Ball:kick(power)
+
+end
+--- answer
+local Ball = {}
+Ball.__index = Ball
+
+function Ball.new(speed)
+	local self = setmetatable({}, Ball)
+	self.speed = speed
+	return self
+end
+
+function Ball:kick(power)
+	self.speed += power
+end
+--- hints
+`setmetatable({}, Ball)` makes a new object that finds its methods in `Ball`.
+Do not forget to `return self` from `new`.
+Inside a function written with a colon, `self` is the object before the colon.
+--- tests
+> a = Ball.new(5) b = Ball.new(5) a:kick(20)
+? a.speed => 25 | A kick adds speed
+? b.speed => 5 | Other balls do not change
+=== luau-metatables
+Give every player a default stat. When a stat is missing from `stats`, reading it should give `10` instead of nil.
+--- start
+local stats = { shooting = 95 }
+
+-- Use setmetatable with __index
+
+--- answer
+local stats = { shooting = 95 }
+
+setmetatable(stats, {
+	__index = function()
+		return 10
+	end,
+})
+--- hints
+`setmetatable(stats, { __index = ... })` decides what happens when a key is missing.
+`__index` can be a function that returns the default.
+--- tests
+? stats.shooting => 95 | Real stats stay the same
+? stats.passing => 10 | A missing stat gives 10
+? rawget(stats, "passing") => nil | Nothing was written into the table
+=== luau-errors
+`load()` sometimes fails. Write `safeLoad(load)` that calls it with `pcall`. Return what it gives, or `0` if it fails.
+--- start
+local function safeLoad(load)
+	return load()
+end
+--- answer
+local function safeLoad(load)
+	local ok, value = pcall(load)
+	if ok then
+		return value
+	end
+	warn("Load failed:", value)
+	return 0
+end
+--- hints
+`local ok, value = pcall(load)` never stops your script.
+If `ok` is false, `value` holds the error message.
+--- tests
+? safeLoad(function() return 42 end) => 42 | Gives the value when it works
+? safeLoad(function() error("offline") end) => 0 | Gives 0 when it fails
+=== luau-debugging
+Three bugs are hiding here. `average` should return the average of a list, or 0 for an empty one. Use **Run** and read the messages.
+--- start
+local function average(numbers)
+	local total = 0
+	for _, n in numbers do
+		totl = total + n
+	end
+	return total / #number
+end
+
+print(average({ 4, 6, 8 }))
+--- answer
+local function average(numbers)
+	if #numbers == 0 then
+		return 0
+	end
+	local total = 0
+	for _, n in numbers do
+		total += n
+	end
+	return total / #numbers
+end
+
+print(average({ 4, 6, 8 }))
+--- hints
+One name is spelled wrong inside the loop. Another is missing an "s".
+Dividing 0 by 0 gives nan. Handle the empty list before you divide.
+--- tests
+? average({ 4, 6, 8 }) => 6 | Three numbers
+? average({ 10 }) => 10 | One number
+? average({}) => 0 | An empty list
+=== luau-performance
+`getStats` is slow and gives the same answer each time for the same name. Remember the answers in `cache` so it runs only once per name.
+--- start
+local calls = 0
+local function getStats(name)
+	calls += 1
+	return #name * 10
+end
+
+local cache = {}
+local function fastStats(name)
+	return getStats(name)
+end
+--- answer
+local calls = 0
+local function getStats(name)
+	calls += 1
+	return #name * 10
+end
+
+local cache = {}
+local function fastStats(name)
+	local known = cache[name]
+	if known == nil then
+		known = getStats(name)
+		cache[name] = known
+	end
+	return known
+end
+--- hints
+Look in `cache[name]` first.
+If it is nil, call `getStats` once and store the result.
+--- tests
+? fastStats("Isagi") => 50 | The answer is still right
+> fastStats("Isagi") fastStats("Isagi")
+? calls => 1 | Three requests, one slow call
+? fastStats("Rin") => 30 | Other names get their own answer
+=== luau-memory
+Connections that are never closed pile up. Finish `stop()` so it disconnects everything in `connections` and empties the list.
+--- start
+local event = Instance.new("BindableEvent")
+local hits = 0
+local connections = {}
+
+local function start()
+	table.insert(connections, event.Event:Connect(function()
+		hits += 1
+	end))
+end
+
+local function stop()
+
+end
+--- answer
+local event = Instance.new("BindableEvent")
+local hits = 0
+local connections = {}
+
+local function start()
+	table.insert(connections, event.Event:Connect(function()
+		hits += 1
+	end))
+end
+
+local function stop()
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	table.clear(connections)
+end
+--- hints
+Loop over `connections` and call `:Disconnect()` on each.
+`table.clear(list)` empties a table without making a new one.
+--- tests
+> start() start() event:Fire()
+? hits => 2 | Two connections, two hits
+> stop() event:Fire()
+? hits => 2 | Nothing runs after stop()
+? #connections => 0 | The list is empty
+=== luau-security
+Write `canBuy(player, itemName)`. `itemName` comes from the client, so trust nothing. Return true only if the item exists and the player has enough coins.
+--- start
+local prices = { Boots = 100, Ball = 50 }
+
+local function canBuy(player, itemName)
+	return player.coins >= prices[itemName]
+end
+--- answer
+local prices = { Boots = 100, Ball = 50 }
+
+local function canBuy(player, itemName)
+	if typeof(itemName) ~= "string" then
+		return false
+	end
+	local price = prices[itemName]
+	if not price then
+		return false
+	end
+	return player.coins >= price
+end
+--- hints
+What does `prices[itemName]` give for an item that does not exist?
+Check the type, then that the price exists, then the coins.
+--- tests
+? canBuy({ coins = 120 }, "Boots") => true | Enough coins
+? canBuy({ coins = 20 }, "Boots") => false | Too few coins
+? canBuy({ coins = 999 }, "Rocket") => false | The item does not exist
+? canBuy({ coins = 999 }, { "Boots" }) => false | A table instead of a name
+? canBuy({ coins = 999 }, nil) => false | Nothing at all
+=== luau-saving
+Saving can fail. Write `save(store, key, value)`: try up to 3 times with `pcall`, and wait 1 second between tries. Return true if it worked and false if all three failed.
+--- start
+local store = game:GetService("DataStoreService"):GetDataStore("Coins")
+
+local function save(store, key, value)
+	store:SetAsync(key, value)
+	return true
+end
+--- answer
+local store = game:GetService("DataStoreService"):GetDataStore("Coins")
+
+local function save(store, key, value)
+	for attempt = 1, 3 do
+		local ok = pcall(function()
+			store:SetAsync(key, value)
+		end)
+		if ok then
+			return true
+		end
+		task.wait(1)
+	end
+	return false
+end
+--- hints
+Put the `SetAsync` call inside `pcall(function() ... end)`.
+Wrap that in `for attempt = 1, 3 do`, and return true as soon as one try works.
+--- tests
+? save(store, "p1", 50) => true | A normal save works
+? store:GetAsync("p1") => 50 | The value was stored
+> tries = 0 fake = { SetAsync = function() tries += 1 error("offline") end }
+? save(fake, "p1", 1) => false | Gives up when saving is offline
+? tries => 3 | Tried three times
