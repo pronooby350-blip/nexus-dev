@@ -5,8 +5,10 @@ const field = (e: EventTarget | null) => e instanceof HTMLTextAreaElement || (e 
 export function useTyping() {
   const [on, set] = useState(false);
   useEffect(() => {
+    // A field that disappears with its page sends no event, and a slow phone may still show it when we look.
+    const leave = () => { if (field(document.activeElement)) (document.activeElement as HTMLElement).blur(); check(); };
     let t = 0; const check = () => { clearTimeout(t); t = window.setTimeout(() => set(matchMedia('(pointer: coarse)').matches && field(document.activeElement)), 60); };
-    addEventListener('focusin', check); addEventListener('focusout', check); addEventListener('hashchange', check); return () => { clearTimeout(t); removeEventListener('focusin', check); removeEventListener('focusout', check); removeEventListener('hashchange', check); };
+    addEventListener('focusin', check); addEventListener('focusout', check); addEventListener('hashchange', leave); return () => { clearTimeout(t); removeEventListener('focusin', check); removeEventListener('focusout', check); removeEventListener('hashchange', leave); };
   }, []);
   return on;
 }

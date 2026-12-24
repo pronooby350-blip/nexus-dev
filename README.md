@@ -30,7 +30,11 @@ Each lesson has a task in `source/src/practice/`. The student's code runs in the
 
 ## The tour
 
-The stops and the narrator's lines are in `source/src/data/tour.ts`. To add sound, put `<id>.mp3` for each line and `music.mp3` in `source/public/tour/`, then list them in `files.json`, for example `{ "voice": ["intro", "home"], "music": true }`. Lines without a recording stay as captions. The music turns itself down while someone speaks.
+The stops and their text are in `source/src/data/tour.ts`, and the music is `source/public/tour/music.mp3`. Every new member sees the tour once. Members can take it again from the home page.
+
+## Accounts only
+
+The site opens only after signing up or logging in (`Gate` in `source/src/App.tsx`). This is a door on the page, not a lock on the files: the code of this public repository can still be read by anyone. `npm run build:open` makes a copy without the door, used only by `test-flows.mjs` and `test-routes.mjs`.
 
 ## Learn Luau
 
@@ -56,7 +60,7 @@ The code is in `source/`. The built site is in the main folder, with a copy in `
 
 ## Checks
 
-    npm run build && node scripts/test-routes.mjs   # every page at four widths (needs Playwright)
+    npm run build && npm run build:open && node scripts/test-routes.mjs   # every page at four widths (needs Playwright)
     node scripts/test-flows.mjs                     # main tasks, with a stand-in for Claude
     node scripts/check-data.mjs                     # links between lessons, systems and paths
     node scripts/check-practice.mjs                 # every task's answer passes, and tests of the interpreter

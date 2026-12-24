@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "check:luau": "node scripts/check-luau.mjs",
     "check:links": "node scripts/check-content.mjs",
+    "build:open": "VITE_OPEN=1 vite build --outDir open --emptyOutDir",
     "release": "npm run build && cp -r dist/. .. && cp -r dist/. ../docs/"
   },
   "dependencies": {

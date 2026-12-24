@@ -9,12 +9,14 @@ import { merge3 } from './merge';
 const EMU = import.meta.env.VITE_EMU === '1';
 const config = EMU ? { apiKey: 'demo', authDomain: 'localhost', projectId: 'demo-nexus', appId: 'demo' } : BACKEND.firebase;
 export const cloudOn = !!config;
+// The whole site needs an account. Only the test build (VITE_OPEN=1) opens the pages without one.
+export const gated = cloudOn && import.meta.env.VITE_OPEN !== '1';
 export interface Profile { name: string; tag: string; role: 'member' | 'owner' }
 export interface Friend { id: string; uid: string; name: string; state: 'ok' | 'asked'; mine: boolean }
 export interface Message { id: string; path: string; uid: string; name: string; tag: string; role: string; text: string; code: string; at?: number }
 export interface Shared { id: string; title: string; owner: string; members: string[]; names: Record<string, string>; code: string; by: string; rev: number; at?: number }
-interface State { ready: boolean; uid: string; email: string; profile: Profile | null; friends: Friend[]; blocked: { uid: string; name: string }[]; banned: boolean }
-const none: State = { ready: !cloudOn, uid: '', email: '', profile: null, friends: [], blocked: [], banned: false };
+interface State { ready: boolean; uid: string; email: string; profile: Profile | null; friends: Friend[]; blocked: { uid: string; name: string }[]; banned: boolean; lost: boolean }
+const none: State = { ready: !cloudOn, uid: '', email: '', profile: null, friends: [], blocked: [], banned: false, lost: false };
 let st = none; const subs = new Set<() => void>(); const put = (o: Partial<State>) => { st = { ...st, ...o }; subs.forEach(f => f()); };
 export const me = () => st;
 export const onMe = (f: () => void) => { subs.add(f); };
@@ -27,7 +29,7 @@ export function startCloud() {
   onAuthStateChanged(auth, async u => { stops.forEach(f => f()); stops = []; user = u; if (!u) { detachCloud(); st = { ...none, ready: true }; return put({}); } put({ ...none, uid: u.uid, email: u.email || '' }); await enter(); });
 }
 async function enter() {
-  const id = user!.uid; let p; try { p = await getDoc(doc(db, 'users', id)); } catch { return put({ ready: true }); }
+  const id = user!.uid; let p; try { p = await getDoc(doc(db, 'users', id)); } catch { if (user?.uid === id) put({ ready: true, lost: true }); return; }
   if (user?.uid !== id) return;
   if (!p.exists()) return put({ ready: true, profile: null });
   put({ ready: true, profile: p.data() as Profile });
@@ -37,6 +39,7 @@ async function enter() {
   stops.push(onSnapshot(collection(db, 'blocks', id, 'people'), s => put({ blocked: s.docs.map(d => ({ uid: d.id, name: d.data().name })) }), () => { }));
   stops.push(onSnapshot(doc(db, 'bans', id), s => put({ banned: s.exists() }), () => { }));
 }
+export const retry = () => { put({ ready: false, lost: false }); return enter(); };
 export class Oops extends Error { }
 const SAY: Record<string, string> = { 'auth/email-already-in-use': 'This email already has an account. Log in instead.', 'auth/invalid-email': 'That email address does not look right.', 'auth/weak-password': 'Use at least 8 characters for the password.', 'auth/password-does-not-meet-requirements': 'That password is too simple. Make it longer.', 'auth/invalid-credential': 'The email or password is wrong.', 'auth/wrong-password': 'The email or password is wrong.', 'auth/user-not-found': 'The email or password is wrong.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/network-request-failed': 'No connection. Check your internet.', 'permission-denied': 'That is not allowed.', 'resource-exhausted': 'The site reached its free limit for today. Try again tomorrow.', unavailable: 'No connection. Check your internet.' };
 export const why = (e: any) => e instanceof Oops ? e.message : SAY[e?.code] || 'Something went wrong. Try again.';
