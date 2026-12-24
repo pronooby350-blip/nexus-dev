@@ -1,4 +1,4 @@
-// The shared AI for Nexus Dev, and the files of the Showcase room. It runs on Cloudflare Workers.
+// The shared AI for Nexus Dev, and the files of the Showcase room, profile pictures and changed names. It runs on Cloudflare Workers.
 // Free: add a Workers AI binding called AI, and the variable PROJECT (your Firebase project ID). No key and no bank card.
 // Better answers, but paid: also add the secret ANTHROPIC_API_KEY. Then Claude answers instead of the free model.
 // Only signed-in members can use it. setup/firestore.rules counts the questions.
@@ -57,8 +57,8 @@ async function whoIs(req, env, head) {
   if (!uid || !/^[\w-]{1,128}$/.test(uid)) return fail(401, 'Log in first.', head);
   const ask = path => fetch(`${env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${env.PROJECT}/databases/(default)/documents/${path}/${uid}`, { headers: { authorization: `Bearer ${token}` } });
   const [user, ban] = await Promise.all([ask('users'), ask('bans')]); await ban.body?.cancel();
-  if (user.status === 401 || user.status === 403) return fail(401, 'Log in again.', head); if (ban.status === 200) return fail(403, 'The owner has blocked your account from sharing.', head);
-  if (user.status === 429 || ban.status === 429) return fail(429, 'The site reached its free limit for today. Try again tomorrow.', head); if (!user.ok || ban.status !== 404) return fail(403, 'Your account cannot share files right now.', head);
+  if (user.status === 401 || user.status === 403) return fail(401, 'Log in again.', head); if (ban.status === 200 && req.method !== 'DELETE') return fail(403, 'The owner has blocked your account from sharing.', head);
+  if (user.status === 429 || ban.status === 429) return fail(429, 'The site reached its free limit for today. Try again tomorrow.', head); if (!user.ok || ![200, 404].includes(ban.status)) return fail(403, 'Your account cannot share files right now.', head);
   return { uid, owner: (await user.json()).fields.role?.stringValue === 'owner' };
 }
 const storeOf = uid => { let h = 0; for (const c of uid) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % STORES; };
@@ -75,14 +75,42 @@ async function files(req, env, url) {
   if (!Object.hasOwn(KINDS, ext)) return fail(415, 'Only pictures, videos and sounds can be shared.', head); if (!size || !req.body) return fail(411, 'That file is empty.', head); if (size > MAX_FILE) return fail(413, 'That file is too big. The most is 50 MB.', head);
   return at(storeOf(who.uid)).fetch(new Request(url, { method: 'POST', headers: { ...h, 'x-size': String(size), 'x-store': String(storeOf(who.uid)) }, body: req.body }));
 }
+// ---- Profile pictures, and names the owner changed. One small store for the whole site. ----
+async function people(req, env, url) {
+  const head = cors(env); if (!env.FILES) return fail(503, 'Profile pictures are not switched on yet.', head);
+  const [, , uid = '', what = ''] = url.pathname.split('/'), store = env.FILES.get(env.FILES.idFromName('people')); if ((uid && !/^[\w-]{1,128}$/.test(uid)) || (what && what !== 'name')) return fail(404, 'Not found', head);
+  if (req.method === 'GET') return store.fetch(new Request(url));
+  if (req.method !== 'POST' && req.method !== 'DELETE') return fail(405, 'Not allowed', head);
+  const who = await whoIs(req, env, head); if (who instanceof Response) return who; const h = { 'x-uid': who.uid };
+  if (req.method === 'DELETE') { if (!uid || what || (uid !== who.uid && !who.owner)) return fail(403, 'That is not your picture.', head); return store.fetch(new Request(url, { method: 'DELETE', headers: h })); }
+  if (+(req.headers.get('content-length') || 0) > 200000) return fail(413, 'That picture is too big.', head); const body = await req.arrayBuffer(); if (body.byteLength > 200000) return fail(413, 'That picture is too big.', head);
+  if (what) { let name; try { name = JSON.parse(new TextDecoder().decode(body)).name; } catch { /* refused below */ } if (!who.owner) return fail(403, 'Only the owner can do that.', head); if (uid === who.uid || typeof name !== 'string' || !/^[A-Za-z0-9_]{3,16}$/.test(name)) return fail(400, 'Use 3 to 16 letters, numbers or _ for the name.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body: JSON.stringify({ name }) })); }
+  const b = new Uint8Array(body); if (uid || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return fail(415, 'That is not a picture.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body }));
+}
 export class Files {
   constructor(ctx, env) {
     this.env = env; this.sql = ctx.storage.sql; this.ctx = ctx;
     this.sql.exec('CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, uid TEXT, name TEXT, type TEXT, size INTEGER, at INTEGER, done INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pieces (id TEXT, n INTEGER, data BLOB, PRIMARY KEY (id, n)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS used (uid TEXT, day INTEGER, n INTEGER, bytes INTEGER, PRIMARY KEY (uid, day)) WITHOUT ROWID');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pics (uid TEXT PRIMARY KEY, v INTEGER, data BLOB)'); this.sql.exec('CREATE TABLE IF NOT EXISTS names (uid TEXT PRIMARY KEY, name TEXT)');
   }
   drop(id) { this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pieces WHERE id = ?', id); this.sql.exec('DELETE FROM files WHERE id = ?', id); }); }
+  async people(req, url) {
+    const [, , uid = '', what = ''] = url.pathname.split('/'), head = cors(this.env), me = req.headers.get('x-uid'), json = (o, more) => new Response(JSON.stringify(o), { headers: { ...head, 'content-type': 'application/json', ...more } });
+    if (req.method === 'DELETE') { this.sql.exec('DELETE FROM pics WHERE uid = ?', uid); return new Response(null, { status: 204, headers: head }); }
+    if (what && req.method === 'POST') {
+      const { name } = await req.json(); if (this.sql.exec('SELECT uid FROM names WHERE lower(name) = ? AND uid != ?', name.toLowerCase(), uid).toArray().length) return fail(409, 'Somebody else was given that name.', head);
+      this.sql.exec('INSERT OR REPLACE INTO names VALUES (?, ?)', uid, name); return json({ name });
+    }
+    if (req.method === 'POST') {
+      const v = Date.now(), day = Math.floor(v / 864e5), n = this.sql.exec('SELECT n FROM used WHERE uid = ? AND day = ?', me, day).toArray()[0]?.n || 0; if (n >= 20) return fail(429, 'You changed your picture a lot today. Try again tomorrow.', head);
+      this.sql.exec('DELETE FROM used WHERE day < ?', day); this.sql.exec('INSERT OR REPLACE INTO used VALUES (?, ?, ?, 0)', me, day, n + 1); this.sql.exec('INSERT OR REPLACE INTO pics VALUES (?, ?, ?)', me, v, await req.arrayBuffer()); return json({ v });
+    }
+    if (!uid) return json({ pics: Object.fromEntries(this.sql.exec('SELECT uid, v FROM pics').toArray().map(x => [x.uid, x.v])), names: Object.fromEntries(this.sql.exec('SELECT uid, name FROM names').toArray().map(x => [x.uid, x.name])) }, { 'cache-control': 'no-store' });
+    const p = this.sql.exec('SELECT data FROM pics WHERE uid = ?', uid).toArray()[0]; if (!p || what) return fail(404, 'No picture', head);
+    return new Response(p.data, { headers: { ...head, 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'cross-origin', 'x-robots-tag': 'noindex' } });
+  }
   async fetch(req) {
-    const url = new URL(req.url), id = url.pathname.slice(7), head = cors(this.env), uid = req.headers.get('x-uid');
+    const url = new URL(req.url); if (/^\/people(\/|$)/.test(url.pathname)) return this.people(req, url); const id = url.pathname.slice(7), head = cors(this.env), uid = req.headers.get('x-uid');
     if (req.method === 'DELETE') {
       if (!id) { for (const f of this.sql.exec('SELECT id FROM files WHERE uid = ?', uid).toArray()) this.drop(f.id); return new Response(null, { status: 204, headers: head }); }
       const f = this.sql.exec('SELECT uid FROM files WHERE id = ?', id).toArray()[0]; if (f && f.uid !== uid && !req.headers.get('x-owner')) return fail(403, 'That is not your file.', head); if (f) this.drop(id); return new Response(null, { status: 204, headers: head });
@@ -122,7 +150,7 @@ export default {
   async fetch(req, env) {
     const head = { 'access-control-allow-origin': env.SITE || SITE, vary: 'origin' };
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'POST, DELETE', 'access-control-allow-headers': req.headers.get('access-control-request-headers') || '', 'access-control-max-age': '86400' } });
-    const url = new URL(req.url); if (url.pathname.startsWith('/files/')) return files(req, env, url);
+    const url = new URL(req.url); if (url.pathname.startsWith('/files/')) return files(req, env, url); if (/^\/people(\/|$)/.test(url.pathname)) return people(req, env, url);
     if (req.method !== 'POST' || url.pathname !== '/v1/messages') return fail(404, 'Not found', head);
     if (+(req.headers.get('content-length') || 0) > 6e6) return fail(413, 'The pictures are too big.', head);
     let q, uid; const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');

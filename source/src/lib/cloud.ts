@@ -5,6 +5,7 @@ import { addDoc, Bytes, collection, connectFirestoreEmulator, deleteDoc, deleteF
 import { BACKEND } from '../data/backend';
 import { attachCloud, detachCloud } from './store';
 import { merge3 } from './merge';
+import { badName, reserved } from './names';
 
 const EMU = import.meta.env.VITE_EMU === '1';
 const config = EMU ? { apiKey: 'demo', authDomain: 'localhost', projectId: 'demo-nexus', appId: 'demo' } : BACKEND.firebase;
@@ -48,7 +49,8 @@ const NAME = /^[A-Za-z0-9_]{3,16}$/;
 export async function checkName(name: string) {
   if (!NAME.test(name)) throw new Oops('Use 3 to 16 letters, numbers or _ for the username.');
   if (name.toLowerCase() !== 'sul' && /sul_|_sul|owner|admin|moderator|nexus_?dev|roblox/i.test(name)) throw new Oops('That username is reserved. Choose another.');
-  if ((await getDoc(doc(db, 'names', name.toLowerCase()))).exists()) throw new Oops('That username is taken. Choose another.');
+  if (badName(name)) throw new Oops('That username is not allowed here. Choose a friendly one.');
+  if (reserved(name) || (await getDoc(doc(db, 'names', name.toLowerCase()))).exists()) throw new Oops('That username is taken. Choose another.');
 }
 export async function signUp(email: string, pass: string) { if (pass.length < 8) throw new Oops('Use at least 8 characters for the password.'); await createUserWithEmailAndPassword(auth, email.trim(), pass); }
 export async function makeProfile(name: string, tag: string, code = '') {
@@ -129,9 +131,10 @@ export const unban = (uid: string) => deleteDoc(doc(db, 'bans', uid));
 export const ownerLists = async () => { const [r, b] = await Promise.all([getDocs(query(collection(db, 'reports'), orderBy('at', 'desc'), limit(50))), getDocs(collection(db, 'bans'))]); return { reports: r.docs.map(d => ({ id: d.id, ...d.data() }) as any), bans: b.docs.map(d => ({ uid: d.id, name: d.data().name })) }; };
 export const closeReport = (id: string) => deleteDoc(doc(db, 'reports', id)); export const removeAt = (path: string) => deleteDoc(doc(db, path));
 
-export async function addFriend(name: string) {
-  const n = await getDoc(doc(db, 'names', name.trim().toLowerCase() || '-')); if (!n.exists()) throw new Oops('Nobody has that username.');
-  const o = n.data().uid as string, id = st.uid; if (o === id) throw new Oops('That is you.'); const f = st.friends.find(x => x.uid === o);
+// A renamed person is found by uid, because the database still knows the old name.
+export async function addFriend(name: string, uid = '') {
+  const n = uid ? null : await getDoc(doc(db, 'names', name.trim().toLowerCase() || '-')); if (n && !n.exists()) throw new Oops('Nobody has that username.');
+  const o = uid || n!.data()!.uid as string, id = st.uid; if (o === id) throw new Oops('That is you.'); const f = st.friends.find(x => x.uid === o);
   if (f) { if (f.state === 'asked' && !f.mine) return accept(f); throw new Oops(f.state === 'ok' ? 'You are friends already.' : 'You asked already. Wait for an answer.'); }
   const them = (await getDoc(doc(db, 'users', o))).data()!, users = [id, o].sort();
   try { await setDoc(doc(db, 'friends', users.join('_')), { users, names: { [id]: st.profile!.name, [o]: them.name }, from: id, state: 'asked', at: serverTimestamp() }); } catch (e: any) { throw e?.code === 'permission-denied' ? new Oops('You cannot send a request to this person.') : e; }

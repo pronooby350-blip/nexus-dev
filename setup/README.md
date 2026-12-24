@@ -51,6 +51,8 @@ Members can attach pictures, videos and sounds in Showcase, up to 4 in a message
 
 ## Looking after the chat
 
+Press the dots on a message to **Rename** a member or remove a profile picture. The worker keeps new names and pictures; the database still holds the old name, but the site never shows it. Rude usernames are refused at sign-up (`source/src/lib/names.ts`), and one that gets past it shows as `Player` and a number.
+
 Your account page has **Owner tools**: reports, delete and ban. Private chats between friends are visible to you only when someone reports a message. You are responsible for a place where young people talk, so check the reports often, and read the AI company's rules before you switch on the AI:
 
 - Free model: https://ai.google.dev/gemma/docs/gemma_4_license
