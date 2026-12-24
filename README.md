@@ -34,7 +34,7 @@ The stops and their text are in `source/src/data/tour.ts`, and new members are a
 
 ## Sound
 
-The background music is `source/public/music.mp3`. Button, message and answer sounds are made in `source/src/lib/sound.ts`. Both can be turned off on the account page, and the music also at the top of every page.
+The background music is `source/public/music.mp3`. Button, message and answer sounds are free (CC0) recordings by [Kenney](https://www.kenney.nl) in `source/public/sfx`, played by `source/src/lib/sound.ts`. Both can be turned off on the account page, and the music also at the top of every page.
 
 ## Accounts only
 

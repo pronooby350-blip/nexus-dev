@@ -1,0 +1,9 @@
+The sounds in this folder are by Kenney (www.kenney.nl), from the packs Interface Sounds, Digital Audio and Impact Sounds.
+License: Creative Commons Zero, CC0, http://creativecommons.org/publicdomain/zero/1.0/
+They are free to use in personal, educational and commercial projects.
+
+Name here = name in the pack
+tap = select_001, page = drop_002, close = close_002, switch = toggle_001, send = open_002, receive = confirmation_002, hello = confirmation_001, fail = error_003 (Interface Sounds)
+pass = powerUp8, nope = highDown (Digital Audio)
+shatter = seven recordings of impactGlass played shortly after each other (Impact Sounds)
+Silence was cut off and the files were saved as MP3.
