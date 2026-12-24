@@ -8,6 +8,7 @@ import { catProgress, inCat, isDone, stepsDone } from '../lib/progress';
 import { useStore } from '../lib/store';
 import { systems } from '../data/systems';
 import { SystemCard } from './Systems';
+import { MoreCards } from '../components/MoreCards';
 import { LearnCard } from '../components/LearnCard';
 
 export function Academy() {
@@ -16,6 +17,7 @@ export function Academy() {
     <LearnCard className="mt-5" />
     <Section title="Courses"><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{categories.map((c, i) => { const v = catProgress(c.id); return <Reveal key={c.id} i={i % 3}><a href={'#cat-' + c.id} style={tint(c.id)} className="card lift group block h-full overflow-hidden"><div className="overflow-hidden"><Art name={c.art} className="aspect-[2/1] w-full transition duration-500 group-hover:scale-105" /></div><div className="p-4"><p className="text-[17px] font-semibold">{c.title}</p><p className="mt-1 text-sm text-dim">{c.sum}</p><Bar v={v} label={c.title} className="mt-4" /><p className="mt-2 text-sm text-mute">{inCat(c.id).length} lessons{v > 0 && `, ${Math.round(v * 100)}% done`}</p></div></a></Reveal>; })}</div></Section>
     <Section title="Learning paths" sub="An order that builds up to a goal."><div className="grid gap-3 md:grid-cols-2">{paths.map(p => { const d = p.steps.filter(isDone).length; return <a key={p.id} href={'#path-' + p.id} style={tint(p.art)} className={cx('card lift p-5', get('path') === p.id && '!border-el/60')}><span className="flex items-center justify-between gap-3"><span className="text-[17px] font-semibold">{p.title}</span><ArrowRight size={17} className="text-mute" /></span><span className="mt-1 block text-sm text-dim">{p.sum}</span><Bar v={d / p.steps.length} label={p.title} className="mt-4" /><span className="mt-2 block text-sm text-mute">{d} of {p.steps.length} steps{get('path') === p.id && ', your current path'}</span></a>; })}</div></Section>
+    <Section title="More to explore"><MoreCards /></Section>
     <Section title="Practise"><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{[['warmup', 'p-sprint', 'Warm-up', 'Write any code and have it explained'], ['practice', 'p-awakening', 'Coding tasks', 'Write code and have it checked at once'], ['projects', 'p-possession', 'Projects', 'Ten complete systems, step by step'], ['playground', 'luau', 'Code playground', 'Browse, edit and compare every script'], ['vfxlab', 'vfx', 'VFX lab', 'Tune effects and copy the Luau'], ['library', 'stadium', 'Library', 'Your saved lessons, scripts and progress']].map(([to, a, t, s]) => <a key={to} href={'#' + to} style={tint(a)} className="card lift overflow-hidden"><Art name={a} className="aspect-[2/1] w-full" /><span className="block p-4"><span className="block font-semibold">{t}</span><span className="text-sm text-dim">{s}</span></span></a>)}</div></Section></Page>;
 }
 export function CategoryPage({ id }: { id: string }) {

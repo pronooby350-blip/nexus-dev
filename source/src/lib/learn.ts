@@ -1,7 +1,7 @@
 // The Luau games: guess the output, line puzzles, flashcards and the cheat sheet.
 import quizText from '../learn/quiz.txt?raw'; import orderText from '../learn/order.txt?raw'; import cardText from '../learn/cards.txt?raw'; import sheetText from '../learn/sheet.txt?raw';
 import { extras } from './practice'; import { run } from './vm/run'; import { get, keys, localDay } from './store';
-const items = (t: string) => t.split(/^=== /m).slice(1).map(x => { const i = x.indexOf('\n'); return { head: x.slice(0, i).split(' | ').map(s => s.trim()), body: x.slice(i + 1).replace(/\s+$/, '') }; });
+export const items = (t: string) => t.split(/^=== /m).slice(1).map(x => { const i = x.indexOf('\n'); return { head: x.slice(0, i).split(' | ').map(s => s.trim()), body: x.slice(i + 1).replace(/\s+$/, '') }; });
 // A fixed mix-up per text, so a puzzle looks the same after a reload.
 const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); return (h ^ h >>> 12) >>> 0; };
 export const mix = <T,>(a: T[], seed: string) => a.map((v, i) => ({ v, h: hash(seed + ':' + i) })).sort((x, y) => x.h - y.h).map(x => x.v);

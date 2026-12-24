@@ -22,6 +22,12 @@ Inside a Claude artifact it uses the viewer's Claude account. Anywhere else it a
 
 Each lesson has a task in `source/src/practice/`. The student's code runs in their own browser in a small Luau interpreter (`source/src/lib/vm/`). It is a practice version with pretend Roblox objects, not Roblox's own Luau. Code cannot reach the page or the network, and it is stopped if it runs too long.
 
+## Extra pages
+
+- **Ready-made scripts** (`#ready`): text in `source/src/learn/ready.txt`. Checked against Roblox's type definitions, not played in Studio.
+- **Dev tools** (`#tools`), **game idea machine** (`#ideas`), **code race** (`#race`) and **badges** (`#badges`).
+- The logo pictures come from `source/logo/original.png`, made by `source/scripts/make-logo.py`.
+
 ## Learn Luau
 
 `#learn` holds the general Luau games. Their content is plain text in `source/src/learn/`: `quiz.txt`, `bugs.txt`, `order.txt`, `challenges.txt`, `builds.txt`, `cards.txt` and `sheet.txt`. The right quiz answer is never written down: it is what the code prints. Add new bugs, challenges and steps at the end, because saved progress uses their position. `node scripts/check-practice.mjs` runs everything.

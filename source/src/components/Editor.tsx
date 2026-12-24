@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { moved } from '../lib/merge';
 import { Lines } from './Code';
 // Phones turn straight quotes into curly ones, which Luau cannot read.
-const clean = (s: string) => s.replace(/[\u201C\u201D\u201E]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\u2014/g, '--').replace(/\u00A0/g, ' ');
+export const clean = (s: string) => s.replace(/[\u201C\u201D\u201E]/g, '"').replace(/[\u2018\u2019]/g, "'").replace(/\u2014/g, '--').replace(/\u00A0/g, ' ');
 // The ¦ shows where the cursor goes.
 const KEYS: [string, string][] = [['Tab', '\t'], ['( )', '(¦)'], ['" "', '"¦"'], ['=', ' = '], ['{ }', '{¦}'], ['[ ]', '[¦]'], [':', ':'], ['.', '.'], [',', ', '], ['_', '_'], ['local', 'local '], ['return', 'return '], ['if', 'if ¦ then\n\t\nend'], ['for', 'for _, item in ¦ do\n\t\nend'], ['function', 'local function name()\n\t¦\nend'], ['end', 'end']];
 export function Editor({ id, label, value, onChange, line, placeholder, rows = 6 }: { id: string; label: string; value: string; onChange: (s: string) => void; line?: number; placeholder?: string; rows?: number }) {

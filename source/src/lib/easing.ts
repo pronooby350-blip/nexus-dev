@@ -1,0 +1,5 @@
+// The eleven Roblox easing styles, as the "In" curve. Out and InOut are made from it.
+const bounce = (t: number) => { const n = 7.5625, d = 2.75; return t < 1 / d ? n * t * t : t < 2 / d ? n * (t -= 1.5 / d) * t + .75 : t < 2.5 / d ? n * (t -= 2.25 / d) * t + .9375 : n * (t -= 2.625 / d) * t + .984375; };
+const IN: Record<string, (t: number) => number> = { Linear: t => t, Sine: t => 1 - Math.cos(t * Math.PI / 2), Quad: t => t ** 2, Cubic: t => t ** 3, Quart: t => t ** 4, Quint: t => t ** 5, Exponential: t => t === 0 ? 0 : 2 ** (10 * t - 10), Circular: t => 1 - Math.sqrt(1 - t * t), Back: t => 2.70158 * t ** 3 - 1.70158 * t * t, Elastic: t => t === 0 || t === 1 ? t : -(2 ** (10 * t - 10)) * Math.sin((t * 10 - 10.75) * 2 * Math.PI / 3), Bounce: t => 1 - bounce(1 - t) };
+export const STYLES = Object.keys(IN), DIRS = ['In', 'Out', 'InOut'];
+export const ease = (style: string, dir: string, t: number) => { const f = IN[style]; return dir === 'In' ? f(t) : dir === 'Out' ? 1 - f(1 - t) : t < .5 ? f(2 * t) / 2 : 1 - f(2 - 2 * t) / 2; };
