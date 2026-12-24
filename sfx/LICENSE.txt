@@ -1,9 +1,7 @@
-The sounds in this folder are by Kenney (www.kenney.nl), from the packs Interface Sounds, Digital Audio and Impact Sounds.
-License: Creative Commons Zero, CC0, http://creativecommons.org/publicdomain/zero/1.0/
-They are free to use in personal, educational and commercial projects.
+"Oculus Audio Pack 01" by Oculus VR, LLC (https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/), licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Files taken from https://github.com/facebookincubator/Meta-open-sound.
+You may use, change and share these sounds, also commercially, as long as you keep this credit.
 
+Changes: cut shorter, faded out, made mono and saved as MP3. shatter is two recordings played together.
 Name here = name in the pack
-tap = select_001, page = drop_002, close = close_002, switch = toggle_001, send = open_002, receive = confirmation_002, hello = confirmation_001, fail = error_003 (Interface Sounds)
-pass = powerUp8, nope = highDown (Digital Audio)
-shatter = seven recordings of impactGlass played shortly after each other (Impact Sounds)
-Silence was cut off and the files were saved as MP3.
+tap = UIClick_WoodConfirm_OS_01, page = UIClick_WoodBack_OS_01, close = UIClick_WoodClose_OS_01, switch = MECHSwtch_SwitchSmallOn_OS_02, send = SWSH_Swoosh_OS_06, receive = UIAlert_Notification_OS_03,
+pass = UIMisc_Powerup_OS_02, fail = UIAlert_WoodError_OS_01, nope = MUSCStngr_BanjoHumorous_OS_01, hello = MUSCStngr_LevelUpMallet_OS_01, shatter = GLASBrk_WindowPaneSmallBreak_OS_01 and GLASBrk_GlassBottleBreak_OS_01

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-// Background music and small sounds for the whole site. The sounds are free recordings by Kenney, see public/sfx/LICENSE.txt.
+// Background music and small sounds for the whole site. The sounds are free recordings from the Oculus Audio Pack, see public/sfx/LICENSE.txt.
 // The choices belong to the device, not the account: a phone in class and a computer at home can differ.
 const KEY = 'nexus-dev-sound'; let on = { music: true, sfx: true }; try { on = { ...on, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* storage is off */ }
 const subs = new Set<() => void>(); export const useSound = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => on);
@@ -22,7 +22,7 @@ export function setSound(k: 'music' | 'sfx', v: boolean) {
 }
 
 // How loud each one plays. The files are in public/sfx.
-const SOUNDS = { tap: .22, page: .22, close: .16, switch: .2, send: .3, receive: .3, pass: .3, fail: .3, shatter: .5, nope: .35, hello: .3 }; type Name = keyof typeof SOUNDS;
+const SOUNDS = { tap: .3, page: .28, close: .26, switch: .25, send: .32, receive: .3, pass: .3, fail: .35, shatter: .55, nope: .2, hello: .24 }; type Name = keyof typeof SOUNDS;
 const files: Partial<Record<Name, Promise<ArrayBuffer>>> = {}, ready: Partial<Record<Name, Promise<AudioBuffer>>> = {};
 const file = (n: Name) => files[n] ||= fetch(`./sfx/${n}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(e => { delete files[n]; throw e; });
 const sound = (n: Name, c: AudioContext) => ready[n] ||= file(n).then(b => c.decodeAudioData(b)).catch(e => { delete ready[n]; delete files[n]; throw e; });
