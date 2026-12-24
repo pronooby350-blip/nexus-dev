@@ -133,6 +133,32 @@ service cloud.firestore {
       allow create: if owner() && uid != me() && request.resource.data.keys().hasOnly(['name', 'at']);
     }
     // How many AI questions you asked today. The AI worker adds one with your own sign-in, and nobody can go over the limit or reset it.
+    // The paid framework. The buyer asks, enters the code, and then only the owner can mark the order as paid.
+    match /orders/{uid} {
+      function mine() { return member() && uid == me(); }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      allow get: if request.auth != null && (uid == me() || owner());
+      allow list: if owner();
+      allow create: if mine() && request.resource.data.keys().hasOnly(['name', 'discord', 'state', 'tries', 'guess', 'at'])
+        && request.resource.data.name == profile().name && request.resource.data.discord.matches('^[a-z0-9_.]{2,32}$')
+        && request.resource.data.state == 'asked' && request.resource.data.tries == 0 && request.resource.data.guess == '' && request.resource.data.at == request.time;
+      // 1: a guess is saved and counted, 5 at most and 10 seconds apart. 2: the saved guess is compared with the secret.
+      allow update: if mine() && resource.data.state == 'asked' && (
+          (changed().hasOnly(['guess', 'tries', 'at']) && request.resource.data.guess is string && request.resource.data.guess.size() <= 80
+            && request.resource.data.tries == resource.data.tries + 1 && request.resource.data.tries <= 5 && request.resource.data.at == request.time
+            && (resource.data.tries == 0 || request.time > resource.data.at + duration.value(10, 's')))
+          || (changed().hasOnly(['state', 'guess']) && request.resource.data.state == 'code' && request.resource.data.guess == ''
+            && resource.data.guess != '' && resource.data.guess == get(/databases/$(db)/documents/vault/secret).data.code));
+      allow update: if owner() && (
+          (changed().hasOnly(['state']) && resource.data.state == 'code' && request.resource.data.state == 'paid')
+          || (changed().hasOnly(['state', 'tries', 'guess']) && request.resource.data.state == 'asked' && request.resource.data.tries == 0 && request.resource.data.guess == ''));
+      allow delete: if owner() || (request.auth != null && uid == me() && !existsAfter(/databases/$(db)/documents/users/$(me())));
+    }
+    // The file in parts, and the secret code. Buyers can open the file only after the owner marked their order as paid, and never the code.
+    match /vault/{id} {
+      allow read, write: if owner();
+      allow get: if id != 'secret' && member() && get(/databases/$(db)/documents/orders/$(me())).data.state == 'paid';
+    }
     match /usage/{uid} {
       allow get: if request.auth != null && uid == me();
       allow create, update: if member() && uid == me() && request.resource.data.keys().hasOnly(['day', 'n'])

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { initializeApp } from 'firebase/app';
 import { browserLocalPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { addDoc, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { addDoc, Bytes, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
 import { BACKEND } from '../data/backend';
 import { attachCloud, detachCloud } from './store';
 import { merge3 } from './merge';
@@ -71,7 +71,7 @@ export async function removeAccount(pass: string, first: () => Promise<void>) {
   for (const s of (await getDocs(query(collection(db, 'collab'), where('members', 'array-contains', id)))).docs) await (s.data().owner === id ? deleteDoc(s.ref) : drop({ id: s.id, ...s.data() } as Shared, id));
   for (const b of st.blocked) await unblock(b.uid);
   await detachCloud(); await deleteDoc(doc(db, 'progress', id)); await deleteDoc(doc(db, 'pace', id));
-  if (st.profile) { const b = writeBatch(db); b.delete(doc(db, 'names', st.profile.name.toLowerCase())); b.delete(doc(db, 'users', id)); await b.commit(); }
+  if (st.profile) { const b = writeBatch(db); b.delete(doc(db, 'names', st.profile.name.toLowerCase())); b.delete(doc(db, 'users', id)); b.delete(doc(db, 'orders', id)); await b.commit(); }
   await deleteUser(u);
 }
 
@@ -114,3 +114,38 @@ export const drop = (s: Shared, uid: string) => updateDoc(doc(db, 'collab', s.id
 export const removeShared = (id: string) => deleteDoc(doc(db, 'collab', id));
 // Both people can type at once: my change is put on top of whatever is there now.
 export const saveShared = (id: string, base: string, mine: string) => runTransaction(db, async t => { const r = doc(db, 'collab', id), s = (await t.get(r)).data()!; const code = merge3(base, mine, s.code).slice(0, 20000); if (code !== s.code) t.update(r, { code, by: st.uid, at: serverTimestamp(), rev: s.rev + 1 }); return code; });
+
+// The paid framework. An order goes asked > code > paid, and only the owner can set paid. The file and the code live in `vault`, never in this repository.
+export interface Order { uid: string; name: string; discord: string; state: 'asked' | 'code' | 'paid'; tries: number; at?: any }
+export const TRIES = 5; const PART = 900000, vault = (id: string) => doc(db, 'vault', id), order = (id = st.uid) => doc(db, 'orders', id);
+const hash = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('');
+export const watchOrder = (on: (o: Order | null) => void, no: (e: any) => void) => onSnapshot(order(), s => on(s.exists() ? { ...s.data(), uid: s.id } as Order : null), no);
+export async function askOrder(discord: string) {
+  discord = discord.trim().replace(/^@/, '').toLowerCase(); if (!/^[a-z0-9_.]{2,32}$/.test(discord)) throw new Oops('That does not look like a Discord username. It has 2 to 32 letters, numbers, dots or _.');
+  await setDoc(order(), { name: st.profile!.name, discord, state: 'asked', tries: 0, guess: '', at: serverTimestamp() });
+}
+// A guess is stored and counted first. Only then does the database compare it, so guesses cannot be made for free.
+export async function tryCode(code: string, o: Order) {
+  try { await updateDoc(order(), { guess: code.trim(), tries: o.tries + 1, at: serverTimestamp() }); } catch (e: any) { throw e?.code === 'permission-denied' ? new Oops('Wait 10 seconds between tries.') : e; }
+  try { await updateDoc(order(), { state: 'code', guess: '' }); } catch (e: any) { throw e?.code === 'permission-denied' ? new Oops('That code is not right.') : e; }
+}
+export async function getFramework(on: (p: number) => void) {
+  const i = await getDoc(vault('info')); if (!i.exists()) throw new Oops('The file is not uploaded yet. Tell the seller.');
+  const { name, size, parts, sha } = i.data(), all = new Uint8Array(size); let at = 0; on(0);
+  for (let n = 0; n < parts; n++) { const b: Uint8Array = (await getDoc(vault('part' + n))).data()!.b.toUint8Array(); if (at + b.length > size) break; all.set(b, at); at += b.length; on(at / size); }
+  if (at !== size || await hash(all) !== sha) throw new Oops('The file did not arrive complete. Try again.');
+  const u = URL.createObjectURL(new Blob([all])), a = document.createElement('a'); a.href = u; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+export const watchOrders = (on: (o: Order[]) => void, no: (e: any) => void) => onSnapshot(query(collection(db, 'orders'), orderBy('at', 'desc'), limit(100)), s => on(s.docs.map(d => ({ ...d.data(), uid: d.id }) as Order)), no);
+export const approveOrder = (id: string) => updateDoc(order(id), { state: 'paid' });
+export const resetOrder = (id: string) => updateDoc(order(id), { state: 'asked', tries: 0, guess: '' });
+export const dropOrder = (id: string) => deleteDoc(order(id));
+export const saveCode = (code: string) => setDoc(vault('secret'), { code: code.trim() });
+export const saleInfo = async () => { const [s, i] = await Promise.all([getDoc(vault('secret')), getDoc(vault('info'))]); return { code: s.exists(), file: i.exists() ? i.data() as { name: string; size: number } : null }; };
+export async function putFramework(f: File, on: (p: number) => void) {
+  if (!f.size || f.size > 4e7) throw new Oops('The file must be smaller than 40 MB.');
+  const all = new Uint8Array(await f.arrayBuffer()), parts = Math.ceil(all.length / PART), old = await getDoc(vault('info')); on(0);
+  for (let n = 0; n < parts; n++) { await setDoc(vault('part' + n), { b: Bytes.fromUint8Array(all.slice(n * PART, (n + 1) * PART)) }); on((n + 1) / parts); }
+  await setDoc(vault('info'), { name: f.name, size: all.length, parts, sha: await hash(all) });
+  for (let n = parts; n < (old.data()?.parts || 0); n++) await deleteDoc(vault('part' + n));
+}

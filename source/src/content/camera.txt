@@ -181,12 +181,12 @@ end)
 @bug The mouse is stuck in menus. Set MouseBehavior back to Default while a menu is open.
 @try Add gamepad support with Thumbstick2.
 
-=== camera-shake | Camera shake
+=== camera-shake | Camera shake with weight
 level: 2
-mins: 12
+mins: 14
 demo: fx-shake
 sys: camera
-sum: A single trauma number that turns impacts into smooth, fading shake.
+sum: A rumble that adds up and fades, and a kick that pushes the view in a direction.
 docs: c:Camera, c:RunService, reference/engine/libraries/math
 yt: camera
 df: shake
@@ -194,74 +194,85 @@ gh: camerashaker
 q: Roblox camera shake script
 rel: vfx-impact, camera-fov, vfx-awakening
 ---
-Do not add random jumps to the camera. Keep one number called **trauma**, from 0 to 1. Impacts add to it, and it drains away by itself. The shake strength is trauma **squared**, so small knocks stay subtle and big ones hit hard.
+Good shake has two parts that people often mix up.
 
-Take the movement from `math.noise`, which drifts smoothly, instead of `math.random`, which jitters. Rotation reads better than position: a few degrees are enough.
+**Rumble** says "something big happened". Keep one number from 0 to 1. Hits add to it, time takes it away, and its **square** decides how strong the shake is. That way small knocks stay small and three quick hits feel like a storm.
 
->>> CameraShake | ModuleScript | ReplicatedStorage | Require it from LocalScripts. Any effect can add trauma.
+**Kick** says "and it came from there". Push the view once in a direction and let a spring pull it back. A shot kicks up. A tackle from the left kicks right.
+
+Take rumble from `math.noise`. It wanders smoothly, while `math.random` jumps to a new place each frame and looks like a broken screen. And always offer a slider: shake makes some people feel sick.
+
+>>> CameraShake | ModuleScript | ReplicatedStorage | Only LocalScripts use it. Every player shakes alone.
 local RunService = game:GetService("RunService")
 
 local CameraShake = {}
 
-local MAX_ANGLE = math.rad(4)
-local MAX_ROLL = math.rad(3)
-local FREQUENCY = 18
-local RECOVERY = 1.6 --> Trauma lost per second. Full trauma fades in about 0.6 seconds.
+local MAX_ANGLE = 5 --> In degrees, at full strength.
+local FREQUENCY = 14 --> How fast it wanders. Low feels heavy, high feels nervous.
+local RECOVERY = 1.5 --> How much rumble goes away in a second.
+local STIFFNESS, DAMPING = 160, 18 --> The spring that brings a kick back.
 
-local trauma = 0
-CameraShake.scale = 1 --> Connect this to a setting. Some players get motion sick.
+CameraShake.scale = 1 --> Your settings menu changes this. 0 turns everything off.
+
+local rumble = 0
+local tilt, speed = Vector3.zero, Vector3.zero
 
 --#trauma
 function CameraShake.add(amount: number)
-	trauma = math.min(1, trauma + amount) --> Two hits add up, but never beyond 1.
+	rumble = math.clamp(rumble + amount, 0, 1)
+end
+
+function CameraShake.kick(degrees: Vector3)
+	speed += degrees * STIFFNESS / 10 --> Give the spring a push. It does the rest by itself.
 end
 --#
 
 --#distance
 function CameraShake.addAt(position: Vector3, amount: number, radius: number)
-	local camera = workspace.CurrentCamera
-	local distance = (camera.CFrame.Position - position).Magnitude
-	CameraShake.add(amount * math.max(0, 1 - distance / radius)) --> Far explosions shake less.
+	local distance = (workspace.CurrentCamera.CFrame.Position - position).Magnitude
+	local closeness = math.clamp(1 - distance / radius, 0, 1)
+	CameraShake.add(amount * closeness)
 end
 --#
 
 if RunService:IsClient() then
 	--#apply
-	RunService:BindToRenderStep("CameraShake", Enum.RenderPriority.Camera.Value + 2, function(dt: number) --> After the camera has been placed, so the shake sits on top.
-		if trauma <= 0 then
-			return
-		end
+	RunService:BindToRenderStep("CameraShake", Enum.RenderPriority.Camera.Value + 5, function(dt: number)
+		dt = math.min(dt, 1 / 30) --> After a lag spike, a big step would throw the spring across the room.
 		--#decay
-		trauma = math.max(0, trauma - RECOVERY * dt)
+		rumble = math.max(0, rumble - RECOVERY * dt)
+		speed += (-tilt * STIFFNESS - speed * DAMPING) * dt
+		tilt += speed * dt
 		--#noise
-		local strength = trauma * trauma * CameraShake.scale
-		local t = os.clock() * FREQUENCY
-		local x = math.noise(t, 0) * strength * MAX_ANGLE * 2 --> Different second numbers give three unrelated patterns.
-		local y = math.noise(t, 10) * strength * MAX_ANGLE * 2
-		local z = math.noise(t, 20) * strength * MAX_ROLL * 2
+		local time = os.clock() * FREQUENCY
+		local wander = Vector3.new(math.noise(time, 1), math.noise(time, 2), math.noise(time, 3)) --> Three tracks that never move together.
+		local angle = (wander * rumble ^ 2 * MAX_ANGLE + tilt) * CameraShake.scale
 		--#apply
-		workspace.CurrentCamera.CFrame *= CFrame.Angles(x, y, z)
+		if angle.Magnitude > 0.001 then
+			workspace.CurrentCamera.CFrame *= CFrame.Angles(math.rad(angle.X), math.rad(angle.Y), math.rad(angle.Z)) --> On top of where the camera already is.
+		end
 	end)
 	--#
 end
 
 return CameraShake
 
->>> ShakeOnGoal | LocalScript | StarterPlayer/StarterPlayerScripts | An example of something that causes shake.
+>>> ShakeOnGoal | LocalScript | StarterPlayer/StarterPlayerScripts | Shows how another script asks for shake.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CameraShake = require(ReplicatedStorage:WaitForChild("CameraShake"))
 
 --#event
 local goalScored = ReplicatedStorage:WaitForChild("GoalScored") :: RemoteEvent
 goalScored.OnClientEvent:Connect(function()
-	CameraShake.add(0.6)
+	CameraShake.kick(Vector3.new(2, 0, 0)) --> First a jolt upwards...
+	CameraShake.add(0.6) --> ...then the stadium rumbles.
 end)
 --#
 <<<
-@expect Goals give a firm jolt that settles in under half a second.
-@bug The view drifts away over time: the shake is being added to a camera that you also control and never reset. Apply it after the camera script sets the CFrame, as here.
-@bug Constant shake makes players ill. Keep it for moments that matter and offer a slider.
-@try Add a directional kick: push the camera away from the hit for two frames before the shake.
+@expect A goal jolts the view up, rumbles for a moment and settles exactly where it was.
+@bug The view slowly turns away. Your own camera script adds to the old CFrame, so the shake stays in it. Set the camera's CFrame fresh each frame.
+@bug Nothing shakes. A later script writes the camera again. Give the shake a higher priority number.
+@try Kick away from the player who tackled you, using the direction between you.
 
 === camera-fov | Zoom and field of view
 level: 2

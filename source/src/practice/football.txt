@@ -197,3 +197,147 @@ Return early if `celebrating` is true.
 ? score.Red => 1 | Three touches, one goal
 > advance(6) onGoal("Blue")
 ? score.Blue => 1 | The next goal counts again
+
+=== football-curve
+A curve should fade out. Finish `bend(started, now, seconds, strength)`: full strength at the start, half at half time, and 0 when the time is over.
+--- start
+local function bend(started, now, seconds, strength)
+	return strength
+end
+--- answer
+local function bend(started, now, seconds, strength)
+	local left = 1 - (now - started) / seconds
+	return strength * math.clamp(left, 0, 1)
+end
+--- hints
+`(now - started) / seconds` goes from 0 to 1 while the curve runs.
+Turn it around with `1 - ...` and keep it between 0 and 1 with `math.clamp`.
+--- tests
+? bend(10, 10, 2, 80) => 80 | Full strength at the start
+? bend(10, 11, 2, 80) => 40 | Half after half the time
+? bend(10, 12, 2, 80) => 0 | Nothing at the end
+? bend(10, 50, 2, 80) => 0 | Never pushes the other way
+=== football-headers
+Count juggling. `touch(now)` returns the number of headers in a row. If more than 3 seconds have passed since the last one, start again at 1.
+--- start
+local count, last = 0, -100
+
+local function touch(now)
+
+end
+--- answer
+local count, last = 0, -100
+
+local function touch(now)
+	if now - last > 3 then
+		count = 0
+	end
+	count += 1
+	last = now
+	return count
+end
+--- hints
+Compare `now - last` with 3 before you add one.
+Remember the time of this touch in `last`.
+--- tests
+? touch(1) => 1 | The first header
+? touch(2.5) => 2 | Two in a row
+? touch(5) => 3 | Still in time
+? touch(9) => 1 | Too slow, start again
+=== football-roles
+Give out positions. `take(name, spot)` returns true and stores the player if the spot is free. A player who takes a new spot gives up the old one.
+--- start
+local spots = {}
+
+local function take(name, spot)
+	spots[spot] = name
+	return true
+end
+--- answer
+local spots = {}
+
+local function take(name, spot)
+	if spots[spot] then
+		return false
+	end
+	for other, owner in spots do
+		if owner == name then
+			spots[other] = nil
+		end
+	end
+	spots[spot] = name
+	return true
+end
+--- hints
+Return false first if `spots[spot]` already has a name.
+Loop over `spots` and set the player's old spot to nil.
+--- tests
+? take("Rin", "Keeper") => true | A free spot
+? take("Isagi", "Keeper") => false | Already taken
+? take("Rin", "Striker") => true | Rin switches
+? take("Isagi", "Keeper") => true | The old spot is free again
+? spots.Striker => "Rin" | Rin is still the striker
+=== football-keeper
+Keepers have bigger hands, but only in their own area. Return the reach: 7.5 for a keeper inside the area, otherwise 5.
+--- start
+local function reach(position, inArea)
+	return 5
+end
+--- answer
+local function reach(position, inArea)
+	if position == "Keeper" and inArea then
+		return 7.5
+	end
+	return 5
+end
+--- hints
+Both things have to be true, so join them with `and`.
+--- tests
+? reach("Keeper", true) => 7.5 | At home
+? reach("Keeper", false) => 5 | Outside the area
+? reach("Striker", true) => 5 | Not a keeper
+=== football-ai-keeper
+Where will the shot cross the line? The ball is `distance` away from the line and at `x` along it. It comes closer at `speed` and moves sideways at `sideways`. The keeper cannot leave the goal, so keep the answer between -10 and 10.
+--- start
+local function crossing(distance, x, speed, sideways)
+	return x
+end
+--- answer
+local function crossing(distance, x, speed, sideways)
+	local seconds = distance / speed
+	return math.clamp(x + sideways * seconds, -10, 10)
+end
+--- hints
+Time is distance divided by speed.
+In that time the ball moves `sideways * seconds` along the line.
+--- tests
+? crossing(40, 0, 80, 0) => 0 | Straight at the middle
+? crossing(40, 2, 80, 8) => 6 | Moves 4 studs in half a second
+? crossing(40, 0, 80, 100) => 10 | Going wide, so stay at the post
+=== football-replay
+Keep only the last scene. `tape` is a list of ball positions, and the goal is at the end. Walk backwards until the ball jumps more than 30, and return a new list from there to the end.
+--- start
+local function lastScene(tape)
+	return tape
+end
+--- answer
+local function lastScene(tape)
+	local first = #tape
+	while first > 1 and math.abs(tape[first] - tape[first - 1]) <= 30 do
+		first -= 1
+	end
+	local scene = {}
+	for i = first, #tape do
+		table.insert(scene, tape[i])
+	end
+	return scene
+end
+--- hints
+Start with `local first = #tape` and make it smaller in a while loop.
+Stop when `math.abs(tape[first] - tape[first - 1])` is more than 30.
+--- tests
+> scene = lastScene({ 500, 505, 0, 20, 45, 70 })
+? #scene => 4 | The jump from 505 to 0 ends the scene
+? scene[1] => 0 | Starts after the jump
+? scene[4] => 70 | Ends with the goal
+? #lastScene({ 1, 2, 3 }) => 3 | No jump, keep everything

@@ -399,9 +399,9 @@ need: ModuleScripts, RemoteEvents, UI basics
 ---
 You will finish with a framework where a new skill is one new file.
 @step Add SkillDefinitions, Cooldowns and Energy to ReplicatedStorage.
-@step In ServerStorage, create a folder named Skills. Add MeteorShotTest inside it and rename it to MeteorShot. It works without a ball.
+@step In ServerStorage, create a folder named Skills. Add RocketShotTest inside it and rename it to RocketShot. It works without a ball.
 @step Add SkillServer to ServerScriptService and SkillInput to StarterPlayerScripts. Press 1.
-@step In StarterGui, create a ScreenGui named SkillGui with a Frame named MeteorShot. Inside it, add a dark Frame named Shade and a TextLabel named Time.
+@step In StarterGui, create a ScreenGui named SkillGui with a Frame named RocketShot. Inside it, add a dark Frame named Shade and a TextLabel named Time.
 @step Add SkillBar as a LocalScript inside SkillGui.
 @step Write a second skill by copying the module, and add it to SkillDefinitions.
 >>> @combat-skills/SkillDefinitions
@@ -409,12 +409,12 @@ You will finish with a framework where a new skill is one new file.
 >>> @combat-cooldowns/Energy
 >>> @combat-skills/SkillServer
 >>> @combat-skills/SkillInput
->>> MeteorShotTest | ModuleScript | ServerStorage/Skills | A simple skill that throws a glowing ball. Rename it to MeteorShot.
+>>> RocketShotTest | ModuleScript | ServerStorage/Skills | A simple skill that throws a glowing ball. Rename it to RocketShot.
 local Debris = game:GetService("Debris")
 
-local MeteorShot = {}
+local RocketShot = {}
 
-function MeteorShot.execute(_player: Player, character: Model, aim: Vector3)
+function RocketShot.execute(_player: Player, character: Model, aim: Vector3)
 	local root = character.PrimaryPart
 	if not root then
 		return
@@ -430,7 +430,7 @@ function MeteorShot.execute(_player: Player, character: Model, aim: Vector3)
 	Debris:AddItem(meteor, 4) --> Removes itself after four seconds.
 end
 
-return MeteorShot
+return RocketShot
 <<<
 >>> @ui-cooldown/SkillBar
 @expect Press 1: a short wind-up, a glowing meteor, and a ten-second countdown on the icon.

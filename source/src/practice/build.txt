@@ -414,3 +414,56 @@ Take each pet's weight away in turn. The pet that brings it below 0 is the one.
 ? hatch(0.69) => "Common" | Still common
 ? hatch(0.8) => "Rare" | Rare
 ? hatch(0.97) => "Legendary" | Legendary
+
+=== systems-architecture
+Start the services in the right order. Return a list of names: the highest priority first, and names in alphabetical order when the priority is the same.
+--- start
+local function order(services)
+	local names = {}
+	for name in services do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	return names
+end
+--- answer
+local function order(services)
+	local names = {}
+	for name in services do
+		table.insert(names, name)
+	end
+	table.sort(names, function(a, b)
+		if services[a] ~= services[b] then
+			return services[a] > services[b]
+		end
+		return a < b
+	end)
+	return names
+end
+--- hints
+Give `table.sort` a function that returns true when `a` belongs before `b`.
+Compare the priorities first. Only when they are equal, compare the names.
+--- tests
+> list = order({ Goals = 0, Data = 10, Ball = 0, Score = 5 })
+? table.concat(list, " ") => "Data Score Ball Goals" | Priority first, then the alphabet
+=== systems-config
+Read a number with a safe fallback. Return the override only if there is one and it has the same type as the default.
+--- start
+local function setting(default, override)
+	return override
+end
+--- answer
+local function setting(default, override)
+	if override ~= nil and type(override) == type(default) then
+		return override
+	end
+	return default
+end
+--- hints
+Check `override ~= nil` first, because `false` is a real value.
+Compare the types with `type(a) == type(b)`.
+--- tests
+? setting(60, 80) => 80 | A new number
+? setting(60, nil) => 60 | No override
+? setting(60, "fast") => 60 | The wrong type is ignored
+? setting(true, false) => false | Switched off on purpose

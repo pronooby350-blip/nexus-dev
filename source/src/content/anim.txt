@@ -143,71 +143,106 @@ return AnimationSet
 @bug `track.Length` is 0 right after loading, because the asset has not arrived yet. Wait until it is above 0.
 @try Play a wave with priority Action over a run, and check that the legs keep running.
 
-=== anim-events | Animation markers and events
+=== anim-events | Letting the animation call your code
 level: 2
-mins: 10
+mins: 12
 demo: hit
-sum: Fire code at the exact frame the fist lands.
+sum: Named markers on the timeline, a backup for when they are missing, and one place to clean up.
 docs: animation/events, c:AnimationTrack
 yt: anim
 df: markers
 q: Roblox animation events GetMarkerReachedSignal
 rel: anim-tracks, combat-hitbox, vfx-dash
 ---
-Guessing "0.12 seconds after the start" breaks as soon as you change the animation. A **marker** is a named point that you place on the timeline in the Animation Editor (Edit, then Animation Events). In code you connect to that name.
+"Play the kick sound after 0.3 seconds" works until you change the animation. Then you hunt for that number in five scripts.
 
-Use markers for footsteps, swing trails, sounds and the kick moment. For damage, the server must not rely on a client's marker. Give the server its own timing and treat the marker as visual.
+Put a **marker** on the animation's timeline instead, on the exact frame where the foot meets the ball, and name it `Hit`. Your code waits for that name. Move the marker and everything moves with it.
 
->>> FootstepAndSwing | LocalScript | StarterPlayer/StarterCharacterScripts | Sounds and visuals follow the animation on your own screen.
+Markers can go missing: you forgot to publish, or the animation did not load on somebody's phone. So use a **backup time**. Whichever comes first wins, and it runs only once.
+
+The server should not trust a marker from a client. Use markers for sound, shake and effects, and let the server keep its own time for anything that counts.
+
+>>> MarkerOnce | ModuleScript | ReplicatedStorage | Used by every move that waits for a moment in its animation.
+local MarkerOnce = {}
+
+function MarkerOnce.wait(track: AnimationTrack, name: string, backup: number, action: () -> ()): () -> ()
+	local finished = false
+	local connections: { RBXScriptConnection } = {}
+
+	local function close()
+		finished = true
+		for _, connection in connections do
+			connection:Disconnect()
+		end
+	end
+
+	local function run()
+		if finished then
+			return
+		end
+		close() --> Close first. If action causes an error, it still cannot run twice.
+		action()
+	end
+
+	table.insert(connections, track:GetMarkerReachedSignal(name):Connect(run))
+	task.delay(backup, run) --> Only does something if the marker never came.
+	return close --> Call this when the move is interrupted.
+end
+
+return MarkerOnce
+
+>>> KickAnimation | LocalScript | StarterPlayer/StarterCharacterScripts | Press K to try it. Sound and effects belong on your own screen.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local MarkerOnce = require(ReplicatedStorage:WaitForChild("MarkerOnce"))
+
 local humanoid = (script.Parent :: Model):WaitForChild("Humanoid") :: Humanoid
 local animator = humanoid:WaitForChild("Animator") :: Animator
 
 local animation = Instance.new("Animation")
-animation.AnimationId = "rbxassetid://0" --> A kick of yours with markers named TrailOn, Contact and TrailOff.
-local kick = animator:LoadAnimation(animation)
-kick.Priority = Enum.AnimationPriority.Action
+animation.AnimationId = "rbxassetid://0" --> Your kick, with a marker named Hit.
+local track = animator:LoadAnimation(animation) --> Load once and play many times.
+track.Priority = Enum.AnimationPriority.Action
 
-kick:GetMarkerReachedSignal("TrailOn"):Connect(function() --> Connect once, just after loading, and it works for every play.
-	print("start the leg trail")
+local connection = UserInputService.InputBegan:Connect(function(input, busy)
+	if busy or input.KeyCode ~= Enum.KeyCode.K or track.IsPlaying then
+		return
+	end
+	track:Play(0.05)
+	local cancel = MarkerOnce.wait(track, "Hit", 0.4, function()
+		print("Boot meets ball: sound, dust and shake go here")
+	end)
+	humanoid.Died:Once(cancel)
 end)
-kick:GetMarkerReachedSignal("Contact"):Connect(function(parameter: string) --> The text you typed on the marker arrives here.
-	print("play kick sound", parameter)
+script.Destroying:Once(function()
+	connection:Disconnect()
 end)
-kick:GetMarkerReachedSignal("TrailOff"):Connect(function()
-	print("stop the leg trail")
-end)
-kick.Stopped:Connect(function() --> Also runs when the animation is cancelled, so the trail can never get stuck on.
-	print("clean up")
-end)
-
-kick:Play()
 <<<
-@expect Three messages in time with the animation, then the clean-up.
-@bug Markers never fire: you forgot to publish again after adding them.
-@bug Connecting inside the function that plays the animation adds another listener on each kick.
-@try Add footstep markers to a run cycle, and choose the sound from `humanoid.FloorMaterial`.
+@expect Press K. The message comes on the marker, or after 0.4 seconds if there is none, and always exactly once.
+@bug The marker never fires. Publish the animation again after you add it.
+@bug The message comes two or three times. Something connects again on each key press and never disconnects.
+@try Add a marker `Zoom` before the hit and narrow the camera's field of view there.
 
-=== anim-state | State-based animation and custom movement sets
+=== anim-state | An animation controller
 level: 3
-mins: 15
+mins: 18
 demo: anim-blend
 sys: animation
-sum: Replace idle, walk and run, and switch between sets such as "with ball".
+sum: One script that looks at what the body does and picks the right animation.
 docs: animation/using, animation/graph-editor, characters/adaptive-animation, c:Humanoid
 yt: anim
 df: animation
 q: Roblox custom walk run idle animation script
 rel: movement-state, anim-tracks, movement-directional
 ---
-**The easy way:** each character has a LocalScript named Animate that holds the default IDs. Change those IDs on the server when the character spawns and you have custom idle, walk, jump and fall animations with no other code.
+If the sprint script plays "run", the jump script plays "jump" and the ball script plays "dribble", they soon fight over the same legs. Give the job to **one** script.
 
-**The full way:** write a controller. It reads speed and state each frame and picks the right track. That is what you need when a player with the ball should run differently, or when an injured one should limp.
+This controller never asks which key you pressed. It looks at the body: is it on the ground, how fast is it, is there a ball? From that it names a state, and each state has one animation. Everything else follows by itself, even when you are pushed or fall off a ledge.
 
-Match the playing speed to the real speed, or the feet will slide.
+Two touches make it look finished. **Blend** the old animation out while the new one comes in. And **match the speed** of the legs to the speed of the body, or the feet skate.
 
-Roblox also has a visual option, the Animation Graph editor. Look at it before you write a big system.
-
->>> LocomotionController | LocalScript | StarterPlayer/StarterCharacterScripts | Delete or disable the default Animate script if this should fully replace it.
+>>> AnimationController | LocalScript | StarterPlayer/StarterCharacterScripts | Takes the place of the default Animate script.
 local RunService = game:GetService("RunService")
 
 local character = script.Parent :: Model
@@ -215,67 +250,69 @@ local humanoid = character:WaitForChild("Humanoid") :: Humanoid
 local root = character:WaitForChild("HumanoidRootPart") :: BasePart
 local animator = humanoid:WaitForChild("Animator") :: Animator
 
+local BLEND = 0.15
+
 --#map
-local SETS = { --> Replace each 0 with an animation of yours. Speed is how fast that cycle looks right.
-	Normal = {
-		Idle = { id = "rbxassetid://0", speed = 0 },
-		Walk = { id = "rbxassetid://0", speed = 16 },
-		Run = { id = "rbxassetid://0", speed = 26 },
-	},
-	Ball = {
-		Idle = { id = "rbxassetid://0", speed = 0 },
-		Walk = { id = "rbxassetid://0", speed = 14 },
-		Run = { id = "rbxassetid://0", speed = 24 },
-	},
+type Entry = { id: string, pace: number } --> pace is the walking speed at which the legs look right. 0 means it does not matter.
+local ANIMATIONS: { [string]: Entry } = {
+	Stand = { id = "rbxassetid://0", pace = 0 },
+	Jog = { id = "rbxassetid://0", pace = 16 },
+	Sprint = { id = "rbxassetid://0", pace = 26 },
+	Dribble = { id = "rbxassetid://0", pace = 18 },
+	Fall = { id = "rbxassetid://0", pace = 0 },
 }
 --#
 
 --#load
-type Clip = { track: AnimationTrack, speed: number }
-local clips: { [string]: { [string]: Clip } } = {}
-for setName, set in SETS do
-	clips[setName] = {}
-	for name, info in set do
-		local animation = Instance.new("Animation")
-		animation.AnimationId = info.id
-		local track = animator:LoadAnimation(animation)
-		--#priority
-		track.Priority = if name == "Idle" then Enum.AnimationPriority.Idle else Enum.AnimationPriority.Movement
-		--#load
-		track.Looped = true
-		clips[setName][name] = { track = track, speed = info.speed }
-	end
+local tracks: { [string]: AnimationTrack } = {}
+for name, entry in ANIMATIONS do
+	local animation = Instance.new("Animation")
+	animation.AnimationId = entry.id
+	local track = animator:LoadAnimation(animation)
+	track.Looped = true
+	--#priority
+	track.Priority = if entry.pace == 0 then Enum.AnimationPriority.Idle else Enum.AnimationPriority.Movement --> Kicks and tackles use Action, so they always win.
+	--#load
+	tracks[name] = track
 end
 --#
+
+local sprinting = false
 
 --#state
-local function pick(speed: number): string
-	if speed < 1 then
-		return "Idle"
+local function chooseState(speed: number): string
+	if humanoid.FloorMaterial == Enum.Material.Air then
+		return "Fall"
+	elseif speed < 1 then
+		return "Stand"
+	elseif root:FindFirstChild("BallJoint") then --> The possession lesson adds this joint while you carry the ball.
+		return "Dribble"
 	end
-	return if speed < 20 then "Walk" else "Run"
+	sprinting = speed > (if sprinting then 19 else 22) --> Start at 22, stop at 19. With one limit it would flicker.
+	return if sprinting then "Sprint" else "Jog"
 end
 --#
 
-local current: Clip? = nil
-
-local connection = RunService.Heartbeat:Connect(function()
+local state = ""
+local connection = RunService.PreAnimation:Connect(function()
 	local velocity = root.AssemblyLinearVelocity
 	local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-	local setName = if root:FindFirstChild("BallJoint") then "Ball" else "Normal" --> The joint from the possession lesson tells us who has the ball.
+	local nextState = chooseState(speed)
+
 	--#blend
-	local clip = clips[setName][pick(speed)]
-	if clip ~= current then
-		if current then
-			current.track:Stop(0.2) --> Fading one out while the other fades in is the blend.
+	if nextState ~= state then
+		if tracks[state] then
+			tracks[state]:Stop(BLEND)
 		end
-		clip.track:Play(0.2)
-		current = clip
+		tracks[nextState]:Play(BLEND)
+		state = nextState
 	end
 	--#
+
 	--#sync
-	if clip.speed > 0 then
-		clip.track:AdjustSpeed(speed / clip.speed) --> Faster feet for a faster body, so they do not slide.
+	local pace = ANIMATIONS[state].pace
+	if pace > 0 then
+		tracks[state]:AdjustSpeed(speed / pace)
 	end
 	--#
 end)
@@ -284,116 +321,158 @@ humanoid.Died:Once(function()
 	connection:Disconnect()
 end)
 <<<
-@expect Idle, walk and run blend smoothly, and a separate set takes over while you have the ball.
-@bug Your animations and the default ones mix. Remove the default Animate script by adding your own empty LocalScript with the same name to StarterCharacterScripts.
-@bug Flickering between Walk and Run at the limit. Use two limits: start running at 20, stop at 18.
-@try Add a Fall clip when FloorMaterial is Air.
+@expect Stand, jog, sprint, dribble and fall blend into each other without any other script asking for it.
+@bug Two animations play at once. The default Animate script is still there. Put an empty LocalScript named Animate into StarterCharacterScripts.
+@bug The legs race while the character is pushed. Limit the speed you pass to AdjustSpeed.
+@try Add a second table with animations for each character style, and choose it with an attribute.
 
-=== anim-combat | Skill, combat and football animations
+=== anim-combat | Moves with rhythm
 level: 3
-mins: 13
+mins: 15
 demo: hit
-sum: Structure an attack into start-up, active and recovery, and let some of it be cancelled.
+sum: Wind-up, contact and recovery as data, with a buffer that forgives early presses.
 docs: animation/curve-editor, animation/events, c:AnimationTrack
 yt: anim
 df: animation
 q: Roblox combat animation tutorial M1 combo
 rel: anim-events, combat-hitbox, football-shooting
 ---
-Every attack has three parts. **Start-up** is the warning. **Active** is when it can hit. **Recovery** is the price of missing. Players learn to read the first and punish the last.
+Every good move, from a jab to a bicycle kick, has the same three beats.
 
-- A light punch: 0.12 s start-up, 0.1 s active, 0.2 s recovery.
-- A heavy kick: 0.35 s, 0.15 s, 0.5 s.
-- A power shot: plant the foot, swing back, hold for a frame, strike, long follow-through.
+- **Wind-up** warns the opponent. The stronger the move, the longer it is.
+- **Contact** is the short time in which it can hit.
+- **Recovery** is what you pay when it misses.
 
-**Cancelling** means leaving the recovery early for certain actions, such as a dash or the next hit of a combo. It is what makes combat flow. Decide it on purpose, with a window per move.
+Keep those numbers in one table. The animation, the hitbox and the sound all read the same table, so they cannot drift apart.
 
-**Hit-stop** freezes both animations for 0.05 to 0.1 seconds on contact. It costs almost nothing and makes hits feel twice as strong.
+Then help the player with a **buffer**. People press the next button a little early, always. Remember the press for a fifth of a second and use it as soon as the current move allows it. Players will not notice it. They will only say that your game feels good.
 
->>> AttackTiming | ModuleScript | ReplicatedStorage | The client animates with it, and the server times hits with the same numbers.
-export type Move = { startup: number, active: number, recovery: number, cancel: { string } }
+>>> MoveClock | ModuleScript | ReplicatedStorage | Plain numbers without parts or players, so it is easy to test.
+export type Move = { windup: number, contact: number, recovery: number, next: { string } }
+export type Clock = { move: string?, started: number, wanted: string?, wantedAt: number }
 
-local AttackTiming = {}
+local MoveClock = {}
 
-AttackTiming.moves = {
-	Light = { startup = 0.12, active = 0.1, recovery = 0.2, cancel = { "Light", "Dash" } },
-	Heavy = { startup = 0.35, active = 0.15, recovery = 0.5, cancel = {} }, --> Heavy commits you completely.
+MoveClock.BUFFER = 0.2
+
+MoveClock.moves = {
+	Jab = { windup = 0.1, contact = 0.08, recovery = 0.22, next = { "Jab", "Hook" } },
+	Hook = { windup = 0.25, contact = 0.12, recovery = 0.4, next = {} }, --> An empty list: you have to sit through the recovery.
+	Volley = { windup = 0.3, contact = 0.1, recovery = 0.55, next = {} },
 } :: { [string]: Move }
 
-function AttackTiming.phase(name: string, elapsed: number): string
-	local move = AttackTiming.moves[name]
-	if elapsed < move.startup then
-		return "Startup"
-	elseif elapsed < move.startup + move.active then
-		return "Active"
-	elseif elapsed < move.startup + move.active + move.recovery then
+function MoveClock.new(): Clock
+	return { move = nil, started = 0, wanted = nil, wantedAt = 0 }
+end
+
+function MoveClock.beat(clock: Clock, now: number): string
+	local move = clock.move and MoveClock.moves[clock.move]
+	if not move then
+		return "Free"
+	end
+	local passed = now - clock.started
+	if passed < move.windup then
+		return "Windup"
+	elseif passed < move.windup + move.contact then
+		return "Contact"
+	elseif passed < move.windup + move.contact + move.recovery then
 		return "Recovery"
 	end
-	return "Done"
+	return "Free"
 end
 
-function AttackTiming.canCancel(name: string, elapsed: number, into: string): boolean
-	local phase = AttackTiming.phase(name, elapsed)
-	return phase == "Done" or (phase == "Recovery" and table.find(AttackTiming.moves[name].cancel, into) ~= nil)
+local function mayStart(clock: Clock, name: string, now: number): boolean
+	local beat = MoveClock.beat(clock, now)
+	if beat == "Free" then
+		return true
+	end
+	local move = clock.move and MoveClock.moves[clock.move]
+	return beat == "Recovery" and move ~= nil and table.find(move.next, name) ~= nil --> A combo: the next move cuts the recovery short.
 end
 
-function AttackTiming.hitStop(track: AnimationTrack, seconds: number)
-	track:AdjustSpeed(0) --> Freeze on the pose of impact...
-	task.delay(seconds, function()
-		track:AdjustSpeed(1) --> ...and carry on.
-	end)
+function MoveClock.press(clock: Clock, name: string, now: number)
+	clock.wanted, clock.wantedAt = name, now
 end
 
-return AttackTiming
+function MoveClock.step(clock: Clock, now: number): string?
+	local wanted = clock.wanted
+	if not wanted then
+		return nil
+	end
+	if now - clock.wantedAt > MoveClock.BUFFER then
+		clock.wanted = nil --> Too old. An attack that comes late feels like a ghost.
+		return nil
+	end
+	if mayStart(clock, wanted, now) then
+		clock.move, clock.started, clock.wanted = wanted, now, nil
+		return wanted --> Play this animation now.
+	end
+	return nil
+end
+
+return MoveClock
 <<<
-@expect `canCancel("Light", 0.3, "Dash")` is true and `canCancel("Heavy", 0.6, "Dash")` is false.
-@bug The animation and the hitbox drift apart after a change. Keep the numbers here, and adjust the track's speed so that it fits them.
-@try Make a four-hit string where only the third hit can be cancelled into a skill.
+@expect Call `press` when a key goes down and `step` every frame. A Jab pressed slightly too early starts the moment the last one allows it.
+@bug The animation is longer than the move. Set its speed with `track:AdjustSpeed(track.Length / total)`, where total is all three beats together.
+@bug Attacks come out long after you pressed. The buffer is too long. Stay near 0.2 seconds.
+@try Freeze the animation for 0.06 seconds on contact with `AdjustSpeed(0)`. This is called hit-stop.
 
-=== anim-replication | Replication and synchronisation
+=== anim-replication | Animations for two
 level: 3
-mins: 11
+mins: 13
 demo: anim-blend
-sum: Who sees what, when, and how to line two characters up exactly.
+sum: What other players see, and how two characters start together on every screen.
 docs: c:Animator, animation/using, physics/network-ownership
 yt: anim
 df: replicate
 q: Roblox animation replication client server
 rel: anim-tracks, movement-validation, combat-skills
 ---
-Animations that a player's client plays on **their own** character, through an Animator that the server created, are shown to everybody. That is the best way for player animations: instant for them, automatic for others.
+Good news first. When you play an animation on **your own** character in a LocalScript, everyone sees it, and you see it without any delay. Most of the time there is nothing more to do.
 
-- NPCs belong to the server: play their animations there.
-- Animations that one client plays on **someone else's** character are seen only by that client.
-- A track's exact position is not copied. Other players see it a little late.
+- Computer characters: play it on the **server**.
+- Somebody else's character, from your client: only **you** see it.
+- Everyone gets it at a slightly different time.
 
-For moves that involve two characters (a grab, a celebration together), send a start time a moment in the future. Everyone waits for that same moment and starts both tracks at once.
+That last point hurts when two characters have to touch, as in a throw, a grab or a team celebration. The trick is an **appointment**. The server picks a moment slightly in the future and tells everybody. All clients wait for that same moment. Whoever gets the message late skips ahead.
 
->>> PairedServer | Script | ServerScriptService | Only the server decides when a paired move starts. Call play from your grab or celebration.
+>>> DuetServer | ModuleScript | ServerScriptService | The server places the two characters and picks the moment.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AHEAD = 0.2 --> Long enough for the message to reach nearly everyone.
 
 local remote = Instance.new("RemoteEvent")
-remote.Name = "PlayPaired"
+remote.Name = "Duet"
 remote.Parent = ReplicatedStorage
 
-local function play(first: Model, second: Model, firstId: string, secondId: string)
-	local startAt = workspace:GetServerTimeNow() + 0.15 --> Far enough ahead for the message to reach everyone.
-	remote:FireAllClients(first, second, firstId, secondId, startAt)
+local DuetServer = {}
+
+function DuetServer.start(leader: Model, partner: Model, name: string, distance: number, seconds: number)
+	local a, b = leader.PrimaryPart, partner.PrimaryPart
+	if not a or not b then
+		return
+	end
+	a.Anchored, b.Anchored = true, true --> Nobody may walk off in the middle of it.
+	partner:PivotTo(a.CFrame * CFrame.new(0, 0, -distance) * CFrame.Angles(0, math.pi, 0)) --> In front of the leader, and turned to face them.
+	remote:FireAllClients(leader, partner, name, workspace:GetServerTimeNow() + AHEAD)
+	task.delay(AHEAD + seconds, function()
+		a.Anchored, b.Anchored = false, false
+	end)
 end
 
--- Test: two rigs named RigA and RigB in Workspace. Put in your own animation IDs.
-task.wait(6)
-local a, b = workspace:FindFirstChild("RigA"), workspace:FindFirstChild("RigB")
-if a and b and a:IsA("Model") and b:IsA("Model") then
-	play(a, b, "rbxassetid://0", "rbxassetid://0")
-end
+return DuetServer
 
->>> PairedAnimation | LocalScript | StarterPlayer/StarterPlayerScripts | Every client plays both halves itself, starting at the same moment.
+>>> DuetClient | LocalScript | StarterPlayer/StarterPlayerScripts | Every client plays both halves itself.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local remote = ReplicatedStorage:WaitForChild("PlayPaired") :: RemoteEvent --> The server sends: two models, two IDs, and a time about 0.15 seconds ahead.
 
-local function load(model: Model, id: string): AnimationTrack?
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
+local remote = ReplicatedStorage:WaitForChild("Duet") :: RemoteEvent
+
+local DUETS: { [string]: { leader: string, partner: string } } = {
+	HighFive = { leader = "rbxassetid://0", partner = "rbxassetid://0" }, --> Two animations, made together in the same file.
+}
+
+local function load(character: Model, id: string): AnimationTrack?
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
 	if not animator then
 		return nil
@@ -405,23 +484,24 @@ local function load(model: Model, id: string): AnimationTrack?
 	return track
 end
 
-remote.OnClientEvent:Connect(function(a: Model, b: Model, idA: string, idB: string, startAt: number)
-	local first, second = load(a, idA), load(b, idB)
-	local delay = startAt - workspace:GetServerTimeNow()
-	if delay > 0 then
-		task.wait(delay)
+remote.OnClientEvent:Connect(function(leader: Model?, partner: Model?, name: string, startsAt: number)
+	local duet = DUETS[name]
+	if not duet or not leader or not partner then
+		return --> A character can be nil when it is too far away to be loaded here.
 	end
-	local late = math.max(0, workspace:GetServerTimeNow() - startAt)
+	local first, second = load(leader, duet.leader), load(partner, duet.partner)
+	task.wait(math.max(0, startsAt - workspace:GetServerTimeNow()))
+	local late = math.max(0, workspace:GetServerTimeNow() - startsAt)
 	for _, track in { first, second } do
 		track:Play(0)
-		track.TimePosition = late --> Arrived late? Jump forward, so both halves still line up.
+		track.TimePosition = late --> Both halves jump to the same point, so the hands still meet.
 	end
 end)
 <<<
-@expect Both characters move together on every screen, even on a poor connection.
-@bug Only you can see your animation: the Animator was created in a LocalScript. Let the server create it, as it does for normal characters.
-@bug Anchor both roots and place them at a fixed distance on the server first, or the hands will miss each other.
-@try Build a high-five that two players can start together.
+@expect `DuetServer.start(a, b, "HighFive", 3, 1.5)` makes both characters start together on every screen.
+@bug The hands miss each other. Make both animations at the same distance that you pass to `start`.
+@bug Only you see your own animation: a LocalScript created the Animator. The server has to create it.
+@try Add a celebration that a team-mate can join by standing close.
 
 === anim-procedural | Procedural animation and inverse kinematics
 level: 4

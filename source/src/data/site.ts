@@ -2,8 +2,8 @@ export interface Category { id: string; title: string; art: string; sum: string;
 export const categories: Category[] = [
   { id: 'luau', title: 'Luau fundamentals', art: 'luau', icon: 'Braces', sum: 'The language of Roblox, from your first variable to secure, saved, fast code.' },
   { id: 'movement', title: 'Movement', art: 'movement', icon: 'Wind', sum: 'Sprint, dash, slide, vault and wall run, with controls that feel instant.' },
-  { id: 'football', title: 'Football', art: 'football', icon: 'CircleDot', sum: 'A ball that behaves: possession, shooting, tackling and goals.' },
-  { id: 'combat', title: 'Combat and skills', art: 'combat', icon: 'Swords', sum: 'Hitboxes, damage, stun, blocking, skills and awakenings.' },
+  { id: 'football', title: 'Football', art: 'football', icon: 'CircleDot', sum: 'Possession, curve shots, tackles, headers, goalkeepers and goal replays.' },
+  { id: 'combat', title: 'Combat and skills', art: 'combat', icon: 'Swords', sum: 'Hitboxes, stun, skills, awakenings, matches and how to organise a whole game.' },
   { id: 'vfx', title: 'VFX and screen effects', art: 'vfx', icon: 'Sparkles', sum: 'Auras, impacts, shockwaves and lightning that stay fast on phones.' },
   { id: 'anim', title: 'Animation', art: 'animation', icon: 'PersonStanding', sum: 'Make, load, blend and synchronise animations.' },
   { id: 'ui', title: 'Interface design', art: 'ui', icon: 'LayoutDashboard', sum: 'Menus, bars and scoreboards that fit every screen.' },
@@ -28,8 +28,8 @@ export const paths: Path[] = [
   { id: 'zero', title: 'Zero to first game', art: 'luau', sum: 'No experience needed. Ends with a sprint system that you wrote.', steps: ['luau-what-is', 'luau-variables', 'luau-data-types', 'luau-functions', 'luau-conditions', 'luau-loops', 'luau-tables', 'luau-events', 'luau-services', 'luau-client-server', 'luau-remote-events', 'luau-debugging', 'movement-basics', 'project-sprint'] },
   { id: 'luau', title: 'Luau from start to finish', art: 'mentor', sum: 'The whole language, for any kind of game.', steps: ['luau-what-is', 'luau-variables', 'luau-data-types', 'luau-strings', 'luau-functions', 'luau-scope', 'luau-tables', 'luau-loops', 'luau-numbers', 'luau-conditions', 'luau-logic', 'luau-returns', 'luau-table-tools', 'luau-nested', 'luau-closures', 'luau-recursion', 'luau-timing', 'luau-patterns', 'luau-oop', 'luau-metatables', 'luau-types', 'luau-errors'] },
   { id: 'mover', title: 'Movement specialist', art: 'movement', sum: 'Fluid movement with fair, checked physics.', steps: ['movement-basics', 'movement-input', 'movement-sprint', 'movement-dash', 'movement-air', 'movement-slide', 'movement-raycast', 'movement-wallrun', 'movement-vault', 'movement-state', 'movement-validation', 'project-dash'] },
-  { id: 'football', title: 'Football game developer', art: 'football', sum: 'From a bouncing ball to a full match.', steps: ['football-ball', 'football-possession', 'football-shooting', 'football-goal', 'football-tackling', 'football-skill-moves', 'camera-ball', 'systems-match', 'ui-scoreboard', 'project-possession', 'project-goal'] },
-  { id: 'fighter', title: 'Battleground developer', art: 'combat', sum: 'Punches that land, skills that scale.', steps: ['combat-hitbox', 'combat-damage', 'combat-knockback', 'combat-stun', 'combat-block', 'combat-cooldowns', 'combat-skills', 'anim-combat', 'vfx-impact', 'combat-awakening', 'project-hitbox', 'project-cooldown'] },
+  { id: 'football', title: 'Football game developer', art: 'football', sum: 'From a bouncing ball to a full match.', steps: ['football-ball', 'football-possession', 'football-shooting', 'football-curve', 'football-goal', 'football-tackling', 'football-skill-moves', 'football-headers', 'football-roles', 'football-keeper', 'football-ai-keeper', 'football-replay', 'camera-ball', 'systems-match', 'ui-scoreboard', 'project-possession', 'project-goal'] },
+  { id: 'fighter', title: 'Battleground developer', art: 'combat', sum: 'Punches that land, skills that scale.', steps: ['combat-hitbox', 'combat-damage', 'combat-knockback', 'combat-stun', 'combat-block', 'combat-cooldowns', 'systems-architecture', 'systems-config', 'combat-skills', 'anim-combat', 'vfx-impact', 'combat-awakening', 'project-hitbox', 'project-cooldown'] },
   { id: 'artist', title: 'VFX and UI artist', art: 'vfx', sum: 'Make a game look as good as it plays.', steps: ['vfx-particles', 'vfx-impact', 'vfx-rings', 'vfx-aura', 'vfx-lightning', 'vfx-screen', 'camera-shake', 'ui-layout', 'ui-style', 'ui-tween', 'vfx-performance', 'project-awakening'] },
 ];
 
@@ -44,7 +44,7 @@ export const breakdowns: Breakdown[] = [
     { see: 'An aura flares up and the world loses its colour.', idea: 'Colour correction and an aura attached to the body, timed together.', lessons: ['vfx-awakening', 'vfx-screen', 'vfx-aura'] },
     { see: 'A duel freezes two players for a moment.', idea: 'The server picks the winner first. Both clients then play a paired animation.', lessons: ['football-tackling', 'anim-replication'] },
     { see: 'A meter fills up as you play well.', idea: 'An attribute that the server raises for passes, steals and goals.', lessons: ['combat-awakening', 'ui-bars'] },
-    { see: 'The ball bends through the air.', idea: 'Give it spin and apply a small sideways force each step.', lessons: ['football-shooting'] }] },
+    { see: 'The ball bends through the air.', idea: 'Push it sideways for a short time, then let it fly straight.', lessons: ['football-curve'] }] },
   { id: 'battle', title: 'Battleground games', art: 'in-battle', blueprint: 'battleground', sum: 'Combos, counters and ultimates in an open arena.', features: [
     { see: 'Four quick hits, and the last one sends you flying.', idea: 'A combo counter on the server, short stuns, and knockback on the finisher.', lessons: ['anim-combat', 'combat-stun', 'combat-knockback'] },
     { see: 'Side dashes wrap around the opponent.', idea: 'A dash whose direction keeps turning towards the target.', lessons: ['movement-dash', 'camera-lock'] },

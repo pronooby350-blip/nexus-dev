@@ -556,7 +556,7 @@ df: skills
 q: Roblox skill cooldown UI script
 rel: combat-cooldowns, combat-skills
 ---
-The server set an attribute such as `CD_MeteorShot` to the moment the skill is ready. The interface subtracts the current server time and draws the rest. No messages and no drift.
+The server set an attribute such as `CD_RocketShot` to the moment the skill is ready. The interface subtracts the current server time and draws the rest. No messages and no drift.
 
 Darken the icon and let the dark part shrink from top to bottom. Show whole seconds above one, and one decimal below, so the last moment feels exact.
 

@@ -516,37 +516,40 @@ return Energy
 @bug Using `tick()`. It is outdated and follows the device's clock; use `os.clock()` for durations.
 @try Add a haste effect that makes cooldowns finish 30% sooner.
 
-=== combat-skills | Skill framework
+=== combat-skills | A skill framework
 level: 4
-mins: 22
+mins: 24
 demo: skill
 sys: skill
-sum: Add a new ability by writing one small module, not by editing five scripts.
+sum: One gate that checks every move, and one small file per move behind it.
 docs: scripting/module, scripting/events/remote, scripting/security/security-tactics
 yt: hitbox
 df: skills
 q: Roblox ability system framework battlegrounds
-rel: combat-cooldowns, combat-hitbox, vfx-activation, ui-cooldown
+rel: systems-architecture, combat-cooldowns, vfx-activation, ui-cooldown
 ---
-Every battleground and anime football game is a list of skills that share the same steps: check, pay, wind up, act, recover. Write those steps once. Each skill then only describes what makes it different.
+The tenth special move is where most games fall apart. Each one was copied from the last, each checks the cooldown in its own way, and one of them forgot.
 
-## The pieces
-- **SkillDefinitions** (shared): name, cooldown, cost, key. The UI and the server read the same table.
-- **SkillServer**: receives a request, checks everything, then calls the skill's own function.
-- **Skill modules** (server): one ModuleScript per skill with an `execute` function.
-- **Effects** (client): the server announces what happened and each client draws it.
+So write the boring part **once**. A request comes in at a single gate. The gate checks the player, the cooldown and the energy, announces the wind-up, waits, and only then opens the file for that move. The move contains nothing but its own idea.
 
->>> SkillDefinitions | ModuleScript | ReplicatedStorage | Data both sides need. No secrets here.
+Adding a move then takes two steps: a line in the table and a file in the folder.
+
+## Who knows what
+- **SkillDefinitions**: numbers that both sides may read.
+- **SkillServer**: the gate. The same for all moves.
+- **Skills folder**: one file per move, with one function called `execute`.
+
+>>> SkillDefinitions | ModuleScript | ReplicatedStorage | The server and the interface both read it. Put no secrets here.
 export type Definition = { name: string, cooldown: number, cost: number, windup: number, key: Enum.KeyCode }
 
 local SkillDefinitions: { [string]: Definition } = {
-	MeteorShot = { name = "Meteor Shot", cooldown = 10, cost = 40, windup = 0.4, key = Enum.KeyCode.One },
-	GravityWell = { name = "Gravity Well", cooldown = 16, cost = 55, windup = 0.6, key = Enum.KeyCode.Two },
+	RocketShot = { name = "Rocket Shot", cooldown = 9, cost = 35, windup = 0.35, key = Enum.KeyCode.One },
+	Updraft = { name = "Updraft", cooldown = 14, cost = 50, windup = 0.5, key = Enum.KeyCode.Two },
 }
 
 return SkillDefinitions
 
->>> SkillServer | Script | ServerScriptService | The one gate that every skill passes through.
+>>> SkillServer | Script | ServerScriptService | The gate. Needs Cooldowns and Energy from the cooldown lesson.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
@@ -555,124 +558,141 @@ local Definitions = require(ReplicatedStorage:WaitForChild("SkillDefinitions"))
 local Cooldowns = require(ReplicatedStorage:WaitForChild("Cooldowns"))
 local Energy = require(ReplicatedStorage:WaitForChild("Energy"))
 
-local useSkill = Instance.new("RemoteEvent")
-useSkill.Name = "UseSkill"
-useSkill.Parent = ReplicatedStorage
+local function remote(name: string): RemoteEvent
+	local new = Instance.new("RemoteEvent")
+	new.Name = name
+	new.Parent = ReplicatedStorage
+	return new
+end
+local useSkill, skillEffect = remote("UseSkill"), remote("SkillEffect")
 
-local skillEffect = Instance.new("RemoteEvent")
-skillEffect.Name = "SkillEffect"
-skillEffect.Parent = ReplicatedStorage
-
-local skills: { [string]: any } = {}
-for _, module in ServerStorage:WaitForChild("Skills"):GetChildren() do --> Drop a new ModuleScript into this folder and it just works.
-	if module:IsA("ModuleScript") then
-		skills[module.Name] = (require :: any)(module)
+local moves: { [string]: any } = {}
+for _, file in ServerStorage:WaitForChild("Skills"):GetChildren() do
+	if file:IsA("ModuleScript") then
+		moves[file.Name] = (require :: any)(file) --> A new file in the folder is all it takes.
 	end
 end
 
-local sessions: { [Player]: { cooldowns: any, energy: any, busy: boolean } } = {}
-local function onPlayer(player: Player)
+type Session = { cooldowns: any, energy: any, busy: boolean }
+local sessions: { [Player]: Session } = {}
+local function open(player: Player)
 	sessions[player] = { cooldowns = Cooldowns.new(), energy = Energy.new(100, 8), busy = false }
 end
-Players.PlayerAdded:Connect(onPlayer)
+Players.PlayerAdded:Connect(open)
 for _, player in Players:GetPlayers() do
-	onPlayer(player)
+	open(player)
 end
 Players.PlayerRemoving:Connect(function(player)
 	sessions[player] = nil
 end)
 
-useSkill.OnServerEvent:Connect(function(player: Player, id: unknown, aim: unknown)
-	--#validate
-	local session = sessions[player]
+local function ableToAct(player: Player): Model?
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if not session or session.busy or not character or not humanoid or humanoid.Health <= 0 then
-		return
+	if character and humanoid and humanoid.Health > 0 and not character:GetAttribute("Stunned") then
+		return character
 	end
-	if typeof(id) ~= "string" or typeof(aim) ~= "Vector3" or aim ~= aim or aim.Magnitude < 0.5 or character:GetAttribute("Stunned") then
-		return
+	return nil
+end
+
+useSkill.OnServerEvent:Connect(function(player: Player, id: unknown, aim: unknown)
+	--#validate
+	if typeof(id) ~= "string" or typeof(aim) ~= "Vector3" or aim ~= aim or aim.Magnitude < 0.1 then
+		return --> Wrong types come from bugs or from cheaters. Neither gets an answer.
 	end
-	local definition, skill = Definitions[id], skills[id]
-	if not definition or not skill then
+	local session, definition, move = sessions[player], Definitions[id], moves[id]
+	local character = ableToAct(player)
+	if not session or not definition or not move or not character or session.busy then
 		return
 	end
 	--#
 
 	--#cooldown
 	if session.cooldowns:Remaining(id) > 0 or not session.energy:Spend(definition.cost) then
-		return
+		return --> Ask for the cooldown first, or a move that is not ready would still cost energy.
 	end
 	session.cooldowns:Try(id, definition.cooldown)
-	player:SetAttribute("CD_" .. id, workspace:GetServerTimeNow() + definition.cooldown) --> The skill bar draws its countdown from this end time.
+	player:SetAttribute("CD_" .. id, workspace:GetServerTimeNow() + definition.cooldown) --> The skill bar counts down to this time by itself.
 	--#
 
 	--#effects
-	skillEffect:FireAllClients(id, character, "Windup", aim.Unit) --> Clients play the animation and charge effect.
+	skillEffect:FireAllClients(id, character, "Windup", aim.Unit) --> Everybody gets the warning.
 	--#
 	session.busy = true
 	task.wait(definition.windup)
 	session.busy = false
-
-	if humanoid.Health <= 0 or character:GetAttribute("Stunned") then
-		return --> Interrupted during the wind-up. The cost is still paid.
+	if ableToAct(player) ~= character then
+		return --> Stunned, dead or respawned during the wind-up.
 	end
 
 	--#execute
-	local ok, message = pcall(skill.execute, player, character, aim.Unit)
-	if not ok then
-		warn("Skill", id, "failed:", message) --> One broken skill must not break the rest.
-		return
+	local ok, problem = pcall(move.execute, player, character, aim.Unit)
+	if ok then
+		skillEffect:FireAllClients(id, character, "Release", aim.Unit)
+	else
+		warn("Skill", id, "broke:", problem) --> The other moves keep working.
 	end
-	skillEffect:FireAllClients(id, character, "Release", aim.Unit)
 	--#
 end)
 
->>> MeteorShot | ModuleScript | ServerStorage/Skills | One skill, one file. Needs PossessionService.
+>>> RocketShot | ModuleScript | ServerStorage/Skills | One move, one file. Needs PossessionService.
 local ServerScriptService = game:GetService("ServerScriptService")
 local PossessionService = require(ServerScriptService:WaitForChild("PossessionService"))
 
-local MeteorShot = {}
+local RocketShot = {}
 
-function MeteorShot.execute(player: Player, _character: Model, aim: Vector3)
-	if PossessionService.getOwner() ~= player then
-		return
+function RocketShot.execute(player: Player, _character: Model, aim: Vector3)
+	if PossessionService.getOwner() == player then --> They may have lost the ball during the wind-up.
+		PossessionService.release(aim * 170 + Vector3.new(0, 12, 0))
 	end
-	PossessionService.release(aim * 190 + Vector3.new(0, 18, 0), Vector3.new(0, 25, 0)) --> Faster than any normal shot, with heavy curve.
 end
 
-return MeteorShot
+return RocketShot
 
->>> SkillInput | LocalScript | StarterPlayer/StarterPlayerScripts | Turns keys into requests.
+>>> Updraft | ModuleScript | ServerStorage/Skills | A second move, to show how little is needed.
+local Updraft = {}
+
+function Updraft.execute(_player: Player, character: Model, _aim: Vector3)
+	local root = character.PrimaryPart
+	local ball = workspace:FindFirstChild("Ball")
+	if root and ball and ball:IsA("BasePart") and ball.CanCollide and (ball.Position - root.Position).Magnitude < 25 then
+		ball.AssemblyLinearVelocity = Vector3.new(0, 80, 0) --> Lifts a loose ball, ready for a header.
+	end
+end
+
+return Updraft
+
+>>> SkillInput | LocalScript | StarterPlayer/StarterPlayerScripts | Turns a key into a request. It decides nothing.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Definitions = require(ReplicatedStorage:WaitForChild("SkillDefinitions"))
 local useSkill = ReplicatedStorage:WaitForChild("UseSkill") :: RemoteEvent
-local player = game:GetService("Players").LocalPlayer
+local player = Players.LocalPlayer
+
+local byKey: { [Enum.KeyCode]: string } = {}
+for id, definition in Definitions do
+	byKey[definition.key] = id --> Turned around once, so a key press finds its skill directly.
+end
 
 --#input
-UserInputService.InputBegan:Connect(function(input, typing)
-	if typing then
+UserInputService.InputBegan:Connect(function(input, busy)
+	local id = byKey[input.KeyCode]
+	if busy or not id then
 		return
 	end
-	for id, definition in Definitions do
-		if input.KeyCode == definition.key then
-			local ends = (player:GetAttribute("CD_" .. id) :: number?) or 0
-			local camera = workspace.CurrentCamera
-			if camera and workspace:GetServerTimeNow() >= ends then --> Skip pointless requests. The server still checks.
-				useSkill:FireServer(id, camera.CFrame.LookVector)
-			end
-			return
-		end
+	local readyAt = (player:GetAttribute("CD_" .. id) :: number?) or 0
+	if workspace:GetServerTimeNow() >= readyAt then --> Saves a useless message. The server checks again anyway.
+		useSkill:FireServer(id, workspace.CurrentCamera.CFrame.LookVector)
 	end
 end)
 --#
 <<<
-@expect Press 1 with the ball: a short wind-up, then a curving rocket of a shot. The key does nothing for the next ten seconds.
-@bug Skills cancel each other. The `busy` flag allows one at a time; replace it with the state machine for finer control.
-@bug Putting damage numbers in SkillDefinitions is fine, since clients may read them. Accepting them from the client is not.
-@try Write GravityWell: pull every enemy within 20 studs towards you for one second.
+@expect With the ball, press 1: a short wind-up, then a very hard shot. The key does nothing until the cooldown is over.
+@bug A new skill does nothing. The name in the table and the name of the file must be the same.
+@bug The wind-up plays but no shot follows. The player lost the ball or was stunned in between. That is how opponents defend against it.
+@try Add a move that uses `CurveService` from the football lessons.
 
 === combat-awakening | Awakenings and ultimates
 level: 4
@@ -759,6 +779,240 @@ return AwakeningServer
 @bug The boost survives death: the state was stored on the player and never cleared. Store it on the character.
 @bug The module never runs. A ModuleScript needs a Script that requires it.
 @try Give each character a different awakening by keeping duration and bonuses in a definitions table.
+
+=== systems-architecture | How to organise a whole game
+level: 3
+mins: 20
+demo: skill
+sum: Small services with one job each, started in a fixed order by a single script.
+docs: scripting/module, scripting/locations, scripting/events/bindable, projects/client-server
+yt: modules
+df: oop
+q: Roblox game framework architecture services
+rel: luau-modules, systems-config, combat-skills, luau-client-server
+---
+A small game can live in one script. At two thousand lines you are scared to touch it. Architecture means that you can change one part and know what else could break.
+
+## Three rules
+- **One job, one module.** A service owns one thing: the ball, the score, the players' data. Nobody else changes that thing directly.
+- **The server decides, the client shows.** If cheating with it would be useful, it belongs to the server.
+- **Tell, do not reach.** When a goal happens, the ball service announces it. It does not know that a scoreboard exists.
+
+## Why a start script
+If every script starts by itself, they start in an unknown order and one of them needs something that is not there yet. So nothing starts by itself. Modules only *describe* what they do. One start script loads all of them, calls `init` on each, and then `start` on each.
+
+In `init` you prepare yourself. In `start` you may use the others, because by then all of them are ready.
+
+## A folder plan that works
+- **ReplicatedStorage**: data and helpers for both sides, and effects.
+- **ServerScriptService**: the start script and a `Services` folder.
+- **StarterPlayerScripts**: a start script and a `Controllers` folder, built in the same way.
+
+>>> Loader | ModuleScript | ReplicatedStorage | The server and the client start in the same way, so they share it.
+export type Service = { priority: number?, init: (() -> ())?, start: (() -> ())? }
+
+local Loader = {}
+
+function Loader.order(services: { [string]: Service }): { string }
+	local names = {}
+	for name in services do
+		table.insert(names, name)
+	end
+	table.sort(names, function(a, b)
+		local first, second = services[a].priority or 0, services[b].priority or 0
+		if first ~= second then
+			return first > second --> A higher number goes first.
+		end
+		return a < b --> The same order on every start. Random orders make bugs that come and go.
+	end)
+	return names
+end
+
+function Loader.run(folder: Instance)
+	local services: { [string]: Service } = {}
+	for _, module in folder:GetChildren() do
+		if module:IsA("ModuleScript") then
+			services[module.Name] = (require :: any)(module)
+		end
+	end
+	local names = Loader.order(services)
+	for _, name in names do
+		local init = services[name].init
+		if init then
+			init() --> One after another, so init must never wait.
+		end
+	end
+	for _, name in names do
+		local start = services[name].start
+		if start then
+			task.spawn(start) --> From here on, a service may loop for ever without holding up the rest.
+		end
+	end
+end
+
+return Loader
+
+>>> Signal | ModuleScript | ReplicatedStorage | Lets a service announce something without knowing who listens.
+local Signal = {}
+Signal.__index = Signal
+
+export type Signal = typeof(setmetatable({} :: { listeners: { (...any) -> () } }, Signal))
+
+function Signal.new(): Signal
+	return setmetatable({ listeners = {} }, Signal)
+end
+
+function Signal.listen(self: Signal, listener: (...any) -> ()): () -> ()
+	table.insert(self.listeners, listener)
+	return function() --> Call what you get back to stop listening.
+		local index = table.find(self.listeners, listener)
+		if index then
+			table.remove(self.listeners, index)
+		end
+	end
+end
+
+function Signal.fire(self: Signal, ...: any)
+	for _, listener in table.clone(self.listeners) do --> A copy, in case somebody stops listening right now.
+		task.spawn(listener, ...)
+	end
+end
+
+return Signal
+
+>>> ScoreService | ModuleScript | ServerScriptService/Services | Owns the score. Nobody else writes it.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Signal = require(ReplicatedStorage:WaitForChild("Signal"))
+
+local ScoreService = { priority = 10 }
+
+ScoreService.changed = Signal.new()
+
+local score: { [string]: number } = {}
+
+function ScoreService.init()
+	score = { Red = 0, Blue = 0 }
+end
+
+function ScoreService.add(team: string, points: number)
+	score[team] += points
+	workspace:SetAttribute(team .. "Score", score[team]) --> For the interface of every client.
+	ScoreService.changed:fire(team, score[team]) --> For the other services.
+end
+
+function ScoreService.get(team: string): number
+	return score[team]
+end
+
+return ScoreService
+
+>>> MercyRule | ModuleScript | ServerScriptService/Services | Added later, and no other file had to change.
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local MercyRule = {}
+
+function MercyRule.start()
+	local ScoreService = require(ServerScriptService.Services.ScoreService)
+	ScoreService.changed:listen(function(team: string, points: number)
+		local other = if team == "Red" then "Blue" else "Red"
+		if points - ScoreService.get(other) >= 5 then
+			print(team, "is five ahead. End the match early.")
+		end
+	end)
+end
+
+return MercyRule
+
+>>> ServerStart | Script | ServerScriptService | The only Script on the server. Everything else is a module.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+
+local Loader = require(ReplicatedStorage:WaitForChild("Loader"))
+Loader.run(ServerScriptService:WaitForChild("Services"))
+<<<
+@expect Press Play: ScoreService prepares itself first and then MercyRule starts listening. Call `ScoreService.add("Red", 5)` and the message appears.
+@bug The game hangs at the start. A service waits inside `init`. Move everything that waits into `start`.
+@bug Two services require each other and nothing loads. Require the other one inside `start`, as MercyRule does, or use a signal.
+@bug You moved everything into services on the first day. Start small, and split a script when it has a second job.
+@try Turn your sprint script into a service and see which other scripts it used to touch.
+
+=== systems-config | One place for every number
+level: 2
+mins: 12
+demo: hit
+sum: Tune the whole game from one file, change it live, and switch off what breaks.
+docs: scripting/module, scripting/attributes, reference/engine/libraries/table
+yt: modules
+df: oop
+q: Roblox config module tuning values
+rel: systems-architecture, luau-modules, combat-cooldowns
+---
+A game becomes good through tuning, not through code. You will change the dash speed fifty times. If that number hides in line 340 of a script, you will change it twice.
+
+Put every number a designer might touch into **one module**, sorted by system, with a unit in each name or note. Then add two things that save you later:
+
+- **A lock.** `table.freeze` turns "somebody changed the dash speed by accident" into an error with a line number.
+- **Switches.** When a move breaks on the day of your update, set one value to false and keep the server running while you fix it.
+
+While you test, attributes let you change numbers **live** in Studio, with no restart.
+
+>>> GameConfig | ModuleScript | ReplicatedStorage | Both sides read the same numbers, so they always agree.
+local GameConfig = {
+	Dash = {
+		Speed = 60, --> Studs per second.
+		Seconds = 0.2,
+		Cooldown = 2,
+	},
+	Tackle = {
+		Radius = 5.5, --> Studs.
+		StunSeconds = 0.8,
+	},
+	Match = {
+		Seconds = 300,
+		PlayersPerTeam = 5,
+	},
+	Enabled = { --> Switches for whole features.
+		Tackle = true,
+		Headers = true,
+	},
+}
+
+local function lock(section: { [string]: any })
+	for _, value in section do
+		if type(value) == "table" then
+			lock(value) --> freeze only locks one level, so go through all of them.
+		end
+	end
+	table.freeze(section)
+end
+lock(GameConfig)
+
+return GameConfig
+
+>>> LiveTuning | ModuleScript | ReplicatedStorage | Reads a number from an attribute while you test, and from the config otherwise.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local GameConfig = require(ReplicatedStorage:WaitForChild("GameConfig"))
+
+local LiveTuning = {}
+
+function LiveTuning.get(section: string, name: string): any
+	local default = (GameConfig :: any)[section][name]
+	if RunService:IsStudio() then
+		local override = ReplicatedStorage:GetAttribute(section .. "_" .. name) --> For example Dash_Speed.
+		if override ~= nil and type(override) == type(default) then
+			return override
+		end
+	end
+	return default
+end
+
+return LiveTuning
+<<<
+@expect Give ReplicatedStorage an attribute `Dash_Speed` in Studio while the game runs. `LiveTuning.get("Dash", "Speed")` returns your number at once.
+@bug "Attempt to modify a readonly table": the lock works. Some script writes to the config, and the error tells you which one.
+@bug Prices and drop chances are in a module in ReplicatedStorage. Every player can read those. Keep them in ServerStorage.
+@try Check `GameConfig.Enabled.Tackle` at the top of your tackle script.
 
 === systems-match | Match, round and team systems
 level: 3
@@ -968,9 +1222,9 @@ A character here means a look plus a set of skills. Keep both in one definitions
 export type Definition = { title: string, speed: number, skills: { string }, unlocked: boolean }
 
 local CharacterDefinitions: { [string]: Definition } = {
-	Striker = { title = "The Striker", speed = 17, skills = { "MeteorShot" }, unlocked = true },
-	Sweeper = { title = "The Sweeper", speed = 16, skills = { "GravityWell" }, unlocked = true },
-	Phantom = { title = "The Phantom", speed = 19, skills = { "MeteorShot", "GravityWell" }, unlocked = false },
+	Striker = { title = "The Striker", speed = 17, skills = { "RocketShot" }, unlocked = true },
+	Sweeper = { title = "The Sweeper", speed = 16, skills = { "Updraft" }, unlocked = true },
+	Phantom = { title = "The Phantom", speed = 19, skills = { "RocketShot", "Updraft" }, unlocked = false },
 }
 
 return CharacterDefinitions

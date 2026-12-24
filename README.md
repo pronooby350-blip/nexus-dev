@@ -1,6 +1,6 @@
 # Nexus Dev
 
-A Roblox development academy: 111 lessons, 10 projects, 9 animated system diagrams, 4 game blueprints, a VFX lab, a Luau playground, 127 coding tasks that check the student's code, a forum and an AI mentor. Independent; not affiliated with Roblox Corporation.
+A Roblox development academy: 119 lessons, 10 projects, 9 animated system diagrams, 4 game blueprints, a VFX lab, a Luau playground, 135 coding tasks that check the student's code, a forum and an AI mentor. Independent; not affiliated with Roblox Corporation.
 
 ## Run it
 
