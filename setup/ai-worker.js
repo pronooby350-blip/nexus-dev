@@ -119,8 +119,8 @@ export class Files {
   }
 }
 // ---- Six-digit codes by email: sign up, forgot password and delete account ----
-// Needs three secrets: MAIL_USER and MAIL_PASS (a Gmail address with an app password) and FIREBASE_KEY (a service account that may only manage logins). See setup/README.md.
-const CODE_MS = 10 * 60e3, CODE_TRIES = 5, WAIT_MS = 60e3, MAIL_DAY = 8, IP_DAY = 30, SITE_DAY = 400;
+// Needs three secrets: MAIL_FROM (the sender address in Brevo), BREVO_KEY (its API key) and FIREBASE_KEY (a service account that may only manage logins). See setup/README.md.
+const CODE_MS = 10 * 60e3, CODE_TRIES = 5, WAIT_MS = 60e3, MAIL_DAY = 8, IP_DAY = 30, SITE_DAY = 280;
 const EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]*\.)+[A-Za-z]{2,24}$/;
 const MAILS = {
   verify: { subject: 'is your Nexus Dev code', title: 'Welcome to the team', text: 'Enter this code on Nexus Dev to finish signing up.', not: 'If you did not sign up, ignore this email. Nobody can use your address without this code.' },
@@ -135,19 +135,10 @@ function page(m, code, site) {
 <tr><td style="padding-top:24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#06140d" style="background:#06140d;border:2px solid #40d884;padding:22px 8px;font-size:40px;line-height:44px;letter-spacing:10px;color:#40d884">${code}</td></tr></table></td></tr>
 <tr><td style="padding-top:20px;font-size:15px;line-height:22px;color:#c4c4c4">The code works for 10 minutes. Never give it to anyone, also not to someone who says they work for Nexus Dev.</td></tr><tr><td style="padding-top:12px;font-size:15px;line-height:22px;color:#c4c4c4">${m.not}</td></tr></table></td></tr></table></body></html>`;
 }
-// Talks to Gmail directly. MAIL_HOST is only for tests on your own computer.
-async function sendMail(env, to, subject, text, html) {
-  const { connect } = await import('cloudflare:sockets'), [host, port] = (env.MAIL_HOST || 'smtp.gmail.com:465').split(':'), from = env.MAIL_USER.trim();
-  const s = connect({ hostname: host, port: +port }, { secureTransport: env.MAIL_HOST ? 'off' : 'on' }), w = s.writable.getWriter(), r = s.readable.getReader(), out = new TextEncoder(), into = new TextDecoder(); let buf = '';
-  const answer = async (want, step) => { let m; while (!(m = /^(\d{3}) .*\r?\n/m.exec(buf))) { const { value, done } = await r.read(); if (done) throw new Error('mail closed at ' + step); buf += into.decode(value, { stream: true }); } const got = buf; buf = ''; if (m[1] !== want) throw new Error(`mail ${step}: ${got.slice(0, 200)}`); };
-  const say = async (line, want, step) => { await w.write(out.encode(line + '\r\n')); await answer(want, step); };
-  const body = t => b64(t).replace(/.{76}/g, '$&\r\n'), edge = 'nexus-' + crypto.randomUUID();
-  const talk = async () => {
-    await answer('220', 'hello'); await say('EHLO nexus-dev', '250', 'ehlo'); await say('AUTH PLAIN ' + b64(`\0${from}\0${env.MAIL_PASS.replace(/\s/g, '')}`), '235', 'login'); await say(`MAIL FROM:<${from}>`, '250', 'from'); await say(`RCPT TO:<${to}>`, '250', 'to'); await say('DATA', '354', 'data');
-    await say([`From: "Nexus Dev" <${from}>`, `To: <${to}>`, `Subject: ${subject}`, `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${crypto.randomUUID()}@${from.split('@')[1]}>`, 'Auto-Submitted: auto-generated', 'MIME-Version: 1.0', `Content-Type: multipart/alternative; boundary="${edge}"`, '', `--${edge}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', body(text), `--${edge}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', body(html), `--${edge}--`, '.'].join('\r\n'), '250', 'message');
-    await w.write(out.encode('QUIT\r\n')).catch(() => { });
-  };
-  let t; try { await Promise.race([talk(), new Promise((_, no) => { t = setTimeout(() => no(new Error('mail took too long')), 15000); })]); } finally { clearTimeout(t); try { await s.close(); } catch { /* already closed */ } }
+// Brevo sends the email. BREVO is only for tests on your own computer.
+async function sendMail(env, to, subject, html) {
+  const a = await fetch((env.BREVO || 'https://api.brevo.com') + '/v3/smtp/email', { method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'api-key': env.BREVO_KEY.trim(), 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ sender: { name: 'Nexus Dev', email: env.MAIL_FROM.trim() }, to: [{ email: to }], subject, htmlContent: html }) });
+  if (!a.ok) throw new Error(`brevo ${a.status}: ${(await a.text()).slice(0, 200)}`);
 }
 // A pass from Google that lets the worker manage logins. IDENTITY is only for tests on your own computer.
 let pass = { token: '', until: 0 };
@@ -168,7 +159,7 @@ async function signedIn(req, env) {
 }
 async function codes(req, env, url) {
   const head = cors(env), yes = o => new Response(JSON.stringify(o), { headers: { ...head, 'content-type': 'application/json', 'cache-control': 'no-store' } });
-  if (req.method !== 'POST') return fail(405, 'Not allowed', head); if (!env.CODES || !env.MAIL_USER || !env.MAIL_PASS || !(env.FIREBASE_KEY || env.IDENTITY)) return fail(503, 'Emails are not switched on yet. Try again later.', head);
+  if (req.method !== 'POST') return fail(405, 'Not allowed', head); const lack = ['MAIL_FROM', 'BREVO_KEY', ...(env.IDENTITY ? [] : ['FIREBASE_KEY'])].filter(k => !env[k]); if (!env.CODES || lack.length) return fail(503, `Emails are not switched on yet (${lack.join(', ')}).`, head);
   let q; try { const t = await req.text(); if (t.length > 3000) throw 0; q = JSON.parse(t); if (!Object.hasOwn(MAILS, q.purpose)) throw 0; } catch { return fail(400, 'Bad request', head); }
   const ask = async o => (await env.CODES.get(env.CODES.idFromName('codes')).fetch('https://codes/', { method: 'POST', body: JSON.stringify(o) })).json(), reset = q.purpose === 'reset';
   try {
@@ -181,7 +172,7 @@ async function codes(req, env, url) {
       let who = me; if (reset) { const a = await admin(env, 'lookup', { email: [to] }); if (!a.ok) throw new Error('lookup ' + a.status); who = (await a.json()).users?.[0]; }
       if (who && !who.disabled) {
         await ask({ do: 'for', id: got.id, uid: who.localId }); const m = MAILS[q.purpose];
-        try { await sendMail(env, to, `${got.code} ${m.subject}`, `${m.title}\n\n${m.text}\n\n${got.code}\n\nThe code works for 10 minutes. Never give it to anyone.\n${m.not}`, page(m, got.code, env.SITE || SITE)); } catch (e) { console.log('mail', e.message); await ask({ do: 'drop', id: got.id }); return fail(502, 'The email could not be sent. Check the address and try again.', head); }
+        try { await sendMail(env, to, `${got.code} ${m.subject}`, page(m, got.code, env.SITE || SITE)); } catch (e) { console.log('mail', e.message); await ask({ do: 'drop', id: got.id }); return fail(502, 'The email could not be sent. Check the address and try again.', head); }
       }
       return yes({ id: got.id });
     }
