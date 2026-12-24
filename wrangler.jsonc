@@ -1,0 +1,10 @@
+{
+  // Lets Cloudflare build the AI worker from this repository. See setup/README.md.
+  "name": "nexu-ai",
+  "main": "setup/ai-worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "ai": { "binding": "AI" },
+  "vars": { "PROJECT": "nexus-dev-be092" },
+  "observability": { "enabled": true }
+}

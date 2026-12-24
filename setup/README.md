@@ -22,6 +22,8 @@ Do part 1 first: the AI answers only signed-in members.
 4. In **Settings**, under **Variables and Secrets**, add the variable `PROJECT` with your Firebase project ID.
 5. Put the worker's address in `ai` in `source/src/data/backend.ts` and release again.
 
+On a phone, pasting the code can fail. Then open the worker's **Settings**, find **Build** and connect this GitHub repository instead. Cloudflare reads `wrangler.jsonc` and does steps 2 to 4 itself. The `name` in that file must be the name of your worker.
+
 Cloudflare gives 10,000 free "neurons" a day for the whole site, very roughly 100 questions. Each member gets 10 a day. When the free amount is used up, the AI pauses until 00:00 UTC. On the Free plan you are not charged.
 
 The free model (Google's Gemma 4) reads screenshots, but it makes more mistakes than a paid one.
