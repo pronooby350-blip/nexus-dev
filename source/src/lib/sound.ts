@@ -32,11 +32,20 @@ export function sfx(n: Name) {
   sound(n, c).then(b => { if (Date.now() - asked > 600) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = SOUNDS[n]; s.connect(g).connect(c.destination); s.start(); }).catch(() => { /* never in the way of the page */ });
 }
 
+// The first screen stays until the music may play, see components/Door.tsx.
+let door = !on.music; export const useDoor = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => door);
+export const openDoor = () => { if (!door) { door = true; subs.forEach(f => f()); } };
+// Some browsers allow music at once, for example for people who visit often. Try that first.
+function knock() {
+  if (door) return; touched = true; play(); touched = false; let n = 0;
+  const t = setInterval(() => { if (door || touched) return clearInterval(t); if (ctx?.state === 'running' && music && !music.paused && music.currentTime > 0) { clearInterval(t); touched = true; openDoor(); } else if (++n > 60) { clearInterval(t); music?.pause(); } }, 50);
+}
+
 // Browsers allow sound only after a first tap or key.
 export function startSound() {
   // Load the small files early, so that the first tap already has its sound.
   if (on.sfx) setTimeout(() => (Object.keys(SOUNDS) as Name[]).forEach(n => file(n).catch(() => { })), 800);
-  const first = () => { if (!touched && on.sfx) { const c = context(); if (c) (Object.keys(SOUNDS) as Name[]).forEach(n => sound(n, c).catch(() => { })); } touched = true; play(); };
+  const first = () => { if (!touched && on.sfx) { const c = context(); if (c) (Object.keys(SOUNDS) as Name[]).forEach(n => sound(n, c).catch(() => { })); } touched = true; play(); }; knock();
   for (const e of ['pointerup', 'keydown', 'click']) addEventListener(e, first, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) music?.pause(); else play(); });
   document.addEventListener('play', () => music?.pause(), true); for (const e of ['pause', 'ended']) document.addEventListener(e, () => setTimeout(play, 400), true);

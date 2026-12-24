@@ -1,6 +1,6 @@
 // Accounts, chat, friends, shared scripts and the AI helper, against the Firebase emulators. See README.
 import { createRequire } from 'module'; const { chromium, devices } = createRequire(import.meta.url)('playwright');
-const U = process.env.SITE || 'http://localhost:5310/', CODE = process.env.OWNER_CODE, SHOTS = process.env.SHOTS; const b = await chromium.launch(); let bad = 0; const ok = (n, c) => { console.log(c ? 'ok  ' : 'FAIL', n); if (!c) bad++; };
+const U = process.env.SITE || 'http://localhost:5310/', CODE = process.env.OWNER_CODE, SHOTS = process.env.SHOTS; const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] }); let bad = 0; const ok = (n, c) => { console.log(c ? 'ok  ' : 'FAIL', n); if (!c) bad++; };
 await Promise.all([fetch('http://127.0.0.1:9099/emulator/v1/projects/demo-nexus/accounts', { method: 'DELETE' }), fetch('http://127.0.0.1:8085/emulator/v1/projects/demo-nexus/databases/(default)/documents', { method: 'DELETE' })]);
 const errs = []; const open = async phone => { const c = await b.newContext(phone ? { ...devices['iPhone 14'], deviceScaleFactor: 1 } : { viewport: { width: 1440, height: 900 } }), p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept()); p.setDefaultTimeout(9000); await p.goto(U); return p; };
 const nav = (p, h) => p.evaluate(h => { location.hash = h; }, h), text = p => p.locator('main').innerText(), shot = (p, n) => SHOTS && p.screenshot({ path: `${SHOTS}/m-${n}.png` });

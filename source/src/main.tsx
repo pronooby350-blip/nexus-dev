@@ -1,10 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import './index.css';
-import { App } from './App';
+import { Door } from './components/Door';
 import { aiAccount, connectAi } from './lib/ai';
 import { onMe, startCloud } from './lib/cloud';
 import { startSound } from './lib/sound';
 import { connectStore } from './lib/store';
-createRoot(document.getElementById('root')!).render(<App />);
-startSound(); connectStore(); connectAi(); onMe(aiAccount); startCloud();
+startSound(); createRoot(document.getElementById('root')!).render(<Door />);
+ connectStore(); connectAi(); onMe(aiAccount); startCloud();
 (window as any).claude?.hot?.snapshot?.(() => ({ draft: (document.getElementById('ask') as HTMLTextAreaElement | null)?.value || '' }));
