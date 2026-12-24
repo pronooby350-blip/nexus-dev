@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { initializeApp } from 'firebase/app';
-import { browserLocalPersistence, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
+import { applyActionCode, browserLocalPersistence, checkActionCode, confirmPasswordReset, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
 import { addDoc, Bytes, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
 import { BACKEND } from '../data/backend';
 import { attachCloud, detachCloud } from './store';
@@ -15,8 +15,8 @@ export interface Profile { name: string; tag: string; role: 'member' | 'owner' }
 export interface Friend { id: string; uid: string; name: string; state: 'ok' | 'asked'; mine: boolean }
 export interface Message { id: string; path: string; uid: string; name: string; tag: string; role: string; text: string; code: string; at?: number }
 export interface Shared { id: string; title: string; owner: string; members: string[]; names: Record<string, string>; code: string; by: string; rev: number; at?: number }
-interface State { ready: boolean; uid: string; email: string; profile: Profile | null; friends: Friend[]; blocked: { uid: string; name: string }[]; banned: boolean; lost: boolean }
-const none: State = { ready: !cloudOn, uid: '', email: '', profile: null, friends: [], blocked: [], banned: false, lost: false };
+interface State { ready: boolean; uid: string; email: string; verified: boolean; profile: Profile | null; friends: Friend[]; blocked: { uid: string; name: string }[]; banned: boolean; lost: boolean }
+const none: State = { ready: !cloudOn, uid: '', email: '', verified: false, profile: null, friends: [], blocked: [], banned: false, lost: false };
 let st = none; const subs = new Set<() => void>(); const put = (o: Partial<State>) => { st = { ...st, ...o }; subs.forEach(f => f()); };
 export const me = () => st;
 export const onMe = (f: () => void) => { subs.add(f); };
@@ -26,7 +26,7 @@ let db: Firestore, user: User | null = null, stops: (() => void)[] = []; const a
 if (config) { db = getFirestore(); if (EMU) { connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true }); connectFirestoreEmulator(db, '127.0.0.1', 8085); } }
 export function startCloud() {
   if (!config) return;
-  onAuthStateChanged(auth, async u => { stops.forEach(f => f()); stops = []; user = u; if (!u) { detachCloud(); st = { ...none, ready: true }; return put({}); } put({ ...none, uid: u.uid, email: u.email || '' }); await enter(); });
+  onAuthStateChanged(auth, async u => { stops.forEach(f => f()); stops = []; user = u; if (!u) { detachCloud(); st = { ...none, ready: true }; return put({}); } put({ ...none, uid: u.uid, email: u.email || '', verified: u.emailVerified }); await enter(); });
 }
 async function enter() {
   const id = user!.uid; let p; try { p = await getDoc(doc(db, 'users', id)); } catch { if (user?.uid === id) put({ ready: true, lost: true }); return; }
@@ -41,7 +41,7 @@ async function enter() {
 }
 export const retry = () => { put({ ready: false, lost: false }); return enter(); };
 export class Oops extends Error { }
-const SAY: Record<string, string> = { 'auth/email-already-in-use': 'This email already has an account. Log in instead.', 'auth/invalid-email': 'That email address does not look right.', 'auth/weak-password': 'Use at least 8 characters for the password.', 'auth/password-does-not-meet-requirements': 'That password is too simple. Make it longer.', 'auth/invalid-credential': 'The email or password is wrong.', 'auth/wrong-password': 'The email or password is wrong.', 'auth/user-not-found': 'The email or password is wrong.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/network-request-failed': 'No connection. Check your internet.', 'permission-denied': 'That is not allowed.', 'resource-exhausted': 'The site reached its free limit for today. Try again tomorrow.', unavailable: 'No connection. Check your internet.' };
+const SAY: Record<string, string> = { 'auth/email-already-in-use': 'This email already has an account. Log in instead.', 'auth/invalid-email': 'That email address does not look right.', 'auth/weak-password': 'Use at least 8 characters for the password.', 'auth/password-does-not-meet-requirements': 'That password is too simple. Make it longer.', 'auth/invalid-credential': 'The email or password is wrong.', 'auth/wrong-password': 'The email or password is wrong.', 'auth/user-not-found': 'The email or password is wrong.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/invalid-action-code': 'This link does not work any more. Ask for a new one.', 'auth/expired-action-code': 'This link is too old. Ask for a new one.', 'auth/network-request-failed': 'No connection. Check your internet.', 'permission-denied': 'That is not allowed.', 'resource-exhausted': 'The site reached its free limit for today. Try again tomorrow.', unavailable: 'No connection. Check your internet.' };
 export const why = (e: any) => e instanceof Oops ? e.message : SAY[e?.code] || 'Something went wrong. Try again.';
 
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
@@ -60,11 +60,35 @@ export async function makeProfile(name: string, tag: string, code = '') {
 }
 export const logIn = (email: string, pass: string) => signInWithEmailAndPassword(auth, email.trim(), pass);
 export async function logOut() { await detachCloud(true); await signOut(auth); }
-export const resetMail = (email: string) => sendPasswordResetEmail(auth, email.trim());
+// Links by email. Firebase sends them, and they open src/pages/Action.tsx.
+export type Purpose = 'verify' | 'reset' | 'delete';
+const keep = (s: Storage, k: string, v?: unknown): any => { try { if (v === undefined) return JSON.parse(s.getItem(k) || 'null'); if (v === null) s.removeItem(k); else s.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } return null; };
+const slot = (p: Purpose, email: string) => `link:${p}:${email.trim().toLowerCase()}`, DEL = 'nexus:delete';
+export const sentAt = (p: Purpose, email: string): number => keep(sessionStorage, slot(p, email)) || 0;
+export async function sendLink(p: Purpose, email: string) {
+  if (p === 'reset') await sendPasswordResetEmail(auth, email.trim()).catch(e => { if (e?.code !== 'auth/user-not-found') throw e; });
+  else { if (p === 'delete') keep(localStorage, DEL, { uid: st.uid, at: Date.now(), ok: false }); await sendEmailVerification(user!); }
+  keep(sessionStorage, slot(p, email), Date.now());
+}
+// The link can be opened in another tab or on a phone, so the first page keeps looking.
+export async function lookAgain() { if (!user || st.verified) return; await user.reload(); if (user?.emailVerified) { await user.getIdToken(true); put({ verified: true }); } }
+const delNote = (uid: string) => { const x = keep(localStorage, DEL); return x && x.uid === uid && Date.now() - x.at < 36e5 ? x : null; };
+export const wantsDelete = (uid: string) => !!delNote(uid);
+export const mayDelete = (uid: string) => !!delNote(uid)?.ok;
+export const keepAccount = () => { keep(sessionStorage, slot('delete', st.email), null); keep(localStorage, DEL, null); };
+export interface LinkInfo { email: string }
+export const openLink = async (code: string): Promise<LinkInfo> => ({ email: (await checkActionCode(auth, code)).data.email || '' });
+export async function useLink(code: string, pass?: string) {
+  if (pass !== undefined) return confirmPasswordReset(auth, code, pass);
+  const { email } = await openLink(code); await applyActionCode(auth, code); const x = delNote(st.uid); if (x && email === st.email) keep(localStorage, DEL, { ...x, ok: true }); await lookAgain();
+}
+export const checkPass = (pass: string) => reauthenticateWithCredential(user!, EmailAuthProvider.credential(user!.email!, pass));
+// Someone who typed the wrong address starts again. The unfinished account is deleted, and it has no data yet.
+export async function startOver() { keep(sessionStorage, slot('verify', st.email), null); try { if (!st.profile) await deleteUser(user!); } catch { await logOut(); } }
 export async function setTag(tag: string) { await updateDoc(doc(db, 'users', st.uid), { tag }); put({ profile: { ...st.profile!, tag } }); }
 export const idToken = () => user?.getIdToken();
 export async function removeAccount(pass: string, first: () => Promise<void>) {
-  const u = user!, id = u.uid; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, pass)); await first();
+  const u = user!, id = u.uid; await checkPass(pass); await first();
   const own = async (path: string) => { const s = await getDocs(query(collection(db, path), where('uid', '==', id), limit(400))); await Promise.all(s.docs.map(d => deleteDoc(d.ref))); };
   for (const r of ROOMS) await own(`rooms/${r.id}/messages`).catch(() => { });
   for (const f of st.friends) { if (f.state === 'ok') await own(`friends/${f.id}/messages`).catch(() => { }); await deleteDoc(doc(db, 'friends', f.id)); }
@@ -72,7 +96,7 @@ export async function removeAccount(pass: string, first: () => Promise<void>) {
   for (const b of st.blocked) await unblock(b.uid);
   await detachCloud(); await deleteDoc(doc(db, 'progress', id)); await deleteDoc(doc(db, 'pace', id));
   if (st.profile) { const b = writeBatch(db); b.delete(doc(db, 'names', st.profile.name.toLowerCase())); b.delete(doc(db, 'users', id)); b.delete(doc(db, 'orders', id)); await b.commit(); }
-  await deleteUser(u);
+  await deleteUser(u); keep(localStorage, DEL, null);
 }
 
 export const ROOMS = [{ id: 'general', name: 'General', text: 'Say hello and talk about making games.' }, { id: 'help', name: 'Help me', text: 'Stuck on a script? Ask here.' }, { id: 'football', name: 'Football games', text: 'Balls, skills, goalkeepers and matches.' }, { id: 'showcase', name: 'Showcase', text: 'Show what you built, with pictures, videos and sounds.' }];

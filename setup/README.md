@@ -12,6 +12,13 @@
 
 The free plan allows 50,000 reads and 20,000 writes a day.
 
+### Links by email
+
+Sign up, forgot password and delete account send an email with a link. Firebase sends it for free. Do these two things once:
+
+1. In Firebase, open **Authentication**, **Templates**, **Email address verification**. Press the pencil, then **Customize action URL**, and enter the address of the site, for example `https://pronooby350-blip.github.io/nexus-dev/`. It counts for all emails. The links then open the site itself (`source/src/pages/Action.tsx`). Deleting an account works only with this.
+2. Publish `firestore.rules` again. They refuse new members whose email is not confirmed.
+
 ## Part 2: AI for all members (free, no bank card)
 
 Do part 1 first: the AI answers only signed-in members.

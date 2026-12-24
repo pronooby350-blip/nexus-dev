@@ -5,10 +5,9 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   // Where the files of the Showcase room are kept. Free, and Cloudflare creates it by itself.
-  "durable_objects": { "bindings": [{ "name": "FILES", "class_name": "Files" }, { "name": "CODES", "class_name": "Codes" }] },
-  "migrations": [{ "tag": "files-1", "new_sqlite_classes": ["Files"] }, { "tag": "codes-1", "new_sqlite_classes": ["Codes"] }],
+  "durable_objects": { "bindings": [{ "name": "FILES", "class_name": "Files" }] },
+  "migrations": [{ "tag": "files-1", "new_sqlite_classes": ["Files"] }, { "tag": "codes-1", "new_sqlite_classes": ["Codes"] }, { "tag": "codes-2", "deleted_classes": ["Codes"] }],
   "ai": { "binding": "AI" },
-  // API_KEY is the public key from source/src/data/backend.ts. The real secrets are set in Cloudflare, never here.
-  "vars": { "PROJECT": "nexus-dev-be092", "API_KEY": "AIzaSyAqNcvKyFeKFoznxyDgNklHvXCo2H24tYA" },
+  "vars": { "PROJECT": "nexus-dev-be092" },
   "observability": { "enabled": true }
 }
