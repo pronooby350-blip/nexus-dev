@@ -30,7 +30,11 @@ Each lesson has a task in `source/src/practice/`. The student's code runs in the
 
 ## The tour
 
-The stops and their text are in `source/src/data/tour.ts`, and the music is `source/public/tour/music.mp3`. Every new member sees the tour once. Members can take it again from the home page.
+The stops and their text are in `source/src/data/tour.ts`, and new members are asked once if they want it. Members can take it again from the home page.
+
+## Sound
+
+The background music is `source/public/music.mp3`. Button, message and answer sounds are made in `source/src/lib/sound.ts`. Both can be turned off on the account page, and the music also at the top of every page.
 
 ## Accounts only
 

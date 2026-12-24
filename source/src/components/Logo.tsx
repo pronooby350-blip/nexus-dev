@@ -38,6 +38,6 @@ export function Logo({ className }: { className?: string }) {
     return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); document.removeEventListener('visibilitychange', run); };
   }, []);
   const l = 'absolute inset-0 h-full w-full';
-  return <button ref={box} type="button" aria-label="Nexus Dev logo. Break the crystal again" onClick={() => { burst.current(); setHit(hit + 1); }} className={cx('logo relative block aspect-[1184/1207] select-none', className)}>
+  return <button ref={box} type="button" aria-label="Nexus Dev logo. Break the crystal again" data-sfx="shatter" onClick={() => { burst.current(); setHit(hit + 1); }} className={cx('logo relative block aspect-[1184/1207] select-none', className)}>
     <img src="./logo/glow.webp" alt="" className={cx(l, 'logo-glow')} /><canvas ref={back} className="absolute left-0 top-0 aspect-square w-full" /><img src="./logo/words.webp" alt="" className={l} /><span className={cx(l, 'logo-shine')}><span key={hit} /></span><span className={cx(l, 'logo-float')}><img key={'c' + hit} src="./logo/crystal.webp" alt="" className={cx(l, 'logo-crystal')} /></span><canvas ref={front} className="absolute left-0 top-0 aspect-square w-full" /></button>;
 }

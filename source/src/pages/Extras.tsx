@@ -1,3 +1,4 @@
+import { sfx } from '../lib/sound';
 import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Dices, Flag, Lock, RotateCcw, Star, Trash2 } from 'lucide-react';
 import { goals, starts, twists } from '../data/ideas';
@@ -28,7 +29,7 @@ export function Race() {
   const type = (raw: string) => {
     const s = clean(raw); if (!at.current && s) at.current = performance.now(); if (s.length > v.length && !want.startsWith(s) && want.startsWith(v)) miss.current++;
     if (s.trimEnd() !== want) { setV(s); return; } setV(''); if (i < lines.length - 1) { setI(i + 1); return; }
-    const speed = Math.round(lines.join('').length / ((performance.now() - at.current) / 60000)), top = speed > best; setI(lines.length); setEnd({ speed, miss: miss.current, top }); if (top) set('race', speed); markActive();
+    const speed = Math.round(lines.join('').length / ((performance.now() - at.current) / 60000)), top = speed > best; setI(lines.length); setEnd({ speed, miss: miss.current, top }); sfx('pass'); if (top) set('race', speed); markActive();
   };
   const again = () => { setGo(go + 1); setI(0); setV(''); setEnd(undefined); at.current = 0; miss.current = 0; setTimeout(() => box.current?.focus()); };
   return <Page className="!max-w-[820px]"><Head t="Code race" s="Type the six lines exactly. The clock starts with your first letter." />{best > 0 && <p className="mt-4 text-dim">Your record: <span className="text-el">{best} letters a minute</span></p>}

@@ -1,3 +1,4 @@
+import { sfx } from '../lib/sound';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Bot, Footprints, Check, CircleHelp, Eye, Lightbulb, Play, RotateCcw, Sparkles, Target, X } from 'lucide-react';
 import { callHelper, setFocus } from '../lib/focus';
@@ -26,6 +27,7 @@ export function TaskBox({ t, onPass }: { t: Task; onPass?: () => void }) {
   const first = t.n === 0 || !!t.title; useEffect(() => { if (first) tell(); return () => { if (first) setFocus(null); }; }, []);
   const go = (check: boolean) => {
     const x = run(code, check ? t.tests : []); setR({ ...x, checked: check }); tell(code, { ...x, checked: check }); setAsk(false); setSteps(''); markActive();
+    if (x.error) sfx('fail'); else if (check) sfx(x.passed ? 'pass' : 'fail');
     if (check && x.passed) { onPass?.(); set('pass:' + t.id, 1); if (tasksOf(t.lesson).every(o => o.id === t.id || read('pass:' + o.id))) set('done:' + t.lesson, 1); } else if (check) set('tries:' + t.id, tries + 1);
   };
   const good = r?.checked && r.passed, tips = good ? improve(code) : [], left = r?.checked && !r.error ? r.tests.filter(x => !x.ok).length : 0;

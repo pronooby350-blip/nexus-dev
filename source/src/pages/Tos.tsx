@@ -1,0 +1,25 @@
+import { useEffect, useRef } from 'react';
+import { Check, X } from 'lucide-react';
+import { Back, Page } from '../components/ui';
+// Plain words on purpose. Change this when the site starts to store or send something new.
+const TERMS: [string, string[]][] = [
+  ['Who can join', ['You are 13 or older. If you are under 18, a parent or guardian should be fine with you using this site.', 'One person, one account. Keep your password to yourself, and never use your Roblox password here.']],
+  ['Be a good teammate', ['No bullying, threats, hate, sexual content or spam.', 'Do not share personal details, yours or anyone else\'s: real names, addresses, schools, phone numbers or passwords.', 'No exploits, cheats, account theft or scams, and no pretending to be someone else.', 'Do not try to break the site, get around its limits or open other people\'s accounts.', 'The owner can delete messages and block accounts that break these rules. Report a bad message with the dots next to it.']],
+  ['What you make', ['Your scripts and messages stay yours. By posting them you let the site show them to the people you share them with.', 'Only share things you made or are allowed to share.', 'You can use the example scripts of this site in your own games. Where a script names its author, keep the credit.']],
+  ['What the site saves', ['Your email address and login, handled by Google Firebase. Other members never see your email, and the site never sees your password in readable form.', 'Your username, tag, progress, friends, chat messages, shared scripts and reports.', 'Chat rooms can be read by every member. Friend chats are for you and your friend, but they are not secret: the owner sees what is reported and runs the database.', 'Your device remembers your progress, your login and your sound choices.', 'Forum posts are made on GitHub. They are public, and GitHub\'s own terms count there.', 'No ads, and your data is not sold.']],
+  ['The AI', ['What you ask the AI, with your code and pictures, is sent to an AI service to get the answer. Hide names and passwords first.', 'The AI can be wrong. Check what it says before you use it.']],
+  ['No promises', ['The site is free and comes as it is. It can have mistakes, change, or go offline.', 'Test every script before you publish a game with it. You are responsible for your own game.', 'Nexus Dev is a fan-made learning site. It is not part of Roblox, or of the makers of Blue Lock.']],
+  ['Leaving', ['You can delete your account at any time on your account page. That deletes your profile, progress, chat messages and the scripts you own. Reports that were already sent can stay.']],
+  ['Changes', ['These terms can change. The date at the top shows the newest version. If you keep using the site after a change, the new terms count.']],
+];
+const Text = () => <>{TERMS.map(([t, l], i) => <section key={t} className="mt-6"><h2 className="text-xl text-el">{i + 1}. {t}</h2><ul className="mt-2 list-disc space-y-1.5 pl-5">{l.map(x => <li key={x}>{x}</li>)}</ul></section>)}</>;
+const Date = () => <p className="mt-1 text-dim">Last changed on 24 December 2026</p>;
+export const Tos = () => <Page className="!max-w-[760px]"><Back to="home">Back</Back><h1 className="text-[32px] leading-tight text-el">Terms of Service</h1><Date /><Text /></Page>;
+// Opens over the sign-up form, so nothing that was typed gets lost.
+export function TosBox({ close }: { close: () => void }) {
+  const ok = useRef<HTMLButtonElement>(null), box = useRef<HTMLDivElement>(null);
+  useEffect(() => { const from = document.activeElement as HTMLElement | null, o = document.body.style.overflow; box.current?.focus({ preventScroll: true }); document.body.style.overflow = 'hidden'; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => { removeEventListener('keydown', k); document.body.style.overflow = o; from?.focus({ preventScroll: true }); }; }, []);
+  const trap = (e: React.KeyboardEvent) => { if (e.key !== 'Tab') return; const b = [...e.currentTarget.querySelectorAll('button')], n = b.indexOf(document.activeElement as HTMLButtonElement); e.preventDefault(); b[n < 0 ? 0 : (n + (e.shiftKey ? -1 : 1) + b.length) % b.length].focus(); };
+  return <div role="dialog" aria-modal="true" aria-labelledby="tos-t" onKeyDown={trap} className="fixed inset-0 z-50 grid place-items-center bg-ink/90 p-3"><div className="flex max-h-[calc(100dvh-24px)] w-full max-w-[680px] flex-col border-2 border-el bg-ink"><div className="flex items-center gap-2 border-b border-line py-2 pl-4 pr-2"><h1 id="tos-t" className="flex-1 text-2xl text-el">Terms of Service</h1><button className="btn-g w-11 !px-0" aria-label="Close the terms" onClick={close}><X size={20} /></button></div>
+    <div ref={box} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-5 pt-2 outline-none"><Date /><Text /></div><div className="border-t border-line p-3"><button ref={ok} className="btn-p w-full !min-h-[50px]" onClick={close}><Check size={18} />Got it</button></div></div></div>;
+}
