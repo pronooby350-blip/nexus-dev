@@ -41,7 +41,7 @@ async function enter() {
 }
 export const retry = () => { put({ ready: false, lost: false }); return enter(); };
 export class Oops extends Error { }
-const SAY: Record<string, string> = { 'auth/email-already-in-use': 'This email already has an account. Log in instead.', 'auth/invalid-email': 'That email address does not look right.', 'auth/weak-password': 'Use at least 8 characters for the password.', 'auth/password-does-not-meet-requirements': 'That password is too simple. Make it longer.', 'auth/invalid-credential': 'The email or password is wrong.', 'auth/wrong-password': 'The email or password is wrong.', 'auth/user-not-found': 'The email or password is wrong.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/invalid-action-code': 'This link does not work any more. Ask for a new one.', 'auth/expired-action-code': 'This link is too old. Ask for a new one.', 'auth/network-request-failed': 'No connection. Check your internet.', 'permission-denied': 'That is not allowed.', 'resource-exhausted': 'The site reached its free limit for today. Try again tomorrow.', unavailable: 'No connection. Check your internet.' };
+const SAY: Record<string, string> = { 'auth/email-already-in-use': 'This email already has an account. Log in instead.', 'auth/invalid-email': 'That email address does not look right.', 'auth/weak-password': 'Use at least 8 characters for the password.', 'auth/password-does-not-meet-requirements': 'That password is too simple. Make it longer.', 'auth/invalid-credential': 'The email or password is wrong.', 'auth/wrong-password': 'The email or password is wrong.', 'auth/user-not-found': 'The email or password is wrong.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/unauthorized-continue-uri': 'Emails for this are not switched on yet. Tell the owner of the site.', 'auth/invalid-action-code': 'This link does not work any more. Ask for a new one.', 'auth/expired-action-code': 'This link is too old. Ask for a new one.', 'auth/network-request-failed': 'No connection. Check your internet.', 'permission-denied': 'That is not allowed.', 'resource-exhausted': 'The site reached its free limit for today. Try again tomorrow.', unavailable: 'No connection. Check your internet.' };
 export const why = (e: any) => e instanceof Oops ? e.message : SAY[e?.code] || 'Something went wrong. Try again.';
 
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
@@ -52,7 +52,8 @@ export async function checkName(name: string) {
 }
 export async function signUp(email: string, pass: string) { if (pass.length < 8) throw new Oops('Use at least 8 characters for the password.'); await createUserWithEmailAndPassword(auth, email.trim(), pass); }
 export async function makeProfile(name: string, tag: string, code = '') {
-  await checkName(name); const id = user!.uid, b = writeBatch(db), boss = name.toLowerCase() === 'sul';
+  // The rules read from the pass that the email is confirmed, and an old pass does not say so yet.
+  await checkName(name); await user!.getIdToken(true); const id = user!.uid, b = writeBatch(db), boss = name.toLowerCase() === 'sul';
   if (boss) b.set(doc(db, 'claims', 'owner'), { uid: id, code: code.trim() });
   b.set(doc(db, 'names', name.toLowerCase()), { uid: id }); b.set(doc(db, 'users', id), { name, tag, role: boss ? 'owner' : 'member', joined: serverTimestamp() });
   try { await b.commit(); } catch (e: any) { throw e?.code === 'permission-denied' ? new Oops(boss ? 'The username "sul" belongs to the owner. That owner code is not right.' : 'That username was just taken. Choose another.') : e; }
@@ -60,22 +61,32 @@ export async function makeProfile(name: string, tag: string, code = '') {
 }
 export const logIn = (email: string, pass: string) => signInWithEmailAndPassword(auth, email.trim(), pass);
 export async function logOut() { await detachCloud(true); await signOut(auth); }
-// Links by email. Firebase sends them, and they open src/pages/Action.tsx.
+// Links by email. Firebase sends them and shows its own page, and the Continue button there comes back here with ?done=.
+// If the action URL is set in Firebase, the links open src/pages/Action.tsx instead.
 export type Purpose = 'verify' | 'reset' | 'delete';
 const keep = (s: Storage, k: string, v?: unknown): any => { try { if (v === undefined) return JSON.parse(s.getItem(k) || 'null'); if (v === null) s.removeItem(k); else s.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } return null; };
 const slot = (p: Purpose, email: string) => `link:${p}:${email.trim().toLowerCase()}`, DEL = 'nexus:delete';
-export const sentAt = (p: Purpose, email: string): number => keep(sessionStorage, slot(p, email)) || 0;
+export const sentAt = (p: Purpose, email: string): number => keep(localStorage, slot(p, email)) || 0;
 export async function sendLink(p: Purpose, email: string) {
-  if (p === 'reset') await sendPasswordResetEmail(auth, email.trim()).catch(e => { if (e?.code !== 'auth/user-not-found') throw e; });
-  else { if (p === 'delete') keep(localStorage, DEL, { uid: st.uid, at: Date.now(), ok: false }); await sendEmailVerification(user!); }
-  keep(sessionStorage, slot(p, email), Date.now());
+  // Only the email has this key. Here only its hash is kept, so the delete page opens for someone who has the email.
+  const key = crypto.randomUUID(), back = { url: `${location.origin}${location.pathname}?done=${p}${p === 'delete' ? '&key=' + key : ''}` };
+  const go = (b?: typeof back) => p === 'reset' ? sendPasswordResetEmail(auth, email.trim(), b).catch(e => { if (e?.code !== 'auth/user-not-found') throw e; }) : sendEmailVerification(user!, b);
+  if (p === 'delete') keep(localStorage, DEL, { uid: st.uid, at: Date.now(), ok: false, hash: await hash(new TextEncoder().encode(key)) });
+  await go(back).catch(e => { if (p === 'delete' || e?.code !== 'auth/unauthorized-continue-uri') throw e; return go(); });
+  keep(localStorage, slot(p, email), Date.now());
+}
+// Runs once, when someone comes back from the page of Firebase.
+export async function comeBack() {
+  const q = new URLSearchParams(location.search), done = q.get('done'), key = q.get('key'); if (!done) return;
+  history.replaceState(null, '', location.pathname + (done === 'reset' ? '#account-login' : '#account'));
+  const x = keep(localStorage, DEL); if (done === 'delete' && key && x?.hash && await hash(new TextEncoder().encode(key)) === x.hash) { keep(localStorage, DEL, { ...x, ok: true }); dispatchEvent(new Event('storage')); }
 }
 // The link can be opened in another tab or on a phone, so the first page keeps looking.
 export async function lookAgain() { if (!user || st.verified) return; await user.reload(); if (user?.emailVerified) { await user.getIdToken(true); put({ verified: true }); } }
 const delNote = (uid: string) => { const x = keep(localStorage, DEL); return x && x.uid === uid && Date.now() - x.at < 36e5 ? x : null; };
 export const wantsDelete = (uid: string) => !!delNote(uid);
 export const mayDelete = (uid: string) => !!delNote(uid)?.ok;
-export const keepAccount = () => { keep(sessionStorage, slot('delete', st.email), null); keep(localStorage, DEL, null); };
+export const keepAccount = () => { keep(localStorage, slot('delete', st.email), null); keep(localStorage, DEL, null); };
 export interface LinkInfo { email: string }
 export const openLink = async (code: string): Promise<LinkInfo> => ({ email: (await checkActionCode(auth, code)).data.email || '' });
 export async function useLink(code: string, pass?: string) {
@@ -84,7 +95,7 @@ export async function useLink(code: string, pass?: string) {
 }
 export const checkPass = (pass: string) => reauthenticateWithCredential(user!, EmailAuthProvider.credential(user!.email!, pass));
 // Someone who typed the wrong address starts again. The unfinished account is deleted, and it has no data yet.
-export async function startOver() { keep(sessionStorage, slot('verify', st.email), null); try { if (!st.profile) await deleteUser(user!); } catch { await logOut(); } }
+export async function startOver() { keep(localStorage, slot('verify', st.email), null); try { if (!st.profile) await deleteUser(user!); } catch { await logOut(); } }
 export async function setTag(tag: string) { await updateDoc(doc(db, 'users', st.uid), { tag }); put({ profile: { ...st.profile!, tag } }); }
 export const idToken = () => user?.getIdToken();
 export async function removeAccount(pass: string, first: () => Promise<void>) {
