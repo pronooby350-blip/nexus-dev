@@ -6,8 +6,10 @@ const subs = new Set<() => void>(); export const useSound = () => useSyncExterna
 
 let ctx: AudioContext | undefined, music: HTMLAudioElement | undefined, gain: GainNode | undefined, loud = .2, touched = false, stop = 0;
 const context = () => { try { ctx ||= new AudioContext(); if (ctx.state !== 'running') ctx.resume().catch(() => { }); } catch { /* no sound here */ } return ctx; };
+// Someone's video or sound is playing, so the background music waits.
+const busy = () => [...document.querySelectorAll<HTMLMediaElement>('video, audio')].some(m => !m.paused && !m.muted);
 function play() {
-  if (!touched || !on.music || document.hidden) return; const c = context(); if (!c) return; clearTimeout(stop);
+  if (busy() || !touched || !on.music || document.hidden) return; const c = context(); if (!c) return; clearTimeout(stop);
   // iPhones ignore volume on an audio element, so the music gets its volume from a gain node.
   if (!music) { music = new Audio('./music.mp3'); music.loop = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(music).connect(gain); gain.connect(c.destination); }
   if (music.paused) music.play().catch(() => { /* starts with the next tap */ }); gain!.gain.setTargetAtTime(loud, c.currentTime, .3);
@@ -42,6 +44,7 @@ export function startSound() {
   const first = () => { touched = true; if (on.sfx) context(); play(); };
   for (const e of ['pointerup', 'keydown', 'click']) addEventListener(e, first, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) music?.pause(); else play(); });
+  document.addEventListener('play', () => music?.pause(), true); for (const e of ['pause', 'ended']) document.addEventListener(e, () => setTimeout(play, 400), true);
   // Every button and link gets a sound. data-sfx picks another one, and "none" leaves it to the code of the button.
   document.addEventListener('click', e => {
     const b = (e.target as Element | null)?.closest?.('button, a[href], summary, input[type=checkbox], input[type=radio]') as HTMLElement | null; if (!b) return; const own = b.closest<HTMLElement>('[data-sfx]')?.dataset.sfx;

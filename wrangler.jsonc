@@ -4,6 +4,9 @@
   "main": "setup/ai-worker.js",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
+  // Where the files of the Showcase room are kept. Free, and Cloudflare creates it by itself.
+  "durable_objects": { "bindings": [{ "name": "FILES", "class_name": "Files" }] },
+  "migrations": [{ "tag": "files-1", "new_sqlite_classes": ["Files"] }],
   "ai": { "binding": "AI" },
   "vars": { "PROJECT": "nexus-dev-be092" },
   "observability": { "enabled": true }

@@ -1,4 +1,4 @@
-// The shared AI for Nexus Dev. It runs on Cloudflare Workers.
+// The shared AI for Nexus Dev, and the files of the Showcase room. It runs on Cloudflare Workers.
 // Free: add a Workers AI binding called AI, and the variable PROJECT (your Firebase project ID). No key and no bank card.
 // Better answers, but paid: also add the secret ANTHROPIC_API_KEY. Then Claude answers instead of the free model.
 // Only signed-in members can use it. setup/firestore.rules counts the questions.
@@ -41,11 +41,89 @@ async function askFree(env, system, messages, head) {
   }));
   return new Response(body, { headers: { ...head, 'content-type': 'text/event-stream', 'cache-control': 'no-store' } });
 }
+// ---- Files that members attach in the Showcase room ----
+// They are kept in four small databases (Durable Objects). The Free plan allows 1 GB for each and 5 GB together.
+const MB = 1048576, PIECE = MB, MAX_FILE = 50 * MB, DAY_BYTES = 200 * MB, DAY_FILES = 30, FULL = 900 * MB, STORES = 4;
+const KINDS = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mkv: 'video/x-matroska', avi: 'video/x-msvideo', wmv: 'video/x-ms-wmv', flv: 'video/x-flv', mpg: 'video/mpeg', mpeg: 'video/mpeg', '3gp': 'video/3gpp',
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', aif: 'audio/aiff', aiff: 'audio/aiff', wma: 'audio/x-ms-wma', caf: 'audio/x-caf', weba: 'audio/webm',
+};
+const cors = env => ({ 'access-control-allow-origin': env.SITE || SITE, vary: 'origin' });
+// Asks Firebase who this is. Google checks the sign-in; a made-up token gets nothing.
+async function whoIs(req, env, head) {
+  const token = (req.headers.get('authorization') || '').replace(/^Bearer /, ''); let uid;
+  try { uid = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; } catch { /* no token */ }
+  if (!uid || !/^[\w-]{1,128}$/.test(uid)) return fail(401, 'Log in first.', head);
+  const ask = path => fetch(`${env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${env.PROJECT}/databases/(default)/documents/${path}/${uid}`, { headers: { authorization: `Bearer ${token}` } });
+  const [user, ban] = await Promise.all([ask('users'), ask('bans')]); await ban.body?.cancel();
+  if (user.status === 401 || user.status === 403) return fail(401, 'Log in again.', head); if (ban.status === 200) return fail(403, 'The owner has blocked your account from sharing.', head);
+  if (user.status === 429 || ban.status === 429) return fail(429, 'The site reached its free limit for today. Try again tomorrow.', head); if (!user.ok || ban.status !== 404) return fail(403, 'Your account cannot share files right now.', head);
+  return { uid, owner: (await user.json()).fields.role?.stringValue === 'owner' };
+}
+const storeOf = uid => { let h = 0; for (const c of uid) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % STORES; };
+async function files(req, env, url) {
+  const head = cors(env); if (!env.FILES) return fail(503, 'Sharing files is not switched on yet.', head);
+  const id = url.pathname.slice(7), get = req.method === 'GET' || req.method === 'HEAD', at = n => env.FILES.get(env.FILES.idFromName('files-' + n));
+  if (id && !/^[0-3][0-9a-f]{32}$/.test(id)) return fail(404, 'Not found', head);
+  // The long random id is the key: only members can read the messages that contain it. Pictures and videos on a page cannot send a sign-in.
+  if (get) return id ? at(id[0]).fetch(req) : fail(404, 'Not found', head);
+  if (!(req.method === 'POST' && !id) && req.method !== 'DELETE') return fail(405, 'Not allowed', head);
+  const who = await whoIs(req, env, head); if (who instanceof Response) return who; const h = { 'x-uid': who.uid, 'x-owner': who.owner ? '1' : '' };
+  if (req.method === 'DELETE') return at(id ? id[0] : storeOf(who.uid)).fetch(new Request(url, { method: 'DELETE', headers: h }));
+  const size = +(req.headers.get('content-length') || 0), ext = (url.searchParams.get('name') || '').split('.').pop().toLowerCase();
+  if (!Object.hasOwn(KINDS, ext)) return fail(415, 'Only pictures, videos and sounds can be shared.', head); if (!size || !req.body) return fail(411, 'That file is empty.', head); if (size > MAX_FILE) return fail(413, 'That file is too big. The most is 50 MB.', head);
+  return at(storeOf(who.uid)).fetch(new Request(url, { method: 'POST', headers: { ...h, 'x-size': String(size), 'x-store': String(storeOf(who.uid)) }, body: req.body }));
+}
+export class Files {
+  constructor(ctx, env) {
+    this.env = env; this.sql = ctx.storage.sql; this.ctx = ctx;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, uid TEXT, name TEXT, type TEXT, size INTEGER, at INTEGER, done INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pieces (id TEXT, n INTEGER, data BLOB, PRIMARY KEY (id, n)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS used (uid TEXT, day INTEGER, n INTEGER, bytes INTEGER, PRIMARY KEY (uid, day)) WITHOUT ROWID');
+  }
+  drop(id) { this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pieces WHERE id = ?', id); this.sql.exec('DELETE FROM files WHERE id = ?', id); }); }
+  async fetch(req) {
+    const url = new URL(req.url), id = url.pathname.slice(7), head = cors(this.env), uid = req.headers.get('x-uid');
+    if (req.method === 'DELETE') {
+      if (!id) { for (const f of this.sql.exec('SELECT id FROM files WHERE uid = ?', uid).toArray()) this.drop(f.id); return new Response(null, { status: 204, headers: head }); }
+      const f = this.sql.exec('SELECT uid FROM files WHERE id = ?', id).toArray()[0]; if (f && f.uid !== uid && !req.headers.get('x-owner')) return fail(403, 'That is not your file.', head); if (f) this.drop(id); return new Response(null, { status: 204, headers: head });
+    }
+    return req.method === 'POST' ? this.save(req, url, uid, head) : this.show(req, url, id, head);
+  }
+  async save(req, url, uid, head) {
+    const size = +req.headers.get('x-size'), now = Date.now(), day = Math.floor(now / 864e5), name = (url.searchParams.get('name') || 'file').replace(/[^\p{L}\p{N} ._()-]/gu, '_').slice(-80), ext = name.split('.').pop().toLowerCase();
+    const u = this.sql.exec('SELECT n, bytes FROM used WHERE uid = ? AND day = ?', uid, day).toArray()[0] || { n: 0, bytes: 0 };
+    // A browser shows the reason only if its whole upload was taken in.
+    if (u.n >= DAY_FILES || u.bytes + size > DAY_BYTES) { for await (const _ of req.body); return fail(429, 'You shared a lot today. You can share more tomorrow.', head); }
+    this.sql.exec('DELETE FROM used WHERE day < ?', day); this.sql.exec('INSERT OR REPLACE INTO used VALUES (?, ?, ?, ?)', uid, day, u.n + 1, u.bytes + size);
+    // Uploads that broke off go first. When the store is full, the oldest files make room.
+    for (const f of this.sql.exec('SELECT id FROM files WHERE done = 0 AND at < ?', now - 36e5).toArray()) this.drop(f.id);
+    let total = this.sql.exec('SELECT COALESCE(SUM(size), 0) AS s FROM files').one().s; for (const f of total + size > FULL ? this.sql.exec('SELECT id, size FROM files WHERE done = 1 ORDER BY at').toArray() : []) { if (total + size <= FULL) break; this.drop(f.id); total -= f.size; }
+    const id = req.headers.get('x-store') + crypto.randomUUID().replaceAll('-', ''); this.sql.exec('INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, 0)', id, uid, name, KINDS[ext], size, now);
+    try {
+      let buf = new Uint8Array(PIECE), full = 0, n = 0, got = 0; const put = () => { this.sql.exec('INSERT INTO pieces VALUES (?, ?, ?)', id, n++, full === PIECE ? buf.buffer : buf.slice(0, full).buffer); buf = new Uint8Array(PIECE); full = 0; };
+      for await (let part of req.body) { got += part.length; if (got > size) throw 0; while (part.length) { const k = Math.min(part.length, PIECE - full); buf.set(part.subarray(0, k), full); full += k; part = part.subarray(k); if (full === PIECE) put(); } }
+      if (full) put(); if (got !== size) throw 0;
+    } catch { this.drop(id); return fail(400, 'The upload stopped. Try again.', head); }
+    this.sql.exec('UPDATE files SET done = 1 WHERE id = ?', id); return new Response(JSON.stringify({ id }), { headers: { ...head, 'content-type': 'application/json' } });
+  }
+  show(req, url, id, head) {
+    const f = this.sql.exec('SELECT * FROM files WHERE id = ? AND done = 1', id).toArray()[0]; if (!f) return fail(404, 'This file is gone.', head);
+    // Safari plays a video only when it can ask for parts of it.
+    let from = 0, to = f.size - 1, status = 200; const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
+    if (r && (r[1] || r[2])) { if (r[1]) { from = +r[1]; if (r[2]) to = Math.min(to, +r[2]); } else from = Math.max(0, f.size - +r[2]); if (from > to) return new Response(null, { status: 416, headers: { ...head, 'content-range': `bytes */${f.size}` } }); status = 206; }
+    const h = { ...head, 'content-type': f.type, 'content-length': String(to - from + 1), 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=604800, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'cross-origin', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', ...(status === 206 ? { 'content-range': `bytes ${from}-${to}/${f.size}` } : {}), ...(url.searchParams.has('dl') ? { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` } : {}) };
+    if (req.method === 'HEAD') return new Response(null, { status, headers: h });
+    const sql = this.sql; let at = from;
+    const out = new ReadableStream({ type: 'bytes', pull(c) { const n = Math.floor(at / PIECE), p = sql.exec('SELECT data FROM pieces WHERE id = ? AND n = ?', id, n).toArray()[0]; if (!p) return c.error(new Error('gone')); const b = new Uint8Array(p.data).slice(at - n * PIECE, Math.min(PIECE, to + 1 - n * PIECE)); at += b.length; c.enqueue(b); if (at > to) c.close(); } }, { highWaterMark: 0 });
+    return new Response(out, { status, headers: h });
+  }
+}
 export default {
   async fetch(req, env) {
     const head = { 'access-control-allow-origin': env.SITE || SITE, vary: 'origin' };
-    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': req.headers.get('access-control-request-headers') || '', 'access-control-max-age': '86400' } });
-    if (req.method !== 'POST' || new URL(req.url).pathname !== '/v1/messages') return fail(404, 'Not found', head);
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'POST, DELETE', 'access-control-allow-headers': req.headers.get('access-control-request-headers') || '', 'access-control-max-age': '86400' } });
+    const url = new URL(req.url); if (url.pathname.startsWith('/files/')) return files(req, env, url);
+    if (req.method !== 'POST' || url.pathname !== '/v1/messages') return fail(404, 'Not found', head);
     if (+(req.headers.get('content-length') || 0) > 6e6) return fail(413, 'The pictures are too big.', head);
     let q, uid; const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
     try { uid = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).user_id; } catch { /* no token */ }

@@ -32,6 +32,14 @@ The free model (Google's Gemma 4) reads screenshots, but it makes more mistakes 
 
 Get a key at https://platform.claude.com, set a monthly spending limit there, and add it to the worker as the secret `ANTHROPIC_API_KEY`. Claude then answers instead, 30 questions a day for each member. Remove the secret to go back to the free model. Never put the key in this repository.
 
+## Part 3: Files in the Showcase room (free, no bank card)
+
+Members can attach pictures, videos and sounds in Showcase, up to 4 in a message and 50 MB each. The same worker keeps them in Cloudflare Durable Objects. This works only when Cloudflare builds the worker from this repository, because `wrangler.jsonc` creates the storage. There is nothing to click.
+
+- Each member can share 30 files and 200 MB a day. The worker keeps at most about 3.5 GB of the 5 GB that the Free plan allows, and deletes the oldest files when it is full.
+- Deleting a message deletes its files. Deleting an account deletes all files of that member.
+- Anyone who has the exact link of a file can open it. The links are long and random, and only members see them.
+
 ## Looking after the chat
 
 Your account page has **Owner tools**: reports, delete and ban. Private chats between friends are visible to you only when someone reports a message. You are responsible for a place where young people talk, so check the reports often, and read the AI company's rules before you switch on the AI:

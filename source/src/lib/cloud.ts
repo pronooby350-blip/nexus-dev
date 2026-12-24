@@ -63,8 +63,8 @@ export async function logOut() { await detachCloud(true); await signOut(auth); }
 export const resetMail = (email: string) => sendPasswordResetEmail(auth, email.trim());
 export async function setTag(tag: string) { await updateDoc(doc(db, 'users', st.uid), { tag }); put({ profile: { ...st.profile!, tag } }); }
 export const idToken = () => user?.getIdToken();
-export async function removeAccount(pass: string) {
-  const u = user!, id = u.uid; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, pass));
+export async function removeAccount(pass: string, first: () => Promise<void>) {
+  const u = user!, id = u.uid; await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email!, pass)); await first();
   const own = async (path: string) => { const s = await getDocs(query(collection(db, path), where('uid', '==', id), limit(400))); await Promise.all(s.docs.map(d => deleteDoc(d.ref))); };
   for (const r of ROOMS) await own(`rooms/${r.id}/messages`).catch(() => { });
   for (const f of st.friends) { if (f.state === 'ok') await own(`friends/${f.id}/messages`).catch(() => { }); await deleteDoc(doc(db, 'friends', f.id)); }
@@ -75,7 +75,7 @@ export async function removeAccount(pass: string) {
   await deleteUser(u);
 }
 
-export const ROOMS = [{ id: 'general', name: 'General', text: 'Say hello and talk about making games.' }, { id: 'help', name: 'Help me', text: 'Stuck on a script? Ask here.' }, { id: 'football', name: 'Football games', text: 'Balls, skills, goalkeepers and matches.' }, { id: 'showcase', name: 'Showcase', text: 'Show what you built.' }];
+export const ROOMS = [{ id: 'general', name: 'General', text: 'Say hello and talk about making games.' }, { id: 'help', name: 'Help me', text: 'Stuck on a script? Ask here.' }, { id: 'football', name: 'Football games', text: 'Balls, skills, goalkeepers and matches.' }, { id: 'showcase', name: 'Showcase', text: 'Show what you built, with pictures, videos and sounds.' }];
 const msg = (d: any): Message => { const v = d.data({ serverTimestamps: 'estimate' }); return { ...v, id: d.id, path: d.ref.path, at: v.at?.toMillis?.() }; };
 export const watchChat = (path: string, on: (m: Message[]) => void, no: (e: any) => void) => onSnapshot(query(collection(db, path), orderBy('at', 'desc'), limit(60)), s => on(s.docs.map(msg).reverse()), no);
 let last = 0;
