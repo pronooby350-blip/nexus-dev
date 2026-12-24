@@ -28,6 +28,10 @@ Each lesson has a task in `source/src/practice/`. The student's code runs in the
 - **Dev tools** (`#tools`), **game idea machine** (`#ideas`), **code race** (`#race`) and **badges** (`#badges`).
 - The logo pictures come from `source/logo/original.png`, made by `source/scripts/make-logo.py`.
 
+## The tour
+
+The stops and the narrator's lines are in `source/src/data/tour.ts`. To add sound, put `<id>.mp3` for each line and `music.mp3` in `source/public/tour/`, then list them in `files.json`, for example `{ "voice": ["intro", "home"], "music": true }`. Lines without a recording stay as captions. The music turns itself down while someone speaks.
+
 ## Learn Luau
 
 `#learn` holds the general Luau games. Their content is plain text in `source/src/learn/`: `quiz.txt`, `bugs.txt`, `order.txt`, `challenges.txt`, `builds.txt`, `cards.txt` and `sheet.txt`. The right quiz answer is never written down: it is what the code prints. Add new bugs, challenges and steps at the end, because saved progress uses their position. `node scripts/check-practice.mjs` runs everything.
