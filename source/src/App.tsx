@@ -33,10 +33,11 @@ function Me() { const m = useMe(), t = TAGS.find(x => x.id === m.profile?.tag), 
 class Guard extends Component<{ children: ReactNode }, { e: boolean }> { state = { e: false }; static getDerivedStateFromError() { return { e: true }; } componentDidCatch(e: unknown) { console.error(e); } render() { return this.state.e ? <Page><h1 className="mt-10 text-2xl font-semibold">This page could not be shown</h1><p className="mt-2 text-dim">Your progress is safe.</p><button className="btn-p mt-5" onClick={() => location.reload()}>Reload</button></Page> : this.props.children; } }
 const Share = () => (window as any).claude?.use ? <>{/* Provided by the Claude page host. */}{(() => { const T: any = 'claude-share'; return <T />; })()}</> : null;
 export function App() {
-  const r = useRoute(), [s, setS] = useState(false), cur = section(r); const me = useMe(), wide = useWide(), help = HELP.test(r), { get, set } = useStore(), [up, setUp] = useState(false), open = help && (wide ? get('helper', true) : up);
-  useEffect(() => { setUp(false); }, [r]);
+  const r = useRoute(), [s, setS] = useState(false), cur = section(r); const me = useMe();
   // A new account chooses a name and a tag before anything else.
   const now = me.uid && me.ready && !me.profile && r !== 'account' ? 'account' : r;
+  const wide = useWide(), help = HELP.test(now), { get, set } = useStore(), [up, setUp] = useState(false), open = help && (wide ? get('helper', true) : up);
+  useEffect(() => { setUp(false); }, [r]);
   useLayoutEffect(() => { scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); }, [r]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setS(x => !x); } }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, []);
   return <MotionConfig reducedMotion="user"><div style={tint(topic(r))} className={cx('min-h-screen', open && wide && 'pr-[380px]')}>

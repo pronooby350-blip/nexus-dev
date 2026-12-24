@@ -12,7 +12,7 @@ export function KeyForm() {
 export function AiGate({ children }: { children: React.ReactNode }) {
   const s = useAi();
   if (s === 'checking') return <p className="text-sm text-mute">Connecting to the mentor…</p>;
-  if (s === 'needs-login') return <p className="card p-4 text-dim"><a className="text-el underline" href="#account">Log in or sign up</a> to use the AI. It is free for members, up to 30 questions a day.</p>;
+  if (s === 'needs-login') return <p className="card p-4 text-dim"><a className="text-el underline" href="#account">Log in or sign up</a> to use the AI. It is free for members, up to 10 questions a day.</p>;
   if (s === 'needs-key') return <KeyForm />;
   if (s === 'unavailable') return <p className="card p-4 text-sm text-dim">The AI mentor is not available here. Open this page while signed in to Claude and allow it to use AI. The lessons, diagrams and line-by-line notes work without it.</p>;
   return <>{children}</>;
