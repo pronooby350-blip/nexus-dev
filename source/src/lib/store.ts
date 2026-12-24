@@ -69,7 +69,7 @@ export function set(k: string, v: any) { data[k] = { v, t: Date.now() }; saveLoc
 export const keys = (prefix: string) => Object.keys(data).filter(k => k.startsWith(prefix) && data[k].v !== null && data[k].v !== false).sort((a, b) => data[b].t - data[a].t);
 export function useStore() { useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => version); return { get, set, keys }; }
 
-const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const localDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export function markActive() { const k = 'day:' + localDay(); if (!get(k)) set(k, 1); }
 export function streak() {
   const d = new Date(); let n = 0;

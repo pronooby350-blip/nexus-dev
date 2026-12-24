@@ -1,0 +1,294 @@
+=== bugs
+# The greeting | 1
+It should print `Hello Mia`, but it does not run at all.
+--- start
+local name = "Mia
+print("Hello " .. name)
+--- answer
+local name = "Mia"
+print("Hello " .. name)
+--- hints
+Look at the quote marks. They always come in pairs.
+--- tests
+? printed() => "Hello Mia" | Prints Hello Mia
+=== bugs
+# The vending machine | 1
+You have exactly enough coins, but the machine says no. It should say `true` for 10 coins and a price of 10.
+--- start
+local function canBuy(coins, price)
+	return coins > price
+end
+--- answer
+local function canBuy(coins, price)
+	return coins >= price
+end
+--- hints
+Is 10 greater than 10?
+`>=` means "greater than or equal to".
+--- tests
+? canBuy(10, 10) => true | Exactly enough is enough
+? canBuy(9, 10) => false | One coin short is not enough
+? canBuy(50, 10) => true | More than enough works
+=== bugs
+# The silent function | 1
+`add(2, 3)` should give 5, but it gives nil.
+--- start
+local function add(a, b)
+	local sum = a + b
+end
+--- answer
+local function add(a, b)
+	local sum = a + b
+	return sum
+end
+--- hints
+The sum is worked out, but does anyone get it?
+--- tests
+? add(2, 3) => 5 | Gives back 5
+=== bugs
+# The typo | 1
+It should print the score, but it stops with an error.
+--- start
+local playerScore = 50
+playerScore = playerscore + 10
+print(playerScore)
+--- answer
+local playerScore = 50
+playerScore = playerScore + 10
+print(playerScore)
+--- hints
+Press Run and read the line number in the error.
+Capital letters count: `playerScore` and `playerscore` are two different names.
+--- tests
+? printed() => "60" | Prints 60
+=== bugs
+# The lazy countdown | 1
+It should print 3, 2, 1. It prints nothing.
+--- start
+for i = 3, 1 do
+	print(i)
+end
+--- answer
+for i = 3, 1, -1 do
+	print(i)
+end
+--- hints
+Without a third number, a loop counts up.
+Add the step `-1`.
+--- tests
+? printed() => "3\n2\n1" | Prints 3, 2, 1
+=== bugs
+# The door that is always open | 2
+Only `"red"` and `"blue"` should open the door, but every key does.
+--- start
+local function opens(key)
+	if key == "red" or "blue" then
+		return true
+	end
+	return false
+end
+--- answer
+local function opens(key)
+	if key == "red" or key == "blue" then
+		return true
+	end
+	return false
+end
+--- hints
+Luau reads the test as `(key == "red") or ("blue")`. Text always counts as yes.
+Write the whole comparison on both sides of `or`.
+--- tests
+? opens("red") => true | Red opens it
+? opens("blue") => true | Blue opens it
+? opens("green") => false | Green does not
+=== bugs
+# The counter stuck at 1 | 2
+It should count how many times you called it.
+--- start
+local function visit()
+	local visits = 0
+	visits += 1
+	return visits
+end
+--- answer
+local visits = 0
+local function visit()
+	visits += 1
+	return visits
+end
+--- hints
+What is `visits` at the start of every call?
+Make the variable above the function, so it lives longer than one call.
+--- tests
+> visit() visit()
+? visit() => 3 | The third visit gives 3
+=== bugs
+# The last item is missing | 2
+It should add up all prices.
+--- start
+local function total(prices)
+	local sum = 0
+	for i = 1, #prices - 1 do
+		sum += prices[i]
+	end
+	return sum
+end
+--- answer
+local function total(prices)
+	local sum = 0
+	for i = 1, #prices do
+		sum += prices[i]
+	end
+	return sum
+end
+--- hints
+Luau counts from 1 up to **and including** the last number.
+--- tests
+? total({ 5, 10, 20 }) => 35 | Adds all three
+? total({ 7 }) => 7 | Works with one price
+=== bugs
+# The jumpy clean-up | 2
+It should remove every `"junk"` from the bag. When two are next to each other, one stays.
+--- start
+local function clean(bag)
+	for i, item in bag do
+		if item == "junk" then
+			table.remove(bag, i)
+		end
+	end
+	return bag
+end
+--- answer
+local function clean(bag)
+	for i = #bag, 1, -1 do
+		if bag[i] == "junk" then
+			table.remove(bag, i)
+		end
+	end
+	return bag
+end
+--- hints
+When you remove an item, all the others move up. The loop then skips one.
+Go backwards: `for i = #bag, 1, -1 do`.
+--- tests
+? clean({ "map", "junk", "junk", "key" }) => { "map", "key" } | Removes two in a row
+? clean({ "junk" }) => {} | Removes the only item
+=== bugs
+# The copied pet | 2
+The clone gets a new name, but the first pet is renamed too.
+--- start
+local function rename(pet, name)
+	local new = pet
+	new.name = name
+	return new
+end
+--- answer
+local function rename(pet, name)
+	local new = table.clone(pet)
+	new.name = name
+	return new
+end
+--- hints
+`local new = pet` does not copy a table. Both names point to the same one.
+There is a function in `table` that makes a real copy.
+--- tests
+> rex = { name = "Rex" } max = rename(rex, "Max")
+? max.name => "Max" | The clone is called Max
+? rex.name => "Rex" | The first pet is still called Rex
+=== bugs
+# The order of tests | 2
+A score of 95 should give `"Gold"`, but it gives `"Bronze"`.
+--- start
+local function medal(score)
+	if score >= 50 then
+		return "Bronze"
+	elseif score >= 70 then
+		return "Silver"
+	elseif score >= 90 then
+		return "Gold"
+	end
+	return "None"
+end
+--- answer
+local function medal(score)
+	if score >= 90 then
+		return "Gold"
+	elseif score >= 70 then
+		return "Silver"
+	elseif score >= 50 then
+		return "Bronze"
+	end
+	return "None"
+end
+--- hints
+Luau takes the **first** test that is true. Which one is that for 95?
+Start with the hardest test.
+--- tests
+? medal(95) => "Gold" | 95 is gold
+? medal(75) => "Silver" | 75 is silver
+? medal(50) => "Bronze" | 50 is bronze
+? medal(10) => "None" | 10 is nothing
+=== bugs
+# The missing player | 2
+`greet` should give `"Hello stranger"` when there is no player. Now it stops with an error.
+--- start
+local function greet(player)
+	return "Hello " .. player.Name
+end
+--- answer
+local function greet(player)
+	if not player then
+		return "Hello stranger"
+	end
+	return "Hello " .. player.Name
+end
+--- hints
+You cannot look inside `nil`. Test it first.
+Return early: `if not player then return ... end`.
+--- tests
+? greet({ Name = "Mia" }) => "Hello Mia" | Greets a player
+? greet(nil) => "Hello stranger" | Also works without a player
+=== bugs
+# The bomb with no fuse | 3
+`"Boom"` should come after `"Run!"`, two seconds later. It comes at once.
+--- start
+local function explode()
+	print("Boom")
+end
+
+task.delay(2, explode())
+print("Run!")
+--- answer
+local function explode()
+	print("Boom")
+end
+
+task.delay(2, explode)
+print("Run!")
+--- hints
+`explode()` runs the function now. `explode` is the function itself.
+--- tests
+> advance(3)
+? printed(1) => "Run!" | First Run!
+? printed(2) => "Boom" | Then Boom
+=== bugs
+# The endless loop | 3
+It should stop as soon as the tank is full. It never does.
+--- start
+local fuel = 0
+while fuel ~= 100 do
+	fuel += 30
+end
+print("Full")
+--- answer
+local fuel = 0
+while fuel < 100 do
+	fuel += 30
+end
+print("Full")
+--- hints
+Which values does `fuel` get? 30, 60, 90, 120. Is it ever exactly 100?
+Test with `<` instead of `~=`.
+--- tests
+? printed() => "Full" | Stops and prints Full
+? fuel >= 100 => true | The tank is full

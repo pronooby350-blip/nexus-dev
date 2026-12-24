@@ -106,6 +106,57 @@ A blue platform appears 10 studs up, turned 45 degrees.
 @bug `type(part)` returns "userdata" for every Roblox object. Use `typeof` instead.
 @try Make a staircase of three parts by hand, each 2 studs higher and 3 studs further along than the last.
 
+=== luau-strings | Strings: working with text
+level: 1
+mins: 9
+sum: Join, cut, measure and change text. Names, messages and commands are all strings.
+docs: luau/strings
+yt: basics
+df: start
+q: Roblox string methods tutorial
+rel: luau-data-types, luau-patterns
+---
+A **string** is a piece of text between quote marks. Every string comes with ready-made tools called **methods**. You use one by writing a colon after the text: `name:upper()`.
+
+Three things to know from the start:
+
+- `#text` tells you how many characters the text has.
+- `..` joins two pieces of text. Backticks are often easier: `` `Hello {name}` `` puts the value of `name` inside the text.
+- A method never changes the text itself. It gives you a **new** string, so you have to store it.
+
+`text:sub(first, last)` cuts out a part. Counting starts at 1, and negative numbers count from the end, so `text:sub(-3)` is the last three characters.
+
+>>> TextTools | Script | ServerScriptService | It only prints, so any server script works.
+local name = "Dragon"
+
+print(#name) --> The number of characters: 6.
+print(name:upper()) --> A new string in capitals. name itself stays the same.
+print(name:sub(1, 4)) --> Characters 1 to 4: Drag.
+print(name:sub(-2)) --> The last two characters: on.
+print(name:reverse())
+print(("ha"):rep(3)) --> Repeats the text. Loose text needs brackets around it.
+
+local level = 12
+print("Level " .. level) --> Joins text and a number.
+print(`{name} is level {level + 1}`) --> Anything between { } is worked out first.
+
+local words = string.split("sword,shield,potion", ",") --> Cuts at every comma and gives a table.
+print(words[2])
+<<<
+@expect 6
+DRAGON
+Drag
+on
+nogarD
+hahaha
+Level 12
+Dragon is level 13
+shield
+@bug `name:upper()` on its own line does nothing useful. Store the result: `name = name:upper()`.
+@bug `name.upper()` with a dot fails. Text methods need a colon.
+@bug `"10" == 10` is false. One is text and the other is a number. Use `tonumber("10")` first.
+@try Print a player's name with only its first letter as a capital, whatever they typed.
+
 === luau-functions | Functions
 level: 1
 mins: 9
@@ -144,6 +195,49 @@ print(string.format("%d:%02d", minutes, rest)) --> %02d pads to two digits, so 5
 @bug Forgetting the brackets. `getDamage` is the function itself; `getDamage(10, false)` runs it.
 @bug Calling a local function above the line that defines it. Luau reads downwards, so define it first.
 @try Write `clampHealth(value)` that never returns less than 0 or more than 100. Then look up `math.clamp`.
+
+=== luau-scope | Scope: where a name exists
+level: 1
+mins: 7
+sum: Know which part of your code can see a variable, and why some seem to vanish.
+docs: luau/scope, luau/variables
+yt: basics
+df: start
+q: Roblox Luau scope explained
+rel: luau-variables, luau-closures
+---
+Every `function`, `if`, `for`, `while` and `do` opens a **block** that ends at its `end`. A `local` made inside a block exists only in that block.
+
+Code can look **outwards** but never inwards. A line inside a loop can see the variables above the loop. A line below the loop cannot see what was made inside it.
+
+You can use the same name again inside a block. That makes a second variable that hides the first one until the block ends. It is called **shadowing**, and it is a common cause of "my number never changes".
+
+>>> ScopeDemo | Script | ServerScriptService | It only prints, so any server script works.
+local score = 10 --> Lives until the end of the script.
+
+if score > 5 then
+	local bonus = 3 --> Exists only until the end below.
+	score += bonus --> No local, so this changes the score from line 1.
+end
+
+print(score)
+print(bonus) --> nil: bonus ended with its block.
+
+do
+	local score = 99 --> A second variable that happens to have the same name.
+	print(score)
+end
+
+print(score) --> The first score was never touched.
+<<<
+@expect 13
+nil
+99
+13
+@bug Writing `local` a second time inside a block makes a new variable. Leave `local` out to change the old one.
+@bug A counter made inside a loop starts again every round. Make it above the loop.
+@bug A function can only use names that were made above it.
+@try Take a script of yours and move every variable into the smallest block where it still works.
 
 === luau-tables | Tables
 level: 1
@@ -239,6 +333,54 @@ Energy: 80
 @bug Removing items while looping forwards skips entries. Loop backwards with `for i = #list, 1, -1`.
 @try Build a spiral staircase: 30 parts in one loop, each higher and turned 15 degrees more than the last.
 
+=== luau-numbers | Maths and random numbers
+level: 1
+mins: 8
+sum: Round, limit, compare and roll the dice with the math library.
+docs: luau/numbers, luau/operators
+yt: basics
+df: start
+q: Roblox math library random round clamp
+rel: luau-data-types, luau-loops
+---
+Besides `+ - * /` there are three signs worth knowing:
+
+- `%` gives the **remainder**: `7 % 3` is 1. Use it for "every third one" and for even or odd.
+- `//` divides and rounds down: `7 // 3` is 2.
+- `^` is "to the power of": `2 ^ 3` is 8.
+
+The `math` library does the rest. `math.clamp(value, low, high)` keeps a number between two limits. You will use it for health, volume and speed.
+
+`math.random(1, 6)` rolls a whole number from 1 to 6, both included. For a 25% chance, test `math.random() < 0.25`. Without numbers, it gives a decimal between 0 and 1.
+
+>>> Numbers | Script | ServerScriptService | It only prints, so any server script works.
+print(17 % 5, 17 // 5) --> What is left over, and how often it fits.
+print(10 % 2 == 0) --> true: 10 is even.
+
+print(math.floor(4.7), math.ceil(4.2), math.round(4.5)) --> Down, up, nearest.
+print(math.clamp(130, 0, 100)) --> Never below 0 or above 100.
+print(math.max(3, 9, 5), math.min(3, 9, 5))
+print(math.abs(-8)) --> Distance from zero, so never negative.
+
+local seconds = 135
+print(`{seconds // 60}:{seconds % 60}`) --> Minutes, then the seconds that are left.
+
+local roll = math.random(1, 6) --> Different every time.
+print(roll >= 1 and roll <= 6)
+<<<
+@expect 2 3
+true
+4 5 5
+100
+9 3
+8
+2:15
+true
+@bug `0.1 + 0.2 == 0.3` is false, because decimals are stored with tiny errors. Test whether the difference is very small.
+@bug `math.random(0, 1)` gives only 0 or 1, never something in between.
+@bug Dividing by zero does not stop your script. It gives `inf`, which then spreads through your other numbers.
+@try Turn a number of seconds into `m:ss`, so that 65 becomes `1:05`.
+
 === luau-conditions | Conditional statements
 level: 1
 mins: 7
@@ -282,6 +424,199 @@ Hat-trick
 @bug `=` sets a value, `==` compares. `if score = 3` is a syntax error.
 @bug `if name == "Kai" or "Rin"` is always true, because "Rin" counts as true. Write the comparison twice.
 @try Add a rule: shots taken above 80 stamina return "power shot".
+
+=== luau-logic | Logic, nil and defaults
+level: 1
+mins: 7
+sum: Combine tests with and, or and not, and give missing values a default.
+docs: luau/booleans, luau/nil, luau/operators
+yt: basics
+df: start
+q: Roblox and or not nil default value
+rel: luau-conditions, luau-errors
+---
+In Luau only two values count as "no": `false` and `nil`. **Everything else counts as "yes"**, even `0` and empty text. That is why `if player then` is a good test for "does the player exist?"
+
+`and` gives the second value if the first one is a yes. `or` gives the first yes it finds. That leads to a very useful pattern: `local size = given or 10` means "use what was given, or else 10".
+
+To choose between two values in one line, use an **if expression**: `local text = if alive then "Alive" else "Out"`.
+
+>>> Logic | Script | ServerScriptService | It only prints, so any server script works.
+local coins, hasKey = 20, true
+
+print(coins > 10 and hasKey) --> Both must be true.
+print(coins > 100 or hasKey) --> One is enough.
+print(not hasKey) --> Turns it around.
+
+local function greet(name)
+	name = name or "stranger" --> If name is nil, use this instead.
+	return `Hi {name}`
+end
+
+print(greet("Mia"))
+print(greet())
+
+if 0 then
+	print("0 counts as yes") --> Only false and nil count as no.
+end
+
+print(if coins >= 50 then "Rich" else "Saving up") --> Picks one of two values.
+<<<
+@expect true
+true
+false
+Hi Mia
+Hi stranger
+0 counts as yes
+Saving up
+@bug `if x == 1 or 2 then` is always true, because `2` on its own counts as yes. Write `x == 1 or x == 2`.
+@bug `given or true` turns a real `false` into `true`. Use `if given == nil then` for true or false settings.
+@bug `not a == b` tests `(not a) == b`. Write `a ~= b`.
+@try Write a door that opens for the owner, or for anyone who has both a key and level 5.
+
+=== luau-returns | Return values and varargs
+level: 2
+mins: 8
+sum: Hand back several values, leave a function early and accept any number of inputs.
+docs: luau/functions, luau/tuples
+yt: basics
+df: start
+q: Roblox return multiple values varargs
+rel: luau-functions, luau-closures
+---
+`return` does two jobs. It hands a value back, and it **leaves the function at once**. Lines after it do not run. Checking for problems first and returning early keeps your code flat and easy to read.
+
+A function can return more than one value. Put commas between them, and catch them with the same number of names.
+
+Three dots, `...`, accept any number of inputs. Put them in a table with `{ ... }` to loop over them, or count them with `select("#", ...)`.
+
+>>> Returns | Script | ServerScriptService | It only prints, so any server script works.
+local function buy(coins, price)
+	if coins < price then
+		return false, coins --> Leaves here. Nothing below runs.
+	end
+	return true, coins - price --> Two values: did it work, and what is left.
+end
+
+local ok, left = buy(50, 20) --> Two names catch the two values.
+print(ok, left)
+print(buy(5, 20))
+
+local function total(...) --> Accepts any number of values.
+	local sum = 0
+	for _, n in { ... } do --> { ... } turns them into a table.
+		sum += n
+	end
+	return sum
+end
+
+print(total(1, 2, 3))
+print(select("#", "a", "b", "c")) --> How many values were passed.
+<<<
+@expect true 30
+false 5
+6
+3
+@bug `print` shows a value but does not give it back. Other code can only use what you `return`.
+@bug In `local a = f()`, only the first value is kept. The others are dropped.
+@bug `return` has to be the last line of its block.
+@try Write a function that returns the smallest and the largest of any number of values.
+
+=== luau-table-tools | Table tools
+level: 2
+mins: 9
+sum: Add, remove, find, sort and join lists with the built-in table library.
+docs: luau/tables
+yt: basics
+df: start
+q: Roblox table library insert remove sort
+rel: luau-tables, luau-nested
+---
+You rarely have to write list code from scratch. The `table` library has a tool for most jobs:
+
+- `table.insert(list, value)` adds to the end. `table.insert(list, 1, value)` adds at the front.
+- `table.remove(list, index)` takes one out and closes the gap. Without an index it takes the last one.
+- `table.find(list, value)` gives the position, or `nil` when it is not there.
+- `table.sort(list)` puts the list in order. Give it a function to choose your own order.
+- `table.concat(list, ", ")` joins everything into one string.
+
+The sort function gets two items and answers one question: **should the first one come before the second?**
+
+>>> Inventory | Script | ServerScriptService | It only prints, so any server script works.
+local bag = { "sword", "apple" }
+
+table.insert(bag, "map")
+table.insert(bag, 1, "torch") --> Position 1. Everything else moves up.
+print(table.concat(bag, ", "))
+
+table.remove(bag, 2) --> Takes out the sword and closes the gap.
+print(table.find(bag, "map")) --> The position of map.
+print(table.find(bag, "sword")) --> nil: it is gone.
+
+local scores = { 40, 95, 12 }
+table.sort(scores, function(a, b)
+	return a > b --> true means: a comes first. This sorts high to low.
+end)
+print(table.concat(scores, " "))
+<<<
+@expect torch, sword, apple, map
+3
+nil
+95 40 12
+@bug Removing items while you loop forwards skips some. Loop backwards: `for i = #list, 1, -1 do`.
+@bug `list[2] = nil` leaves a hole. Use `table.remove(list, 2)`.
+@bug `table.sort` changes the list itself and returns nothing. `local sorted = table.sort(list)` gives `nil`.
+@try Keep a top five of scores: add a new one, sort, and remove the sixth.
+
+=== luau-nested | Tables inside tables
+level: 2
+mins: 9
+sum: Describe items, pets and players with data, then loop through all of it.
+docs: luau/tables
+yt: basics
+df: start
+q: Roblox nested tables tutorial
+rel: luau-table-tools, luau-saving
+---
+A table can hold other tables. That is how games describe things: one table for the shop, and one small table for each item in it.
+
+Read it from left to right. `shop.sword.price` means: take `shop`, then its `sword`, then its `price`.
+
+Use a **dictionary** (names as keys) when you look things up by name. Use a **list** (numbers as keys) when the order matters.
+
+A table variable does not hold the table. It **points** to it. After `local copy = pet`, both names lead to the same table, so a change through one shows up in the other. `table.clone(pet)` makes a real copy of the top level.
+
+>>> PetShop | Script | ServerScriptService | It only prints, so any server script works.
+local pets = {
+	{ name = "Cat", power = 5, tags = { "small", "fast" } }, --> A list of small tables.
+	{ name = "Golem", power = 30, tags = { "slow" } },
+}
+
+print(pets[2].name) --> The second pet, then its name.
+print(#pets[1].tags) --> A table three levels deep.
+
+for _, pet in pets do
+	print(`{pet.name} has {pet.power} power`)
+end
+
+local same = pets[1] --> Not a copy: a second name for the same table.
+same.power = 50
+print(pets[1].power)
+
+local copy = table.clone(pets[1]) --> Now it is a separate table.
+copy.power = 1
+print(pets[1].power)
+<<<
+@expect Golem
+2
+Cat has 5 power
+Golem has 30 power
+50
+50
+@bug `attempt to index nil` means that one step on the way does not exist. Print each step to find out which.
+@bug `table.clone` copies only the top level. Tables inside it are still shared.
+@bug `#` counts only lists. For a dictionary you have to count in a loop.
+@try Describe three weapons with a name, damage and price, then print the strongest one you can afford.
 
 === luau-events | Events
 level: 1
@@ -345,6 +680,210 @@ end)
 @bug `Connect(onPlayerAdded())` runs the function once and connects its result, nil. Pass the name without brackets.
 @bug Connecting inside another event that fires often stacks up duplicate connections. See the memory lesson.
 @try Make a block that sets the touching player's Humanoid Health to 0, and a green one that heals.
+
+=== luau-closures | Functions as values
+level: 3
+mins: 9
+sum: Store functions, pass them to other functions and let them remember things.
+docs: luau/functions, luau/scope
+yt: basics
+df: start
+q: Roblox callbacks closures Luau
+rel: luau-events, luau-returns
+---
+A function is a value, just like a number. You can put it in a variable, in a table, or hand it to another function. A function that you hand over is called a **callback**. You already use them: `Touched:Connect(function() ... end)` is one.
+
+A function also remembers the variables around it, even after that block has ended. This is called a **closure**. It gives you private data that no other code can reach, without a class.
+
+>>> Callbacks | Script | ServerScriptService | It only prints, so any server script works.
+local function each(list, action) --> action is a function that someone hands over.
+	for _, item in list do
+		action(item) --> Call it with ().
+	end
+end
+
+each({ "a", "b" }, function(item)
+	print("Got " .. item)
+end)
+
+local function counter()
+	local n = 0 --> Private. Only the function below can reach it.
+	return function()
+		n += 1
+		return n
+	end
+end
+
+local next1, next2 = counter(), counter() --> Each call makes its own n.
+print(next1(), next1(), next1())
+print(next2())
+
+local commands = { --> A table of functions replaces a long row of ifs.
+	double = function(x) return x * 2 end,
+	half = function(x) return x / 2 end,
+}
+print(commands.double(21))
+<<<
+@expect Got a
+Got b
+1 2 3
+1
+42
+@bug `Connect(onTouch())` calls the function now and passes on its result. Write `Connect(onTouch)`.
+@bug Calling a command that is not in the table fails. Test it first: `local run = commands[name]`, then `if run then`.
+@bug A closure keeps everything it uses in memory for as long as the function exists.
+@try Write a `cooldown(seconds)` function that returns a function which tells you whether you may act.
+
+=== luau-recursion | Recursion
+level: 3
+mins: 8
+sum: Solve a problem with a function that calls itself.
+docs: luau/functions
+yt: basics
+df: start
+q: Roblox recursive function
+rel: luau-closures, luau-nested
+---
+A **recursive** function calls itself with a smaller version of the same problem. It is made for things inside things: folders in folders, tables in tables, or paths through a maze.
+
+It always has two parts:
+
+1. **The stop.** A case that is so small that the answer is known.
+2. **The step.** Do a little work, then call yourself with something smaller.
+
+Without the stop, it never ends, and Luau breaks it off with a *stack overflow*.
+
+>>> Recursion | Script | ServerScriptService | It only prints, so any server script works.
+local function factorial(n)
+	if n <= 1 then
+		return 1 --> The stop.
+	end
+	return n * factorial(n - 1) --> The step: a smaller n.
+end
+
+print(factorial(5)) --> 5 * 4 * 3 * 2 * 1.
+
+local function countItems(t)
+	local n = 0
+	for _, value in t do
+		if type(value) == "table" then
+			n += countItems(value) --> A table inside: count that one too.
+		else
+			n += 1
+		end
+	end
+	return n
+end
+
+print(countItems({ 1, 2, { 3, 4, { 5 } } }))
+<<<
+@expect 120
+5
+@bug No stop, or a stop that is never reached, ends in a stack overflow.
+@bug Forgetting `return` before the inner call loses the answer on the way back.
+@bug A normal loop is simpler and faster when you only walk through one list.
+@try Print every object in the Workspace, with more spaces in front the deeper it is.
+
+=== luau-timing | Waiting and doing things at once
+level: 2
+mins: 9
+sum: Pause, delay and run code side by side with the task library.
+docs: c:RunService
+yt: basics
+df: start
+q: Roblox task.wait task.spawn task.delay
+rel: luau-events, luau-loops
+---
+Luau does one thing at a time, from top to bottom. `task.wait(2)` pauses **this piece of code** for two seconds and lets everything else go on.
+
+When something should run on the side, give it its own **thread**:
+
+- `task.spawn(f)` starts `f` now, and comes back as soon as `f` waits.
+- `task.delay(3, f)` starts `f` after three seconds.
+- `task.cancel(thread)` stops a thread that is waiting.
+
+`task.wait` returns how long it really took. It is never exact, so measure time with `os.clock()` when it matters.
+
+>>> Timing | Script | ServerScriptService | It only prints, so any server script works.
+task.spawn(function()
+	for i = 1, 2 do
+		print("Side", i)
+		task.wait(1) --> Pauses only this thread.
+	end
+end)
+
+print("Main goes on") --> Runs while the thread above waits.
+
+task.delay(0.5, function() --> Starts by itself after half a second.
+	print("Half a second later")
+end)
+
+local alarm = task.delay(5, function()
+	print("Never shown")
+end)
+task.cancel(alarm) --> Stopped before it could start.
+
+task.wait(2)
+print("Done")
+<<<
+@expect Side 1
+Main goes on
+Half a second later
+Side 2
+Done
+@bug `while true do` without a `task.wait()` inside freezes the game.
+@bug Use `task.wait`, not the old `wait`, which is slower and less exact.
+@bug `task.delay(3, explode())` runs `explode` now. Leave out the brackets: `task.delay(3, explode)`.
+@try Make a countdown that prints every second, and cancel it when a player leaves.
+
+=== luau-patterns | String patterns
+level: 3
+mins: 10
+sum: Find, check and replace text by its shape, for commands, codes and filters.
+docs: luau/strings
+yt: basics
+df: start
+q: Roblox string patterns match gsub
+rel: luau-strings, luau-table-tools
+---
+A **pattern** describes what text looks like. Each `%` code stands for one kind of character:
+
+- `%d` a digit, `%a` a letter, `%w` a letter or digit, `%s` a space, `.` anything
+- A capital means the opposite: `%D` is anything except a digit
+- `+` means one or more, `*` zero or more, `?` zero or one
+- `^` is the start of the text and `$` is the end
+- Round brackets **capture** a part, so you get it back
+
+`match` gives you what it found, `gsub` replaces, and `gmatch` walks through all matches in a loop.
+
+>>> Patterns | Script | ServerScriptService | It only prints, so any server script works.
+local message = "/give Mia 250"
+
+local command, name, amount = message:match("^/(%a+) (%w+) (%d+)$") --> Three captures, three values.
+print(command, name, tonumber(amount)) --> A match is always text, so turn it into a number.
+
+print(("hello"):match("%d+")) --> nil: there is no digit in it.
+
+local clean = ("a1b22c"):gsub("%d", "") --> Replaces every digit with nothing.
+print(clean)
+
+for word in ("red green blue"):gmatch("%a+") do --> One round for each match.
+	print(word)
+end
+
+print(("1.5"):find(".", 1, true)) --> true switches patterns off: look for a real dot.
+<<<
+@expect give Mia 250
+nil
+abc
+red
+green
+blue
+2 2
+@bug A dot means "any character". To find a real dot, write `%.`.
+@bug `gsub` returns two values: the text and the number of replacements. `print(text:gsub(...))` shows both.
+@bug These are Lua patterns, not regular expressions. `\d` and `|` do not work.
+@try Read a colour written as `255, 170, 0` and turn it into three numbers.
 
 === luau-modules | ModuleScripts
 level: 2
@@ -719,6 +1258,53 @@ true
 @bug `__index` never triggers for a key that exists, even if its value is false.
 @bug Metatables are lost when a table goes through a RemoteEvent or a DataStore. Send plain data.
 @try Make a Score table whose missing players read as 0, so `score[player] += 1` always works.
+
+=== luau-types | Type annotations
+level: 2
+mins: 9
+sum: Say what kind of value belongs where, and let Studio find mistakes before you press Play.
+docs: luau/type-checking
+yt: basics
+df: start
+q: Roblox Luau type checking strict
+rel: luau-functions, luau-modules
+---
+Put `--!strict` on the first line of a script, and Studio underlines mistakes while you type. You help it by writing down the **type** after a colon.
+
+- `amount: number` says this input must be a number.
+- `(amount: number): string` says the function gives text back.
+- `number?` means a number **or nil**.
+- `{ string }` is a list of texts. `{ [string]: number }` is a dictionary from text to numbers.
+- `type Pet = { ... }` gives a shape a name, so you can use it everywhere.
+
+Types help you while you write. They are **not checked while the game runs**, so a server still has to check what a player sends.
+
+>>> Typed | Script | ServerScriptService | It only prints, so any server script works.
+--!strict
+type Pet = { --> A name for this shape.
+	name: string,
+	power: number,
+	owner: string?, --> The question mark means: may be nil.
+}
+
+local function describe(pet: Pet): string --> Takes a Pet, gives back text.
+	local owner = pet.owner or "nobody"
+	return `{pet.name} ({pet.power}) belongs to {owner}`
+end
+
+local cat: Pet = { name = "Cat", power = 5 } --> Leaving out owner is fine.
+print(describe(cat))
+
+local scores: { [string]: number } = { Mia = 10 } --> Text as key, number as value.
+scores.Leo = 7
+print(scores.Mia + scores.Leo)
+<<<
+@expect Cat (5) belongs to nobody
+17
+@bug `FindFirstChild` gives `Instance?`. Studio complains until you test for nil first.
+@bug A type is no protection against cheaters. Use `typeof(value) == "number"` on the server.
+@bug `--!strict` only works at the very top of the script.
+@try Add `--!strict` to one of your scripts and fix every line that Studio underlines.
 
 === luau-errors | Error handling
 level: 2

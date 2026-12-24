@@ -1,5 +1,5 @@
 // Every task: the model answer must pass, the starting code must not, and every lesson needs a task.
-import { tasks, tasksOf } from '../src/lib/practice'; import { lessons, lessonById } from '../src/lib/content'; import { run, improve } from '../src/lib/vm/run';
+import { tasks, tasksOf } from '../src/lib/practice'; import { lessons, lessonById } from '../src/lib/content'; import { run, improve } from '../src/lib/vm/run'; import { checkLearn } from './check-learn';
 let bad = 0; const no = (...a: any[]) => { bad++; console.log('BAD', ...a); }; let slow = 0, n = 0;
 for (const l of lessons) if (!tasksOf(l.id).length) no('no task', l.id);
 for (const t of tasks) { if (!lessonById.has(t.lesson)) no('lesson', t.lesson); n += t.tests.filter(x => x.kind !== 'do').length; const s = Date.now(), r = run(t.answer, t.tests); slow = Math.max(slow, Date.now() - s); if (!r.passed) no(t.id, 'answer fails', r.error || r.tests.filter(x => !x.ok)); if (run(t.start, t.tests).passed) no(t.id, 'start already passes'); const tips = improve(t.answer).filter(x => x.title !== 'Say what type each value is'); if (tips.length) console.log('tip on own answer', t.id, tips); if (!t.hints.length) no(t.id, 'hints'); }
@@ -20,4 +20,4 @@ for (const o of ['workspace', 'game', 'game.Players.LocalPlayer', 'Instance.new(
 for (const c of ['constructor', '__proto__', 'toString']) if (!run(`Instance.new("${c}")`).error) no('class', c); for (const k of ['constructor', '__proto__']) { const r = run(`local e = Enum["${k}"]["${k}"] print(typeof(e)) local ok, v = pcall(function() workspace["${k}"] = { a = 1 } return workspace["${k}"] end) print(({}).a)`); if (!r.out.some(x => x.text === 'nil')) no('enum', k, r.error?.text, r.out); } if (({} as any).a !== undefined) no('prototype was changed');
 eq('local s = game:GetService("RunService") local n = 0 local c c = s.Heartbeat:Connect(function(dt) n += dt if n >= 1 then c:Disconnect() print("done") end end)', 'done'); eq('while task.wait(1) do print("x") end', Array(10).fill('x').join('|'));
 console.log(lessons.length, 'lessons,', tasks.length, 'tasks,', n, 'checks, slowest', slow, 'ms,', bad, 'problems');
-if (bad) process.exitCode = 1;
+if (checkLearn() + bad) process.exitCode = 1;

@@ -30,7 +30,7 @@ const WORD: Record<string, string> = { '+': 'add', '-': 'sub', '*': 'mul', '/': 
 const near = (a: string, b: string) => { if (Math.abs(a.length - b.length) > 2) return 9; const d = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { let p = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, p + (a[i - 1] === b[j - 1] ? 0 : 1)); p = t; } } return d[b.length]; };
 
 export class VM {
-  globals = new Scope(null); out: { text: string; tone: '' | 'warn' | 'bad'; line: number }[] = []; line = 0; steps = 0; depth = 0; time = 0; threads: Thread[] = []; current: Thread | null = null; failed: LuauError[] = []; frame: (dt: number) => void = () => { }; busy = () => false; max: number; started = Date.now();
+  globals = new Scope(null); out: { text: string; tone: '' | 'warn' | 'bad'; line: number }[] = []; line = 0; steps = 0; depth = 0; time = 0; threads: Thread[] = []; current: Thread | null = null; failed: LuauError[] = []; frame: (dt: number) => void = () => { }; busy = () => false; watch?: (n: Node, s: Scope) => void; max: number; started = Date.now();
   constructor(max = 600000) { this.max = max; }
   fail(m: string): never { throw new LuauError(m, this.line); }
   tick() { if (++this.steps > this.max || (this.steps % 5000 === 0 && Date.now() - this.started > 4000)) throw new Halt('loop'); }
@@ -104,7 +104,7 @@ export class VM {
   *block(b: Node[], s: Scope): Generator<any, Flow | undefined, any> { for (const n of b) { const r = yield* this.stat(n, s); if (r) return r; } return undefined; }
   *assign(t: Node, v: any, s: Scope): Generator<any, void, any> { if (t.k === 'var') (s.find(t.n) || this.globals).v.set(t.n, v); else { const o = yield* this.ev(t.o, s), k = yield* this.ev(t.i, s); this.line = t.line; this.last = s; yield* this.put(o, k, v, this.label(t.o)); } }
   *stat(n: Node, s: Scope): Generator<any, Flow | undefined, any> {
-    this.tick(); this.line = n.line;
+    this.tick(); this.line = n.line; this.watch?.(n, s);
     switch (n.k) {
       case 'local': { const v = yield* this.multi(n.ex, s); (n.names as string[]).forEach((x, i) => s.v.set(x, v[i])); return; }
       case 'lfn': s.v.set(n.name, undefined); s.v.set(n.name, new Fn(n.f, s, n.name)); return;
@@ -112,12 +112,12 @@ export class VM {
       case 'upd': { const a = yield* this.ev(n.to, s), b = yield* this.ev(n.e, s); this.line = n.line; yield* this.assign(n.to, yield* this.bin(n.op, a, b), s); return; }
       case 'do1': yield* this.invoke(n.e, s); return; case 'do': return yield* this.block(n.b, new Scope(s));
       case 'if': for (const [c, b] of n.arms) if (truthy(yield* this.ev(c, s))) return yield* this.block(b, new Scope(s)); return n.other ? yield* this.block(n.other, new Scope(s)) : undefined;
-      case 'while': while (truthy(yield* this.ev(n.c, s))) { const r = yield* this.block(n.b, new Scope(s)); if (r === BREAK) break; if (r?.k === 'return') return r; } return;
+      case 'while': for (let w = 0; w++ && this.watch?.(n, s), truthy(yield* this.ev(n.c, s));) { const r = yield* this.block(n.b, new Scope(s)); if (r === BREAK) break; if (r?.k === 'return') return r; } return;
       case 'repeat': for (;;) { const i = new Scope(s), r = yield* this.block(n.b, i); if (r === BREAK) break; if (r?.k === 'return') return r; if (truthy(yield* this.ev(n.c, i))) break; } return;
-      case 'fornum': { const a = yield* this.ev(n.a, s), b = yield* this.ev(n.b, s), st = n.st ? yield* this.ev(n.st, s) : 1; this.line = n.line; if (typeof a !== 'number' || typeof b !== 'number' || typeof st !== 'number') this.fail(`invalid 'for' ${typeof a !== 'number' ? 'initial value' : typeof b !== 'number' ? 'limit' : 'step'} (number expected, got ${this.typeof(typeof a !== 'number' ? a : typeof b !== 'number' ? b : st)})`); for (let i = a; st > 0 ? i <= b : i >= b; i += st) { this.tick(); const q = new Scope(s); q.v.set(n.n, i); const r = yield* this.block(n.body, q); if (r === BREAK) break; if (r?.k === 'return') return r; } return; }
+      case 'fornum': { const a = yield* this.ev(n.a, s), b = yield* this.ev(n.b, s), st = n.st ? yield* this.ev(n.st, s) : 1; this.line = n.line; if (typeof a !== 'number' || typeof b !== 'number' || typeof st !== 'number') this.fail(`invalid 'for' ${typeof a !== 'number' ? 'initial value' : typeof b !== 'number' ? 'limit' : 'step'} (number expected, got ${this.typeof(typeof a !== 'number' ? a : typeof b !== 'number' ? b : st)})`); for (let i = a; st > 0 ? i <= b : i >= b; i += st) { this.tick(); if (i !== a) this.watch?.(n, s); const q = new Scope(s); q.v.set(n.n, i); const r = yield* this.block(n.body, q); if (r === BREAK) break; if (r?.k === 'return') return r; } return; }
       case 'forin': {
         let [f, st, c] = yield* this.multi(n.ex, s); this.line = n.line; this.last = s; const run = (v: any[]) => { const q = new Scope(s); (n.names as string[]).forEach((x, i) => q.v.set(x, v[i])); return this.block(n.body, q); };
-        if (f instanceof Table) { const m = f.meta?.get('__iter'); if (m) [f, st, c] = yield* this.call(m, [f]); else if (!f.meta?.get('__call')) { for (const kv of f.entries()) { this.tick(); const r = yield* run(kv); if (r === BREAK) break; if (r?.k === 'return') return r; } return; } }
+        if (f instanceof Table) { const m = f.meta?.get('__iter'); if (m) [f, st, c] = yield* this.call(m, [f]); else if (!f.meta?.get('__call')) { let w = 0; for (const kv of f.entries()) { this.tick(); if (w++) this.watch?.(n, s); const r = yield* run(kv); if (r === BREAK) break; if (r?.k === 'return') return r; } return; } }
         else if (!(f instanceof Fn) && typeof f !== 'function') this.fail(`attempt to iterate over a ${this.typeof(f)} value${n.ex[0].k === 'var' && f === undefined ? `: "${n.ex[0].n}" is nil here${this.hint(n.ex[0].n)}` : ''}`);
         for (;;) { this.tick(); const v = yield* this.call(f, [st, c]); if (v[0] === undefined) return; c = v[0]; const r = yield* run(v); if (r === BREAK) return; if (r?.k === 'return') return r; }
       }

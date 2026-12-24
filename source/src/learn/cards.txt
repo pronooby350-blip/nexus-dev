@@ -1,0 +1,56 @@
+Basics | What does `local` do? | It makes a new variable that exists only in this block and the blocks inside it.
+Basics | What is `nil`? | "Nothing". It is the value of anything that was never set.
+Basics | Which two values count as "no" in an `if`? | `false` and `nil`. Everything else counts as yes, even 0.
+Basics | What is the difference between `=` and `==`? | `=` stores a value. `==` asks whether two values are equal.
+Basics | How do you write "not equal"? | `~=`
+Basics | How do you write a comment? | `-- text` for one line, `--[[ text ]]` for several.
+Basics | What does `x += 1` mean? | The same as `x = x + 1`. It also works with `-=`, `*=`, `/=` and `..=`.
+Basics | How do you find out what kind of value something is? | `typeof(value)`, which gives `"number"`, `"string"`, `"table"` and so on.
+Text | How do you join two texts? | `a .. b`, or with backticks: `` `{a}{b}` ``
+Text | How do you put a variable inside a text? | Use backticks: `` `Hello {name}` ``
+Text | How do you get the length of a text? | `#text`
+Text | How do you turn text into a number? | `tonumber("12")`. It gives `nil` if the text is not a number.
+Text | How do you turn a number into text? | `tostring(12)`
+Text | What does `text:sub(1, 3)` give? | The first three characters.
+Text | Why does `name:upper()` seem to do nothing? | It gives a new string. Store it: `name = name:upper()`.
+Text | How do you cut `"a,b,c"` into a list? | `string.split("a,b,c", ",")`
+Numbers | What does `10 % 3` give? | `1`: what is left after dividing.
+Numbers | What does `7 // 2` give? | `3`: divide, then round down.
+Numbers | How do you test whether `n` is even? | `n % 2 == 0`
+Numbers | How do you roll a dice? | `math.random(1, 6)`. Both 1 and 6 can come up.
+Numbers | How do you keep `hp` between 0 and 100? | `math.clamp(hp, 0, 100)`
+Numbers | How do you make something happen 25% of the time? | `if math.random() < 0.25 then`
+Loops | How do you do something 10 times? | `for i = 1, 10 do ... end`
+Loops | How do you count down from 5 to 1? | `for i = 5, 1, -1 do ... end`
+Loops | How do you go through a table? | `for key, value in items do ... end`
+Loops | What does `break` do? | It stops the loop at once.
+Loops | What does `continue` do? | It skips to the next round of the loop.
+Loops | What must every `while true do` loop have inside? | `task.wait()`, or the game freezes.
+Loops | How is `repeat ... until` different from `while`? | It always runs at least once, because it tests at the end.
+Tables | What is the first position in a list? | `1`, not 0.
+Tables | How do you add something to the end of a list? | `table.insert(list, value)`
+Tables | How do you remove item 2 without leaving a hole? | `table.remove(list, 2)`
+Tables | How do you find out where a value is in a list? | `table.find(list, value)`. It gives `nil` if it is not there.
+Tables | How do you sort from high to low? | `table.sort(list, function(a, b) return a > b end)`
+Tables | What happens in `local b = a` when `a` is a table? | Both names point to the same table. It is not a copy.
+Tables | How do you copy a table? | `table.clone(t)`. Tables inside it are still shared.
+Tables | Why is `#dictionary` 0? | `#` counts only numbered items, not names.
+Functions | What does `return` do? | It hands back a value and leaves the function at once.
+Functions | How does a function return two values? | `return a, b`, and you catch them with `local x, y = f()`.
+Functions | What does `...` mean in a function? | Any number of values. `{ ... }` puts them in a table.
+Functions | What is a callback? | A function you hand to other code, so that it can call it later.
+Functions | What is a closure? | A function that remembers the variables around it.
+Functions | What is the difference between `f` and `f()`? | `f` is the function itself. `f()` runs it.
+Functions | What does the colon in `pet:speak()` do? | It passes `pet` along as the first value, called `self`.
+Roblox | How do you get a service? | `game:GetService("Players")`
+Roblox | How do you make a new part? | `Instance.new("Part")`, and then set its `Parent`.
+Roblox | How do you wait for an object to load? | `parent:WaitForChild("Name")`
+Roblox | What does `FindFirstChild` give if there is no such object? | `nil`, so test it before you use it.
+Roblox | How do you react to an event? | `event:Connect(function() ... end)`
+Roblox | How do you run code later without stopping the script? | `task.delay(seconds, f)`
+Roblox | Where does a Script run, and where a LocalScript? | A Script runs on the server, a LocalScript on the player's device.
+Roblox | How does a client send something to the server? | `remote:FireServer(value)`. The server must check that value.
+Errors | What does "attempt to index nil" mean? | The part just before the dot or colon does not exist.
+Errors | What does "attempt to call a nil value" mean? | You used `()` on something that is not a function. Often it is a spelling mistake.
+Errors | How do you run code that may fail? | `local ok, result = pcall(f)`
+Errors | What is the first thing to do when a value seems wrong? | `print` it on the line above.

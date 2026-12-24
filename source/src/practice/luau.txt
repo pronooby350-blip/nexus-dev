@@ -713,3 +713,365 @@ Wrap that in `for attempt = 1, 3 do`, and return true as soon as one try works.
 > tries = 0 fake = { SetAsync = function() tries += 1 error("offline") end }
 ? save(fake, "p1", 1) => false | Gives up when saving is offline
 ? tries => 3 | Tried three times
+=== luau-strings
+Make a function `shout(text)` that gives the text back in capitals with `!` at the end. `shout("run")` gives `"RUN!"`
+--- start
+local function shout(text)
+	
+end
+--- answer
+local function shout(text)
+	return text:upper() .. "!"
+end
+--- hints
+`text:upper()` gives a new string in capitals.
+Join the `!` with `..` and hand it back with `return`.
+--- tests
+? shout("run") => "RUN!" | Turns run into RUN!
+? shout("Hello there") => "HELLO THERE!" | Works for more than one word
+=== luau-strings
+Make `initial(name)`. It gives back the name with a capital first letter and the rest small, whatever was typed. `initial("mIA")` gives `"Mia"`
+--- start
+local function initial(name)
+	return name
+end
+--- answer
+local function initial(name)
+	return name:sub(1, 1):upper() .. name:sub(2):lower()
+end
+--- hints
+`name:sub(1, 1)` is the first letter. `name:sub(2)` is everything after it.
+Make the first part `:upper()` and the second part `:lower()`, then join them.
+--- tests
+? initial("mIA") => "Mia" | Fixes mIA
+? initial("leo") => "Leo" | Fixes leo
+? initial("X") => "X" | Works with one letter
+=== luau-scope
+This counts the coins, but it always prints `0`. Find out why and fix it, so it prints `6`.
+--- start
+local total = 0
+
+for _, coin in { 1, 2, 3 } do
+	local total = total + coin
+end
+
+print(total)
+--- answer
+local total = 0
+
+for _, coin in { 1, 2, 3 } do
+	total += coin
+end
+
+print(total)
+--- hints
+How many variables called `total` are there?
+`local` inside the loop makes a new one every round. Change the one that already exists.
+--- tests
+? printed() => "6" | Prints 6
++ \bfor\b | Still uses the loop
+=== luau-returns
+Make `heal(health, amount)`. If `health` is 0, return `0` straight away, because the player is out. Otherwise return the new health, but never more than 100.
+--- start
+local function heal(health, amount)
+	
+end
+--- answer
+local function heal(health, amount)
+	if health == 0 then
+		return 0
+	end
+	return math.min(health + amount, 100)
+end
+--- hints
+Deal with the special case first: an `if` with a `return` inside.
+`math.min(a, 100)` never gives more than 100.
+--- tests
+? heal(50, 20) => 70 | Adds health
+? heal(95, 20) => 100 | Stops at 100
+? heal(0, 20) => 0 | A player who is out stays out
+=== luau-returns
+Make `average(...)` that accepts any number of values and gives back their average. With no values at all, it gives `0`.
+--- start
+local function average(...)
+	
+end
+--- answer
+local function average(...)
+	local list = { ... }
+	if #list == 0 then
+		return 0
+	end
+	local sum = 0
+	for _, n in list do
+		sum += n
+	end
+	return sum / #list
+end
+--- hints
+`local list = { ... }` puts all values in a table.
+Add them up in a loop, then divide by `#list`.
+Dividing by zero is a problem, so return `0` first when the list is empty.
+--- tests
+? average(10, 20) => 15 | Two values
+? average(1, 2, 3, 6) => 3 | Four values
+? average() => 0 | No values gives 0
+=== luau-table-tools
+Make `ranking(scores)` that gives back **a new list** sorted from high to low. The list you were given must stay as it was.
+--- start
+local function ranking(scores)
+	return scores
+end
+--- answer
+local function ranking(scores)
+	local list = table.clone(scores)
+	table.sort(list, function(a, b)
+		return a > b
+	end)
+	return list
+end
+--- hints
+`table.sort` changes the list itself, so make a copy first with `table.clone`.
+The sort function answers: should `a` come before `b`? High to low means `a > b`.
+--- tests
+? ranking({ 3, 9, 5 }) => { 9, 5, 3 } | Sorts from high to low
+> scoresBefore = { 1, 2, 3 } ranking(scoresBefore)
+? scoresBefore => { 1, 2, 3 } | Leaves the first list alone
+=== luau-table-tools
+Make `drop(bag, item)`. It takes the item out of the bag and returns `true`. If the item is not in the bag, it returns `false`.
+--- start
+local function drop(bag, item)
+	
+end
+--- answer
+local function drop(bag, item)
+	local index = table.find(bag, item)
+	if not index then
+		return false
+	end
+	table.remove(bag, index)
+	return true
+end
+--- hints
+`table.find(bag, item)` gives the position, or `nil`.
+When you have the position, `table.remove(bag, index)` takes it out.
+--- tests
+> myBag = { "map", "key", "rope" }
+? drop(myBag, "key") => true | Says true when it worked
+? myBag => { "map", "rope" } | The key is gone, without a gap
+? drop(myBag, "sword") => false | Says false when it is not there
+=== luau-nested
+Make `strongest(pets)`. Each pet looks like `{ name = "Cat", power = 5 }`. Give back the **name** of the pet with the most power.
+--- start
+local function strongest(pets)
+	
+end
+--- answer
+local function strongest(pets)
+	local best = pets[1]
+	for _, pet in pets do
+		if pet.power > best.power then
+			best = pet
+		end
+	end
+	return best.name
+end
+--- hints
+Start with the first pet as the best one so far.
+Go through all pets. If one has more power than the best, it becomes the best.
+--- tests
+? strongest({ { name = "Cat", power = 5 }, { name = "Golem", power = 30 }, { name = "Bat", power = 8 } }) => "Golem" | Finds it in the middle
+? strongest({ { name = "Solo", power = 1 } }) => "Solo" | Works with one pet
+=== luau-logic
+Make `canEnter(level, hasTicket, isOwner)`. The owner may always enter. Everyone else needs a ticket **and** level 5 or higher.
+--- start
+local function canEnter(level, hasTicket, isOwner)
+	return false
+end
+--- answer
+local function canEnter(level, hasTicket, isOwner)
+	return isOwner or (hasTicket and level >= 5)
+end
+--- hints
+You can return the result of a test directly, without an `if`.
+Use `or` for the owner and `and` for the two things that everyone else needs.
+--- tests
+? canEnter(1, false, true) => true | The owner may always enter
+? canEnter(5, true, false) => true | Level 5 with a ticket is enough
+? canEnter(9, false, false) => false | No ticket, no entry
+? canEnter(4, true, false) => false | Level 4 is too low
+=== luau-numbers
+Make `clock(seconds)` that turns seconds into `m:ss`. `clock(65)` gives `"1:05"`, with a zero in front of the 5.
+--- start
+local function clock(seconds)
+	
+end
+--- answer
+local function clock(seconds)
+	return string.format("%d:%02d", seconds // 60, seconds % 60)
+end
+--- hints
+`seconds // 60` gives the minutes. `seconds % 60` gives what is left.
+`string.format("%d:%02d", a, b)` writes the second number with at least two digits.
+--- tests
+? clock(65) => "1:05" | 65 seconds
+? clock(135) => "2:15" | 135 seconds
+? clock(9) => "0:09" | Less than a minute
+=== luau-numbers
+Make `fizz(n)`. It gives `"Fizz"` if `n` can be divided by 3, `"Buzz"` if it can be divided by 5, `"FizzBuzz"` if both, and otherwise the number itself.
+--- start
+local function fizz(n)
+	return n
+end
+--- answer
+local function fizz(n)
+	if n % 15 == 0 then
+		return "FizzBuzz"
+	elseif n % 3 == 0 then
+		return "Fizz"
+	elseif n % 5 == 0 then
+		return "Buzz"
+	end
+	return n
+end
+--- hints
+`n % 3 == 0` means that 3 fits exactly.
+Test for both first. Otherwise 15 stops at `"Fizz"`.
+--- tests
+? fizz(9) => "Fizz" | 9 can be divided by 3
+? fizz(10) => "Buzz" | 10 can be divided by 5
+? fizz(30) => "FizzBuzz" | 30 can be divided by both
+? fizz(7) => 7 | 7 stays 7
+=== luau-closures
+Make `map(list, change)`. It gives back a new list in which `change` was used on every item.
+--- start
+local function map(list, change)
+	
+end
+--- answer
+local function map(list, change)
+	local new = {}
+	for i, item in list do
+		new[i] = change(item)
+	end
+	return new
+end
+--- hints
+Start with an empty table and fill it in a loop.
+`change` is a function, so `change(item)` gives you the new value.
+--- tests
+? map({ 1, 2, 3 }, function(n) return n * 10 end) => { 10, 20, 30 } | Multiplies every number
+? map({ "a", "b" }, string.upper) => { "A", "B" } | Works with a built-in function
+=== luau-closures
+Make `makeWallet(coins)`. It returns a function. Each time you call that function with an amount, it adds the amount and returns the new total. Two wallets must not share their coins.
+--- start
+local function makeWallet(coins)
+	
+end
+--- answer
+local function makeWallet(coins)
+	return function(amount)
+		coins += amount
+		return coins
+	end
+end
+--- hints
+Return a function from inside `makeWallet`.
+The inner function can use and change `coins`. It remembers it between calls.
+--- tests
+> walletA = makeWallet(10) walletB = makeWallet(0)
+? walletA(5) => 15 | Starts at 10 and adds 5
+? walletA(5) => 20 | Remembers the total
+? walletB(1) => 1 | A second wallet has its own coins
+=== luau-recursion
+Make `sumDeep(t)` that adds up all numbers in a table, including the numbers in tables inside it.
+--- start
+local function sumDeep(t)
+	local total = 0
+	for _, value in t do
+		total += value
+	end
+	return total
+end
+--- answer
+local function sumDeep(t)
+	local total = 0
+	for _, value in t do
+		if type(value) == "table" then
+			total += sumDeep(value)
+		else
+			total += value
+		end
+	end
+	return total
+end
+--- hints
+`type(value) == "table"` tells you that there is another table inside.
+For a table inside, add `sumDeep(value)`.
+--- tests
+? sumDeep({ 1, 2, 3 }) => 6 | A flat list
+? sumDeep({ 1, { 2, 3 }, { 4, { 5 } } }) => 15 | Tables inside tables
+? sumDeep({}) => 0 | An empty table
+=== luau-patterns
+Make `readCommand(message)`. For `"/speed 50"` it returns `"speed"` and the **number** `50`. For anything else it returns `nil`.
+--- start
+local function readCommand(message)
+	
+end
+--- answer
+local function readCommand(message)
+	local name, value = message:match("^/(%a+) (%d+)$")
+	if not name then
+		return nil
+	end
+	return name, tonumber(value)
+end
+--- hints
+`%a+` matches letters and `%d+` matches digits. Put round brackets around the parts you want back.
+What you get back is text. Use `tonumber` for the amount.
+--- tests
+? (readCommand("/speed 50")) => "speed" | Finds the command
+? select(2, readCommand("/speed 50")) => 50 | Gives the amount as a number
+? readCommand("hello") => nil | Normal chat gives nil
+=== luau-types
+Add types to this function: `price` and `amount` are numbers, and it gives back a number. Then finish it: it returns the price for that amount.
+--- start
+local function cost(price, amount)
+	
+end
+--- answer
+local function cost(price: number, amount: number): number
+	return price * amount
+end
+--- hints
+Write a type after a colon: `price: number`.
+The type of what comes back goes after the closing bracket: `(...): number`.
+--- tests
++ price\s*:\s*number | price has a type
++ amount\s*:\s*number | amount has a type
++ \)\s*:\s*number | The function says what it gives back
+? cost(5, 3) => 15 | 3 items of 5 coins cost 15
+=== luau-timing
+Make `countdown(from)`. It prints from that number down to 1, with one second in between, and then prints `Go!`
+--- start
+local function countdown(from)
+	
+end
+
+countdown(3)
+--- answer
+local function countdown(from)
+	for i = from, 1, -1 do
+		print(i)
+		task.wait(1)
+	end
+	print("Go!")
+end
+
+countdown(3)
+--- hints
+`for i = from, 1, -1 do` counts down.
+Print, then `task.wait(1)`. Put `Go!` after the loop.
+--- tests
++ task\.wait | Waits with task.wait
+? printed() => "3\n2\n1\nGo!" | Prints 3, 2, 1, Go!

@@ -1,0 +1,501 @@
+=== build-calculator
+# Two numbers | 1
+Start small. Make `calculate(a, sign, b)` that can do `"+"` and `"-"`.
+--- start
+local function calculate(a, sign, b)
+	
+end
+--- answer
+local function calculate(a, sign, b)
+	if sign == "+" then
+		return a + b
+	elseif sign == "-" then
+		return a - b
+	end
+end
+--- hints
+Compare the text: `if sign == "+" then`.
+--- tests
+? calculate(2, "+", 3) => 5 | Adds
+? calculate(9, "-", 4) => 5 | Subtracts
+=== build-calculator
+# A table of signs | 2
+A long row of `elseif` is hard to extend. Move the signs into a table of functions and add `"*"` and `"/"`. An unknown sign gives `nil`.
+--- start
+local SIGNS = {
+	["+"] = function(a, b) return a + b end,
+}
+
+local function calculate(a, sign, b)
+	
+end
+--- answer
+local SIGNS = {
+	["+"] = function(a, b) return a + b end,
+	["-"] = function(a, b) return a - b end,
+	["*"] = function(a, b) return a * b end,
+	["/"] = function(a, b) return a / b end,
+}
+
+local function calculate(a, sign, b)
+	local work = SIGNS[sign]
+	if not work then
+		return nil
+	end
+	return work(a, b)
+end
+--- hints
+Get the function from the table: `local work = SIGNS[sign]`.
+Test it for `nil` before you call it.
+--- tests
+? calculate(6, "*", 7) => 42 | Multiplies
+? calculate(9, "/", 2) => 4.5 | Divides
+? calculate(5, "-", 8) => -3 | Subtracts
+? calculate(1, "?", 1) => nil | An unknown sign gives nil
+=== build-calculator
+# Read what someone types | 3
+Now make `solve(text)`. It reads something like `"12 + 30"` and gives back the answer. If it cannot read the text, it gives `"Error"`.
+--- start
+local SIGNS = {
+	["+"] = function(a, b) return a + b end,
+	["-"] = function(a, b) return a - b end,
+	["*"] = function(a, b) return a * b end,
+	["/"] = function(a, b) return a / b end,
+}
+
+local function solve(text)
+	
+end
+--- answer
+local SIGNS = {
+	["+"] = function(a, b) return a + b end,
+	["-"] = function(a, b) return a - b end,
+	["*"] = function(a, b) return a * b end,
+	["/"] = function(a, b) return a / b end,
+}
+
+local function solve(text)
+	local a, sign, b = text:match("^%s*(%d+)%s*(%p)%s*(%d+)%s*$")
+	local work = sign and SIGNS[sign]
+	if not work then
+		return "Error"
+	end
+	return work(tonumber(a), tonumber(b))
+end
+--- hints
+`text:match("(%d+) (%p) (%d+)")` gives three texts. `%p` is any sign.
+Turn both numbers into real numbers with `tonumber`.
+Use `%s*` where there may be spaces.
+--- tests
+? solve("12 + 30") => 42 | Reads and adds
+? solve("7*6") => 42 | Works without spaces
+? solve("hello") => "Error" | Other text gives Error
+=== build-inventory
+# Add items | 1
+A backpack is a table with a count for each item. Make `add(bag, item, amount)`.
+--- start
+local function add(bag, item, amount)
+	
+end
+--- answer
+local function add(bag, item, amount)
+	bag[item] = (bag[item] or 0) + amount
+end
+--- hints
+The first time there is no count yet: `(bag[item] or 0)`.
+--- tests
+> bag1 = {} add(bag1, "wood", 5) add(bag1, "wood", 3) add(bag1, "stone", 1)
+? bag1 => { wood = 8, stone = 1 } | Adds up and keeps items apart
+=== build-inventory
+# Take items out | 2
+Add `take(bag, item, amount)`. If there is not enough, it returns `false` and changes nothing. Otherwise it returns `true`. An item with a count of 0 disappears from the bag.
+--- start
+local function add(bag, item, amount)
+	bag[item] = (bag[item] or 0) + amount
+end
+
+local function take(bag, item, amount)
+	
+end
+--- answer
+local function add(bag, item, amount)
+	bag[item] = (bag[item] or 0) + amount
+end
+
+local function take(bag, item, amount)
+	local have = bag[item] or 0
+	if have < amount then
+		return false
+	end
+	bag[item] = if have == amount then nil else have - amount
+	return true
+end
+--- hints
+Look at how many there are first, and return early if it is too few.
+Setting a key to `nil` removes it.
+--- tests
+> bag2 = { wood = 5, stone = 1 }
+? take(bag2, "wood", 9) => false | Not enough wood
+? bag2.wood => 5 | Nothing changed
+? take(bag2, "wood", 2) => true | Takes 2
+? take(bag2, "stone", 1) => true | Takes the last stone
+? bag2 => { wood = 3 } | The stone is gone from the bag
+=== build-inventory
+# Crafting | 3
+Make `craft(bag, recipe, result)`. A recipe looks like `{ wood = 2, stone = 1 }`. Only if **everything** is there, take it all and add one `result`. Return whether it worked.
+--- start
+local function add(bag, item, amount)
+	bag[item] = (bag[item] or 0) + amount
+end
+
+local function take(bag, item, amount)
+	local have = bag[item] or 0
+	if have < amount then
+		return false
+	end
+	bag[item] = if have == amount then nil else have - amount
+	return true
+end
+
+local function craft(bag, recipe, result)
+	
+end
+--- answer
+local function add(bag, item, amount)
+	bag[item] = (bag[item] or 0) + amount
+end
+
+local function take(bag, item, amount)
+	local have = bag[item] or 0
+	if have < amount then
+		return false
+	end
+	bag[item] = if have == amount then nil else have - amount
+	return true
+end
+
+local function craft(bag, recipe, result)
+	for item, amount in recipe do
+		if (bag[item] or 0) < amount then
+			return false
+		end
+	end
+	for item, amount in recipe do
+		take(bag, item, amount)
+	end
+	add(bag, result, 1)
+	return true
+end
+--- hints
+Use two loops. The first one only looks whether everything is there.
+Take things out in the second loop. Otherwise you lose wood when a stone is missing.
+--- tests
+> bag3 = { wood = 5, stone = 1 }
+? craft(bag3, { wood = 2, stone = 1 }, "axe") => true | Crafts an axe
+? bag3 => { wood = 3, axe = 1 } | Uses up the materials
+? craft(bag3, { wood = 2, stone = 1 }, "axe") => false | No stone, no axe
+? bag3.wood => 3 | A failed try costs nothing
+=== build-shop
+# The price list | 1
+Make a table `PRICES` with `apple` for 5 and `sword` for 50. Then make `priceOf(item)`. Something that is not for sale gives `nil`.
+--- start
+local PRICES = {
+	
+}
+
+local function priceOf(item)
+	
+end
+--- answer
+local PRICES = {
+	apple = 5,
+	sword = 50,
+}
+
+local function priceOf(item)
+	return PRICES[item]
+end
+--- hints
+A dictionary looks like `{ apple = 5, sword = 50 }`.
+Look up with square brackets: `PRICES[item]`.
+--- tests
+? priceOf("apple") => 5 | An apple costs 5
+? priceOf("sword") => 50 | A sword costs 50
+? priceOf("moon") => nil | The moon is not for sale
+=== build-shop
+# Buy something | 2
+Make `buy(player, item)`. The player looks like `{ coins = 60, items = {} }`. It returns a text: `"Not for sale"`, `"Too expensive"` or `"Bought sword"`. Only a real purchase changes the player.
+--- start
+local PRICES = {
+	apple = 5,
+	sword = 50,
+}
+
+local function buy(player, item)
+	
+end
+--- answer
+local PRICES = {
+	apple = 5,
+	sword = 50,
+}
+
+local function buy(player, item)
+	local price = PRICES[item]
+	if not price then
+		return "Not for sale"
+	end
+	if player.coins < price then
+		return "Too expensive"
+	end
+	player.coins -= price
+	table.insert(player.items, item)
+	return "Bought " .. item
+end
+--- hints
+Check the two things that can go wrong first, each with its own `return`.
+Then take the coins and use `table.insert(player.items, item)`.
+--- tests
+> buyer = { coins = 60, items = {} }
+? buy(buyer, "moon") => "Not for sale" | Unknown item
+? buy(buyer, "sword") => "Bought sword" | Buys a sword
+? buy(buyer, "sword") => "Too expensive" | The second one is too expensive
+? buyer => { coins = 10, items = { "sword" } } | 10 coins and one sword left
+=== build-shop
+# Sale! | 2
+Make `saleList(percent)`. It gives a sorted list of texts with the lowered price, rounded down. With 10 percent off: `{ "apple: 4", "sword: 45" }`
+--- start
+local PRICES = {
+	apple = 5,
+	sword = 50,
+	shield = 30,
+}
+
+local function saleList(percent)
+	
+end
+--- answer
+local PRICES = {
+	apple = 5,
+	sword = 50,
+	shield = 30,
+}
+
+local function saleList(percent)
+	local lines = {}
+	for item, price in PRICES do
+		local new = price * (100 - percent) // 100
+		table.insert(lines, `{item}: {new}`)
+	end
+	table.sort(lines)
+	return lines
+end
+--- hints
+10 percent off means 90 percent is left: `price * (100 - percent) // 100`.
+Dictionaries have no fixed order, so use `table.sort` at the end.
+--- tests
+? saleList(10) => { "apple: 4", "shield: 27", "sword: 45" } | 10 percent off
+? saleList(50) => { "apple: 2", "shield: 15", "sword: 25" } | Half price
+=== build-guess
+# Higher or lower | 1
+A game where someone guesses a secret number. Make `check(secret, guess)` that gives `"Higher"`, `"Lower"` or `"Correct"`.
+--- start
+local function check(secret, guess)
+	
+end
+--- answer
+local function check(secret, guess)
+	if guess < secret then
+		return "Higher"
+	elseif guess > secret then
+		return "Lower"
+	end
+	return "Correct"
+end
+--- hints
+If the guess is too small, the player has to go higher.
+--- tests
+? check(50, 20) => "Higher" | 20 is too low
+? check(50, 80) => "Lower" | 80 is too high
+? check(50, 50) => "Correct" | 50 is right
+=== build-guess
+# A game that remembers | 2
+Make `newGame(secret)`. It returns a function `guess(n)` that gives two values: the answer, and how many guesses there were so far.
+--- start
+local function check(secret, guess)
+	if guess < secret then
+		return "Higher"
+	elseif guess > secret then
+		return "Lower"
+	end
+	return "Correct"
+end
+
+local function newGame(secret)
+	
+end
+--- answer
+local function check(secret, guess)
+	if guess < secret then
+		return "Higher"
+	elseif guess > secret then
+		return "Lower"
+	end
+	return "Correct"
+end
+
+local function newGame(secret)
+	local tries = 0
+	return function(n)
+		tries += 1
+		return check(secret, n), tries
+	end
+end
+--- hints
+Make a counter inside `newGame`, and return a function that uses it.
+Return two values with a comma.
+--- tests
+> game1 = newGame(7)
+? { game1(3) } => { "Higher", 1 } | First guess
+? { game1(9) } => { "Lower", 2 } | Second guess
+? { game1(7) } => { "Correct", 3 } | Third guess
+=== build-guess
+# Teach the computer to win | 3
+Make `solve(guess)`. You get the function from the last step. The secret is between 1 and 100. Find it in **7 guesses or fewer** and return it.
+--- start
+local function solve(guess)
+	local low, high = 1, 100
+	
+end
+--- answer
+local function solve(guess)
+	local low, high = 1, 100
+	while true do
+		local middle = (low + high) // 2
+		local answer = guess(middle)
+		if answer == "Correct" then
+			return middle
+		elseif answer == "Higher" then
+			low = middle + 1
+		else
+			high = middle - 1
+		end
+	end
+end
+--- hints
+Always guess the middle. Each answer then rules out half of the numbers.
+After "Higher", the lowest possible number is `middle + 1`.
+--- tests
+> tries = 0 function secretGame(secret) tries = 0 return function(n) tries += 1 return if n < secret then "Higher" elseif n > secret then "Lower" else "Correct" end end
+? solve(secretGame(73)) => 73 | Finds 73
+? tries <= 7 => true | Needs 7 guesses or fewer
+? solve(secretGame(1)) => 1 | Finds the lowest
+? solve(secretGame(100)) => 100 | Finds the highest
+? tries <= 7 => true | Also in 7 guesses or fewer
+=== build-pet
+# Make a pet | 2
+Build a small class. `Pet.new(name)` gives a pet with that `name` and `hunger` at 50.
+--- start
+local Pet = {}
+Pet.__index = Pet
+
+function Pet.new(name)
+	
+end
+--- answer
+local Pet = {}
+Pet.__index = Pet
+
+function Pet.new(name)
+	return setmetatable({ name = name, hunger = 50 }, Pet)
+end
+--- hints
+Return a table with both values, and give it `Pet` as its metatable: `setmetatable({ ... }, Pet)`.
+--- tests
+? Pet.new("Rex").name => "Rex" | Has its name
+? Pet.new("Rex").hunger => 50 | Starts at 50
+? getmetatable(Pet.new("Rex")) == Pet => true | Is a real Pet
+=== build-pet
+# Feed and play | 2
+Add two methods. `pet:feed(food)` lowers the hunger, but never below 0. `pet:play()` raises it by 20, but never above 100.
+--- start
+local Pet = {}
+Pet.__index = Pet
+
+function Pet.new(name)
+	return setmetatable({ name = name, hunger = 50 }, Pet)
+end
+--- answer
+local Pet = {}
+Pet.__index = Pet
+
+function Pet.new(name)
+	return setmetatable({ name = name, hunger = 50 }, Pet)
+end
+
+function Pet:feed(food)
+	self.hunger = math.max(self.hunger - food, 0)
+end
+
+function Pet:play()
+	self.hunger = math.min(self.hunger + 20, 100)
+end
+--- hints
+Write `function Pet:feed(food)`. With the colon you can use `self` inside.
+`math.max(x, 0)` never goes below 0.
+--- tests
+> rex = Pet.new("Rex") rex:feed(30)
+? rex.hunger => 20 | Feeding helps
+> rex:feed(999)
+? rex.hunger => 0 | Never below 0
+> for _ = 1, 9 do rex:play() end
+? rex.hunger => 100 | Never above 100
+=== build-pet
+# Moods | 3
+Add `pet:mood()`. From 80 hunger up it is `"Starving"`, from 40 up `"Hungry"`, otherwise `"Happy"`. Then make `tostring(pet)` give something like `"Rex is Hungry"`.
+--- start
+local Pet = {}
+Pet.__index = Pet
+
+function Pet.new(name)
+	return setmetatable({ name = name, hunger = 50 }, Pet)
+end
+
+function Pet:feed(food)
+	self.hunger = math.max(self.hunger - food, 0)
+end
+--- answer
+local Pet = {}
+Pet.__index = Pet
+
+function Pet.new(name)
+	return setmetatable({ name = name, hunger = 50 }, Pet)
+end
+
+function Pet:feed(food)
+	self.hunger = math.max(self.hunger - food, 0)
+end
+
+function Pet:mood()
+	if self.hunger >= 80 then
+		return "Starving"
+	elseif self.hunger >= 40 then
+		return "Hungry"
+	end
+	return "Happy"
+end
+
+function Pet:__tostring()
+	return `{self.name} is {self:mood()}`
+end
+--- hints
+Start with the highest number in your tests.
+`tostring` looks for a function called `__tostring` in the metatable. That is `Pet`.
+--- tests
+> max = Pet.new("Max")
+? max:mood() => "Hungry" | 50 is hungry
+? tostring(max) => "Max is Hungry" | tostring works
+> max:feed(50)
+? max:mood() => "Happy" | A fed pet is happy
+> max.hunger = 80
+? max:mood() => "Starving" | 80 is starving

@@ -1,0 +1,412 @@
+=== add | Variables | 1
+local coins = 5
+coins = coins + 3
+coins = coins * 2
+print(coins)
+--- wrong
+11
+5
+13
+--- why
+The lines run from top to bottom. 5 becomes 8, and 8 becomes 16.
+=== copy | Variables | 1
+local a = 1
+local b = a
+a = 10
+print(b)
+--- wrong
+10
+nil
+a
+--- why
+`b` got the **number** 1. Changing `a` later does not change `b`.
+=== quotes | Variables | 1
+local name = "Mia"
+print("name")
+--- wrong
+Mia
+"Mia"
+nil
+--- why
+With quote marks it is plain text. Without them, `print(name)` would show Mia.
+=== shadow | Scope | 2
+local x = 1
+if true then
+	local x = 2
+end
+print(x)
+--- wrong
+2
+nil
+error
+--- why
+`local` inside the `if` made a second `x` that ended with the block. The first one never changed.
+=== gone | Scope | 1
+for i = 1, 3 do
+	local last = i
+end
+print(last)
+--- wrong
+3
+1
+error
+--- why
+`last` exists only inside the loop. Outside it, that name has no value, so you see `nil`.
+=== len | Strings | 1
+print(#"hello")
+--- wrong
+hello
+4
+#hello
+--- why
+`#` in front of a text counts its characters.
+=== join | Strings | 1
+print("5" .. "5")
+--- wrong
+10
+5 5
+error
+--- why
+`..` joins text. It does not add numbers, so you get the two characters next to each other.
+=== plus | Strings | 2
+print("10" + 5)
+--- wrong
+105
+error
+10 5
+--- why
+`+` always means maths, so Luau turns the text `"10"` into a number first. It is clearer to do that yourself with `tonumber`.
+=== upper | Strings | 1
+local word = "cat"
+word:upper()
+print(word)
+--- wrong
+CAT
+Cat
+nil
+--- why
+A text method gives back a new string. Nobody stored it here, so `word` is still `cat`.
+=== sub | Strings | 2
+print(("Roblox"):sub(2, 4))
+--- wrong
+Rob
+blox
+ob
+--- why
+Counting starts at 1, so this takes characters 2, 3 and 4.
+=== back | Strings | 1
+local level = 3
+print(`Level {level * 2}`)
+--- wrong
+Level {level * 2}
+Level 3
+Level 32
+--- why
+Inside backticks, everything between `{` and `}` is worked out first.
+=== mod | Numbers | 1
+print(10 % 4)
+--- wrong
+2.5
+0.4
+40
+--- why
+`%` gives what is left over. 4 fits into 10 twice, and 2 is left.
+=== order | Numbers | 1
+print(2 + 3 * 4)
+--- wrong
+20
+24
+234
+--- why
+Multiplying goes before adding. Use brackets, `(2 + 3) * 4`, for 20.
+=== floor | Numbers | 1
+print(math.floor(3.9))
+--- wrong
+4
+3.9
+0.9
+--- why
+`floor` always goes down. `math.round` goes to the nearest whole number.
+=== clamp | Numbers | 1
+print(math.clamp(-20, 0, 100))
+--- wrong
+-20
+100
+20
+--- why
+`clamp` keeps a number between the two limits. Everything below 0 becomes 0.
+=== zero | Logic | 2
+if 0 then
+	print("yes")
+else
+	print("no")
+end
+--- wrong
+no
+error
+0
+--- why
+Only `false` and `nil` count as no. In Luau, 0 counts as yes.
+=== default | Logic | 1
+local size = nil
+print(size or 10)
+--- wrong
+nil
+true
+error
+--- why
+`or` gives the first value that counts as yes. `nil` does not, so you get 10.
+=== and | Logic | 2
+print(5 and 8)
+--- wrong
+5
+true
+13
+--- why
+If the first value counts as yes, `and` gives the **second** one.
+=== not | Logic | 1
+local alive = true
+print(not alive)
+--- wrong
+true
+nil
+not true
+--- why
+`not` turns true into false and false into true.
+=== ortrap | Logic | 2
+local key = "B"
+if key == "A" or "C" then
+	print("open")
+else
+	print("closed")
+end
+--- wrong
+closed
+error
+C
+--- why
+Luau reads this as `(key == "A") or "C"`. Text counts as yes, so the door is always open. Write `key == "A" or key == "C"`.
+=== count | Loops | 1
+for i = 1, 3 do
+	print(i)
+end
+--- wrong
+3
+1\n2
+0\n1\n2
+--- why
+The loop runs for 1, 2 and 3. The last number is included.
+=== step | Loops | 1
+for i = 10, 1, -4 do
+	print(i)
+end
+--- wrong
+10\n6
+10\n6\n2\n-2
+-4
+--- why
+The third number is the step. It goes 10, 6, 2. The next one would be -2, which is past 1.
+=== never | Loops | 2
+for i = 5, 1 do
+	print(i)
+end
+print("done")
+--- wrong
+5\n4\n3\n2\n1\ndone
+5\ndone
+error
+--- why
+Without a step, a loop counts **up**. 5 is already past 1, so the loop never runs. Add `, -1` to count down.
+=== break | Loops | 1
+for i = 1, 10 do
+	if i == 3 then
+		break
+	end
+	print(i)
+end
+--- wrong
+1\n2\n3
+3
+1\n2\n4
+--- why
+At 3 the loop stops at once, before it prints.
+=== continue | Loops | 2
+for i = 1, 4 do
+	if i == 2 then
+		continue
+	end
+	print(i)
+end
+--- wrong
+1
+2
+1\n2\n3\n4
+--- why
+`continue` skips the rest of this round, so only 2 is missing.
+=== while | Loops | 1
+local n = 1
+while n < 10 do
+	n *= 3
+end
+print(n)
+--- wrong
+9
+10
+3
+--- why
+1, 3, 9 are below 10, so it goes on. 27 is not, so the loop ends.
+=== first | Tables | 1
+local list = { "a", "b", "c" }
+print(list[1])
+--- wrong
+b
+nil
+c
+--- why
+Lists in Luau start at 1, not at 0 as in many other languages.
+=== same | Tables | 2
+local a = { hp = 100 }
+local b = a
+b.hp = 50
+print(a.hp)
+--- wrong
+100
+nil
+error
+--- why
+`b` is not a copy. Both names point to the same table. Use `table.clone(a)` for a copy.
+=== equal | Tables | 3
+print({ 1 } == { 1 })
+--- wrong
+true
+1
+error
+--- why
+Two tables are only equal if they are the very same table. These are two separate ones that look alike.
+=== dict | Tables | 2
+local shop = { sword = 50, shield = 30 }
+print(#shop)
+--- wrong
+2
+80
+error
+--- why
+`#` counts only the numbered part of a table. This one has names as keys, so it counts 0.
+=== remove | Tables | 1
+local bag = { "map", "key", "rope" }
+table.remove(bag, 1)
+print(bag[1])
+--- wrong
+map
+nil
+rope
+--- why
+Taking out the first item moves all the others up, so key is now number 1.
+=== missing | Tables | 1
+local pet = { name = "Rex" }
+print(pet.age)
+--- wrong
+error
+0
+age
+--- why
+Asking for a key that is not there gives `nil`. The error comes only when you use that nil, for example `pet.age.years`.
+=== nilindex | Tables | 2
+local pet = nil
+print(pet.name)
+--- wrong
+nil
+pet
+name
+--- why
+You cannot look inside `nil`. This is the well known "attempt to index nil" error.
+=== noreturn | Functions | 1
+local function add(a, b)
+	local sum = a + b
+end
+local result = add(2, 3)
+print(result)
+--- wrong
+5
+2 3
+sum
+--- why
+The function works out the sum but never uses `return`, so it hands back nothing.
+=== early | Functions | 3
+local function test()
+	print("A")
+	return
+	print("B")
+end
+test()
+--- wrong
+A
+B
+error
+--- why
+A trap! Luau reads the next line as the value to return, so this is `return print("B")`. That is why `return` belongs on the last line of its block.
+=== args | Functions | 2
+local function f(a, b)
+	return b
+end
+print(f(1))
+--- wrong
+1
+error
+0
+--- why
+Only one value was passed. The missing `b` is `nil`.
+=== two | Functions | 2
+local function pair()
+	return 1, 2
+end
+local x = pair()
+print(x)
+--- wrong
+1 2
+2
+{ 1, 2 }
+--- why
+There is only one name to catch the values, so the second one is dropped.
+=== closure | Functions | 3
+local function make()
+	local n = 0
+	return function()
+		n += 1
+		return n
+	end
+end
+local a, b = make(), make()
+a()
+a()
+print(a(), b())
+--- wrong
+3 4
+1 1
+3 3
+--- why
+Each call of `make` creates its own `n`. `a` was called three times and `b` only once.
+=== spawn | Timing | 3
+task.spawn(function()
+	print("1")
+	task.wait(1)
+	print("2")
+end)
+print("3")
+--- wrong
+1\n2\n3
+3\n1\n2
+1\n3
+--- why
+The spawned function runs until its first wait. Then the script goes on, and 2 comes a second later.
+=== meta | Tables | 3
+local base = { hp = 100 }
+local me = setmetatable({}, { __index = base })
+base.hp = 80
+print(me.hp)
+--- wrong
+100
+nil
+error
+--- why
+`me` has no `hp` of its own, so it looks in `base` at that moment, and there it is 80 by now.

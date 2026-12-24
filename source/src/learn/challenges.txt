@@ -1,0 +1,437 @@
+=== challenge
+# Even or odd | 1
+Make `isEven(n)`. It gives `true` for even numbers and `false` for odd ones.
+--- start
+local function isEven(n)
+	
+end
+--- answer
+local function isEven(n)
+	return n % 2 == 0
+end
+--- hints
+`n % 2` is what is left after dividing by 2.
+--- tests
+? isEven(4) => true | 4 is even
+? isEven(7) => false | 7 is odd
+? isEven(0) => true | 0 is even
+=== challenge
+# Warmer or colder | 1
+Make `toFahrenheit(c)`. Multiply by 1.8 and add 32.
+--- start
+local function toFahrenheit(c)
+	
+end
+--- answer
+local function toFahrenheit(c)
+	return c * 1.8 + 32
+end
+--- hints
+One line with `return` is enough.
+--- tests
+? toFahrenheit(0) => 32 | 0 degrees is 32
+? toFahrenheit(100) => 212 | 100 degrees is 212
+=== challenge
+# Star line | 1
+Make `stars(n)` that gives back a text with `n` stars. `stars(3)` gives `"***"`
+--- start
+local function stars(n)
+	
+end
+--- answer
+local function stars(n)
+	return ("*"):rep(n)
+end
+--- hints
+You can build it in a loop, or use `("*"):rep(n)`.
+--- tests
+? stars(3) => "***" | Three stars
+? stars(0) => "" | No stars gives empty text
+=== challenge
+# The bigger one | 1
+Make `bigger(a, b)` that gives back the bigger number, **without** `math.max`.
+--- start
+local function bigger(a, b)
+	
+end
+--- answer
+local function bigger(a, b)
+	if a > b then
+		return a
+	end
+	return b
+end
+--- hints
+Compare them with `if a > b then`.
+--- tests
+- math\.max | Does not use math.max
+? bigger(3, 9) => 9 | 9 is bigger than 3
+? bigger(-1, -5) => -1 | Works below zero
+=== challenge
+# Ticket price | 1
+Make `ticket(age)`. Under 6 is free (`0`), under 18 costs `5`, everyone else pays `8`.
+--- start
+local function ticket(age)
+	
+end
+--- answer
+local function ticket(age)
+	if age < 6 then
+		return 0
+	elseif age < 18 then
+		return 5
+	end
+	return 8
+end
+--- hints
+Start with the youngest group, then use `elseif`.
+--- tests
+? ticket(3) => 0 | Small children go free
+? ticket(6) => 5 | 6 is no longer free
+? ticket(18) => 8 | 18 pays the full price
+=== challenge
+# Count the vowels | 2
+Make `vowels(text)` that counts how many of the letters a, e, i, o, u are in the text. Capitals count too.
+--- start
+local function vowels(text)
+	
+end
+--- answer
+local function vowels(text)
+	local n = 0
+	for i = 1, #text do
+		if ("aeiou"):find(text:sub(i, i):lower(), 1, true) then
+			n += 1
+		end
+	end
+	return n
+end
+--- hints
+Go through the text with `for i = 1, #text do` and take one letter with `text:sub(i, i)`.
+`("aeiou"):find(letter)` tells you whether it is a vowel.
+--- tests
+? vowels("banana") => 3 | Banana has 3
+? vowels("ROBLOX") => 2 | Counts capitals
+? vowels("why") => 0 | Why has none
+=== challenge
+# Mirror word | 2
+Make `isMirror(word)`. It gives `true` if the word reads the same backwards, like `"level"`.
+--- start
+local function isMirror(word)
+	
+end
+--- answer
+local function isMirror(word)
+	return word == word:reverse()
+end
+--- hints
+There is a method that turns a text around: `word:reverse()`.
+--- tests
+? isMirror("level") => true | Level is a mirror
+? isMirror("lever") => false | Lever is not
+=== challenge
+# Count the items | 2
+Make `tally(items)`. It counts how often each item is in the list. `{ "gem", "coin", "gem" }` gives `{ gem = 2, coin = 1 }`
+--- start
+local function tally(items)
+	
+end
+--- answer
+local function tally(items)
+	local counts = {}
+	for _, item in items do
+		counts[item] = (counts[item] or 0) + 1
+	end
+	return counts
+end
+--- hints
+Use the item as the key: `counts[item]`.
+The first time there is no number yet, so start with `(counts[item] or 0)`.
+--- tests
+? tally({ "gem", "coin", "gem" }) => { gem = 2, coin = 1 } | Counts both
+? tally({}) => {} | An empty list gives an empty table
+=== challenge
+# No doubles | 2
+Make `unique(list)`. It gives a new list without doubles, in the same order.
+--- start
+local function unique(list)
+	
+end
+--- answer
+local function unique(list)
+	local seen, result = {}, {}
+	for _, item in list do
+		if not seen[item] then
+			seen[item] = true
+			table.insert(result, item)
+		end
+	end
+	return result
+end
+--- hints
+Remember what you have already seen in a table: `seen[item] = true`.
+Only add an item if it is not in there yet.
+--- tests
+? unique({ 1, 2, 2, 3, 1 }) => { 1, 2, 3 } | Removes the doubles
+? unique({ "a" }) => { "a" } | Leaves the rest alone
+=== challenge
+# Level up | 2
+Every level costs 100 XP. Make `levelFor(xp)` that returns two values: the level, starting at 1, and the XP left over. `levelFor(250)` gives `3, 50`
+--- start
+local function levelFor(xp)
+	
+end
+--- answer
+local function levelFor(xp)
+	return xp // 100 + 1, xp % 100
+end
+--- hints
+How many times does 100 fit into it? `xp // 100`
+What is left? `xp % 100`
+--- tests
+? { levelFor(250) } => { 3, 50 } | 250 XP is level 3 with 50 left
+? { levelFor(0) } => { 1, 0 } | You start at level 1
+? { levelFor(100) } => { 2, 0 } | Exactly 100 is level 2
+=== challenge
+# Short numbers | 2
+Make `short(n)`. From a million up it ends in `M`, from a thousand up in `K`, always with one decimal. `short(1500)` gives `"1.5K"`. Smaller numbers stay as they are, as text.
+--- start
+local function short(n)
+	
+end
+--- answer
+local function short(n)
+	if n >= 1000000 then
+		return string.format("%.1fM", n / 1000000)
+	elseif n >= 1000 then
+		return string.format("%.1fK", n / 1000)
+	end
+	return tostring(n)
+end
+--- hints
+Test for a million first.
+`string.format("%.1fK", n / 1000)` gives one decimal.
+--- tests
+? short(1500) => "1.5K" | Thousands
+? short(2000000) => "2.0M" | Millions
+? short(999) => "999" | Small numbers
+=== challenge
+# Traffic light | 2
+Make `nextLight(colour)`. After `"green"` comes `"yellow"`, after `"yellow"` comes `"red"`, after `"red"` comes `"green"`. Use a table instead of `if`.
+--- start
+local function nextLight(colour)
+	
+end
+--- answer
+local AFTER = { green = "yellow", yellow = "red", red = "green" }
+
+local function nextLight(colour)
+	return AFTER[colour]
+end
+--- hints
+Make a table with the colour as the key and the next colour as the value.
+--- tests
+- \bif\b | Does not use if
+? nextLight("green") => "yellow" | Green to yellow
+? nextLight("yellow") => "red" | Yellow to red
+? nextLight("red") => "green" | Red to green
+=== challenge
+# Longest word | 2
+Make `longest(sentence)` that gives back the longest word. If two are equally long, take the first.
+--- start
+local function longest(sentence)
+	
+end
+--- answer
+local function longest(sentence)
+	local best = ""
+	for _, word in string.split(sentence, " ") do
+		if #word > #best then
+			best = word
+		end
+	end
+	return best
+end
+--- hints
+`string.split(sentence, " ")` gives a list of words.
+Remember the longest one so far and compare with `#word`.
+--- tests
+? longest("the brave little dragon") => "little" | Finds the first of the longest
+? longest("hi") => "hi" | Works with one word
+=== challenge
+# Multiplication table | 2
+Make `timesTable(n)` that gives a list of ten texts, from `"3 x 1 = 3"` to `"3 x 10 = 30"`.
+--- start
+local function timesTable(n)
+	
+end
+--- answer
+local function timesTable(n)
+	local lines = {}
+	for i = 1, 10 do
+		table.insert(lines, `{n} x {i} = {n * i}`)
+	end
+	return lines
+end
+--- hints
+Loop from 1 to 10 and add one text each round.
+Backticks make it easy: `` `{n} x {i} = {n * i}` ``
+--- tests
+? timesTable(3)[1] => "3 x 1 = 3" | The first line
+? timesTable(7)[10] => "7 x 10 = 70" | The last line
+? #timesTable(2) => 10 | Ten lines
+=== challenge
+# Keep only some | 2
+Make `filter(list, test)`. It gives a new list with only those items for which `test(item)` is true.
+--- start
+local function filter(list, test)
+	
+end
+--- answer
+local function filter(list, test)
+	local kept = {}
+	for _, item in list do
+		if test(item) then
+			table.insert(kept, item)
+		end
+	end
+	return kept
+end
+--- hints
+`test` is a function. Call it with each item.
+--- tests
+? filter({ 1, 5, 10 }, function(n) return n > 3 end) => { 5, 10 } | Keeps the big numbers
+? filter({ 1 }, function() return false end) => {} | Can keep nothing
+=== challenge
+# Secret code | 3
+Make `encode(text, shift)`. Every small letter moves `shift` places on in the alphabet, and after `z` comes `a` again. Everything else stays. `encode("abc xyz", 1)` gives `"bcd yza"`
+--- start
+local function encode(text, shift)
+	
+end
+--- answer
+local function encode(text, shift)
+	return (text:gsub("%l", function(letter)
+		local place = (letter:byte() - 97 + shift) % 26
+		return string.char(place + 97)
+	end))
+end
+--- hints
+`("a"):byte()` is 97, and `string.char(97)` is `"a"`.
+Take 97 off, add the shift, use `% 26` to go round, then add 97 again.
+`text:gsub("%l", function(letter) ... end)` changes every small letter. Put brackets around it to keep only the text.
+--- tests
+? encode("abc xyz", 1) => "bcd yza" | Moves by one and goes round
+? encode("hi!", 13) => "uv!" | Moves by 13
+? encode(encode("luau", 5), 21) => "luau" | 5 and then 21 is a full round
+=== challenge
+# Prime numbers | 3
+Make `isPrime(n)`. A prime can only be divided by 1 and itself. 1 is not a prime.
+--- start
+local function isPrime(n)
+	
+end
+--- answer
+local function isPrime(n)
+	if n < 2 then
+		return false
+	end
+	for i = 2, math.floor(math.sqrt(n)) do
+		if n % i == 0 then
+			return false
+		end
+	end
+	return true
+end
+--- hints
+Try to divide by every number from 2 up. If one fits exactly, it is not a prime.
+You can stop at the square root: `math.sqrt(n)`.
+--- tests
+? isPrime(7) => true | 7 is a prime
+? isPrime(9) => false | 9 is 3 times 3
+? isPrime(1) => false | 1 is not a prime
+? isPrime(97) => true | 97 is a prime
+=== challenge
+# Leaderboard text | 3
+Make `board(scores)`. From `{ Mia = 30, Leo = 50 }` it makes a list of texts from high to low: `{ "1. Leo 50", "2. Mia 30" }`
+--- start
+local function board(scores)
+	
+end
+--- answer
+local function board(scores)
+	local list = {}
+	for name, score in scores do
+		table.insert(list, { name = name, score = score })
+	end
+	table.sort(list, function(a, b)
+		return a.score > b.score
+	end)
+	local lines = {}
+	for place, entry in list do
+		lines[place] = `{place}. {entry.name} {entry.score}`
+	end
+	return lines
+end
+--- hints
+You can only sort a list. First turn the dictionary into a list of small tables.
+Sort by `a.score > b.score`, then make one text for each.
+--- tests
+? board({ Mia = 30, Leo = 50 }) => { "1. Leo 50", "2. Mia 30" } | Sorts two players
+? board({ A = 1, B = 3, C = 2 }) => { "1. B 3", "2. C 2", "3. A 1" } | Sorts three players
+=== challenge
+# Balanced brackets | 3
+Make `balanced(code)`. It gives `true` if every `(` has its own `)` after it.
+--- start
+local function balanced(code)
+	
+end
+--- answer
+local function balanced(code)
+	local open = 0
+	for i = 1, #code do
+		local c = code:sub(i, i)
+		if c == "(" then
+			open += 1
+		elseif c == ")" then
+			open -= 1
+			if open < 0 then
+				return false
+			end
+		end
+	end
+	return open == 0
+end
+--- hints
+Count how many are open: +1 for `(` and -1 for `)`.
+If the count drops below 0, a bracket was closed too early.
+--- tests
+? balanced("(a (b))") => true | All closed
+? balanced("((a)") => false | One is still open
+? balanced(")(") => false | Closed too early
+=== challenge
+# Lucky wheel | 3
+Make `pick(prizes, roll)`. Each prize has a `chance`, and together they make 100. `roll` is a number from 1 to 100. With `{ { name = "Coin", chance = 70 }, { name = "Gem", chance = 30 } }`, rolls 1 to 70 give `"Coin"` and 71 to 100 give `"Gem"`.
+--- start
+local function pick(prizes, roll)
+	
+end
+--- answer
+local function pick(prizes, roll)
+	local edge = 0
+	for _, prize in prizes do
+		edge += prize.chance
+		if roll <= edge then
+			return prize.name
+		end
+	end
+	return nil
+end
+--- hints
+Think of a line from 1 to 100 that is cut into pieces.
+Add up the chances as you go. The first prize where `roll` is not past the edge wins.
+--- tests
+> wheel = { { name = "Coin", chance = 70 }, { name = "Gem", chance = 25 }, { name = "Crown", chance = 5 } }
+? pick(wheel, 70) => "Coin" | 70 is still a coin
+? pick(wheel, 71) => "Gem" | 71 is a gem
+? pick(wheel, 100) => "Crown" | 100 is the crown

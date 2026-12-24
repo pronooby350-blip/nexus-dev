@@ -1,0 +1,138 @@
+=== hello | Say hello by name | 1
+Print `Hello Mia`.
+---
+local name = "Mia"
+local message = "Hello " .. name
+print(message)
+=== double | A function that doubles | 1
+Make a function that doubles a number, then print the double of 21.
+---
+local function double(n)
+	return n * 2
+end
+
+local answer = double(21)
+print(answer)
+=== countdown | Countdown | 1
+Print 3, 2, 1 and then `Go!`
+---
+for i = 3, 1, -1 do
+	print(i)
+end
+print("Go!")
+=== door | Open the door | 1
+The key fits, so print `Open`.
+---
+local hasKey = true
+if hasKey then
+	print("Open")
+else
+	print("Locked")
+end
+=== sum | Add up a list | 1
+Add up all prices and print `60`.
+---
+local prices = { 10, 20, 30 }
+local total = 0
+for _, price in prices do
+	total += price
+end
+print(total)
+=== grade | Three answers | 2
+Print the right rank for a score of 75: `Silver`.
+---
+local score = 75
+if score >= 90 then
+	print("Gold")
+elseif score >= 60 then
+	print("Silver")
+else
+	print("Bronze")
+end
+=== highest | Find the highest | 2
+Print the highest number in the list: `42`.
+---
+local numbers = { 7, 42, 19 }
+local best = numbers[1]
+for _, n in numbers do
+	if n > best then
+		best = n
+	end
+end
+print(best)
+=== guard | Leave early | 2
+You cannot buy with too few coins. Print `false`, then `true`.
+---
+local function canBuy(coins, price)
+	if coins < price then
+		return false
+	end
+	return true
+end
+print(canBuy(5, 50))
+print(canBuy(80, 50))
+=== backwards | Backwards | 2
+Build the word backwards, one letter at a time, and print `uauL`.
+---
+local word = "Luau"
+local result = ""
+for i = #word, 1, -1 do
+	result ..= word:sub(i, i)
+end
+print(result)
+=== evens | Only the even numbers | 2
+Collect the even numbers from 1 to 6 and print `2 4 6`.
+---
+local evens = {}
+for i = 1, 6 do
+	if i % 2 == 0 then
+		table.insert(evens, i)
+	end
+end
+print(table.concat(evens, " "))
+=== repeat | Until it is enough | 2
+Save 30 coins a day until you have 100. Print the number of days: `4`.
+---
+local coins, days = 0, 0
+repeat
+	coins += 30
+	days += 1
+until coins >= 100
+print(days)
+=== counter | A counter that remembers | 3
+Each call counts one further. Print `1`, then `2`.
+---
+local function newCounter()
+	local n = 0
+	return function()
+		n += 1
+		return n
+	end
+end
+local count = newCounter()
+print(count())
+print(count())
+=== class | A small class | 3
+Make a pet with its own name and let it speak: `Rex says hi`.
+---
+local Pet = {}
+Pet.__index = Pet
+function Pet.new(name)
+	return setmetatable({ name = name }, Pet)
+end
+function Pet:speak()
+	print(self.name .. " says hi")
+end
+local rex = Pet.new("Rex")
+rex:speak()
+=== safe | Catch the error | 3
+The function fails, but the script goes on. Print `Failed`, then `Still running`.
+---
+local function risky()
+	error("Oops")
+end
+local ok = pcall(risky)
+if not ok then
+	print("Failed")
+end
+print("Still running")

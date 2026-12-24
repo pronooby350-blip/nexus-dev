@@ -1,6 +1,6 @@
 # Nexus Dev
 
-A Roblox development academy: 99 lessons, 10 projects, 9 animated system diagrams, 4 game blueprints, a VFX lab, a Luau playground, 110 coding tasks that check the student's code, a forum and an AI mentor. Independent; not affiliated with Roblox Corporation.
+A Roblox development academy: 111 lessons, 10 projects, 9 animated system diagrams, 4 game blueprints, a VFX lab, a Luau playground, 127 coding tasks that check the student's code, a forum and an AI mentor. Independent; not affiliated with Roblox Corporation.
 
 ## Run it
 
@@ -21,6 +21,10 @@ Inside a Claude artifact it uses the viewer's Claude account. Anywhere else it a
 ## Coding tasks
 
 Each lesson has a task in `source/src/practice/`. The student's code runs in their own browser in a small Luau interpreter (`source/src/lib/vm/`). It is a practice version with pretend Roblox objects, not Roblox's own Luau. Code cannot reach the page or the network, and it is stopped if it runs too long.
+
+## Learn Luau
+
+`#learn` holds the general Luau games. Their content is plain text in `source/src/learn/`: `quiz.txt`, `bugs.txt`, `order.txt`, `challenges.txt`, `builds.txt`, `cards.txt` and `sheet.txt`. The right quiz answer is never written down: it is what the code prints. Add new bugs, challenges and steps at the end, because saved progress uses their position. `node scripts/check-practice.mjs` runs everything.
 
 ## Accounts, chat and the AI helper
 

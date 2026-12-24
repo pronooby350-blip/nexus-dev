@@ -1,0 +1,231 @@
+## Basics
+=== Variables | Name a value with local. Change it without local.
+local coins = 10
+coins += 5
+print(coins)
+=== Constants | Capitals show that a value should never change.
+local MAX_PLAYERS = 12
+print(MAX_PLAYERS)
+=== Several at once | Set or swap more than one variable in a line.
+local a, b = 1, 2
+a, b = b, a
+print(a, b)
+=== Kinds of values | typeof tells you what something is.
+print(typeof("hi"), typeof(5), typeof(true))
+print(typeof({}), typeof(nil), typeof(print))
+=== Comments | Notes for people. Luau skips them.
+-- One line
+--[[ Several
+lines ]]
+print("Code goes on")
+## Text
+=== Join and insert | Use .. or backticks with { }.
+local name = "Mia"
+print("Hi " .. name)
+print(`Hi {name}, you have {3 + 4} coins`)
+=== Change capitals | Gives back a new text.
+print(("Luau"):upper(), ("Luau"):lower())
+=== Cut out a part | Counting starts at 1. Negative counts from the end.
+local word = "Dragon"
+print(word:sub(1, 4), word:sub(-2), #word)
+=== Split and join | From text to list and back.
+local list = string.split("a,b,c", ",")
+print(#list, table.concat(list, " + "))
+=== Find and replace | gsub gives the new text and a count.
+local text = ("red car, red hat"):gsub("red", "blue")
+print(text)
+print(("hello"):find("ll"))
+=== Neat numbers | %d is a whole number, %.2f has two decimals.
+print(string.format("%.2f", 3.14159))
+print(string.format("%02d:%02d", 4, 7))
+=== Text to number | tonumber gives nil if it is not a number.
+print(tonumber("42") + 1)
+print(tonumber("cat"))
+## Numbers
+=== Maths | Adding, dividing, remainder and power.
+print(7 + 2, 7 - 2, 7 * 2)
+print(7 / 2, 7 // 2, 7 % 2, 7 ^ 2)
+=== Round | Down, up and nearest.
+print(math.floor(2.7), math.ceil(2.1), math.round(2.6))
+=== Limits | Keep a number between two others.
+print(math.clamp(150, 0, 100))
+print(math.min(4, 9), math.max(4, 9))
+=== Random | Whole numbers, or a chance between 0 and 1.
+print("Dice:", math.random(1, 6))
+print(if math.random() < 0.5 then "Heads" else "Tails")
+## Decisions
+=== if | Runs the first part whose test is true.
+local score = 75
+if score >= 90 then
+	print("Gold")
+elseif score >= 60 then
+	print("Silver")
+else
+	print("Bronze")
+end
+=== Compare | Equal, not equal, less, greater.
+print(5 == 5, 5 ~= 4, 3 < 4, 3 >= 4)
+=== Combine tests | and, or, not.
+local level, key = 6, false
+print(level > 5 and key, level > 5 or key, not key)
+=== Default value | Use what was given, or else something else.
+local given = nil
+print(given or "nothing given")
+=== if in one line | Picks one of two values.
+local hp = 0
+print(if hp > 0 then "Alive" else "Out")
+## Loops
+=== Count | From, to, and an optional step.
+for i = 1, 3 do
+	print(i)
+end
+for i = 10, 0, -5 do
+	print(i)
+end
+=== Go through a list | You get the position and the value.
+for i, fruit in { "apple", "pear" } do
+	print(i, fruit)
+end
+=== while | Goes on for as long as the test is true.
+local n = 1
+while n < 20 do
+	n *= 2
+end
+print(n)
+=== repeat | Always runs at least once.
+local tries = 0
+repeat
+	tries += 1
+until tries == 3
+print(tries)
+=== break and continue | Stop the loop, or skip one round.
+for i = 1, 6 do
+	if i == 2 then continue end
+	if i == 5 then break end
+	print(i)
+end
+## Tables
+=== List | Numbered from 1.
+local bag = { "map", "key" }
+print(bag[1], #bag)
+=== Dictionary | Names as keys.
+local pet = { name = "Rex", age = 3 }
+pet.age += 1
+print(pet.name, pet.age)
+=== Add and remove | Positions are optional.
+local list = { "a", "b" }
+table.insert(list, "c")
+table.insert(list, 1, "start")
+table.remove(list, 2)
+print(table.concat(list, " "))
+=== Is it in the list? | table.find gives the position or nil.
+local list = { "sword", "bow" }
+print(table.find(list, "bow"), table.find(list, "axe"))
+=== Sort | true means: a comes before b.
+local scores = { 3, 9, 5 }
+table.sort(scores, function(a, b)
+	return a > b
+end)
+print(table.concat(scores, " "))
+=== Copy | Without clone, both names share one table.
+local a = { hp = 100 }
+local b = table.clone(a)
+b.hp = 1
+print(a.hp, b.hp)
+=== Count a dictionary | # does not work for names, so use a loop.
+local n = 0
+for _ in { sword = 1, bow = 2, axe = 1 } do
+	n += 1
+end
+print(n)
+## Functions
+=== Function | Takes values in and hands one back.
+local function add(a, b)
+	return a + b
+end
+print(add(2, 3))
+=== Two results | Catch them with two names.
+local function minMax(a, b)
+	return math.min(a, b), math.max(a, b)
+end
+local low, high = minMax(9, 4)
+print(low, high)
+=== Any number of values | Three dots.
+local function count(...)
+	return select("#", ...)
+end
+print(count("a", "b", "c"))
+=== With types | Say what goes in and what comes out.
+local function half(n: number): number
+	return n / 2
+end
+print(half(9))
+=== Function that remembers | A closure keeps its own variables.
+local function counter()
+	local n = 0
+	return function()
+		n += 1
+		return n
+	end
+end
+local nextNumber = counter()
+nextNumber()
+print(nextNumber())
+=== Class | One set of functions, shared by many objects.
+local Pet = {}
+Pet.__index = Pet
+function Pet.new(name)
+	return setmetatable({ name = name }, Pet)
+end
+function Pet:speak()
+	print(self.name .. " says hi")
+end
+Pet.new("Rex"):speak()
+## Errors and time
+=== Catch an error | pcall says whether it worked.
+local ok, message = pcall(function()
+	error("Oops")
+end)
+print(ok)
+=== Stop with a message | assert fails when the test is not true.
+local function setAge(age)
+	assert(age > 0, "Age must be above 0")
+	return age
+end
+print(setAge(5), (pcall(setAge, -1)))
+=== Wait | Pauses this piece of code.
+print("Ready")
+task.wait(1)
+print("Go")
+=== On the side | Does not hold up the script.
+task.spawn(function()
+	task.wait(1)
+	print("Later")
+end)
+print("Now")
+=== After a while | Runs once, later.
+task.delay(2, function()
+	print("Two seconds later")
+end)
+print("Waiting")
+## Roblox objects
+=== Make a part | It appears when you set the Parent.
+local part = Instance.new("Part")
+part.Name = "Block"
+part.Position = Vector3.new(0, 10, 0)
+part.Parent = workspace
+print(part.Name, part.Position)
+=== Find an object | Test for nil before you use it.
+local door = workspace:FindFirstChild("Door")
+if door then
+	print("Found it")
+else
+	print("There is no Door")
+end
+=== Distance | Subtract two positions, then take Magnitude.
+local a = Vector3.new(0, 0, 0)
+local b = Vector3.new(3, 4, 0)
+print((a - b).Magnitude)
+=== Get a service | Always with GetService.
+local Players = game:GetService("Players")
+print(Players.Name)
