@@ -1,4 +1,4 @@
-// The shared AI for Nexus Dev, and the files of the Showcase room. It runs on Cloudflare Workers.
+// The shared AI for Nexus Dev, the files of the Showcase room, and the codes that are sent by email. It runs on Cloudflare Workers.
 // Free: add a Workers AI binding called AI, and the variable PROJECT (your Firebase project ID). No key and no bank card.
 // Better answers, but paid: also add the secret ANTHROPIC_API_KEY. Then Claude answers instead of the free model.
 // Only signed-in members can use it. setup/firestore.rules counts the questions.
@@ -118,11 +118,110 @@ export class Files {
     return new Response(out, { status, headers: h });
   }
 }
+// ---- Six-digit codes by email: sign up, forgot password and delete account ----
+// Needs three secrets: MAIL_USER and MAIL_PASS (a Gmail address with an app password) and FIREBASE_KEY (a service account that may only manage logins). See setup/README.md.
+const CODE_MS = 10 * 60e3, CODE_TRIES = 5, WAIT_MS = 60e3, MAIL_DAY = 8, IP_DAY = 30, SITE_DAY = 400;
+const EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]*\.)+[A-Za-z]{2,24}$/;
+const MAILS = {
+  verify: { subject: 'is your Nexus Dev code', title: 'Welcome to the team', text: 'Enter this code on Nexus Dev to finish signing up.', not: 'If you did not sign up, ignore this email. Nobody can use your address without this code.' },
+  reset: { subject: 'is your Nexus Dev password code', title: 'Choose a new password', text: 'Enter this code on Nexus Dev to set a new password.', not: 'If you did not ask for this, ignore this email. Your password stays the same.' },
+  delete: { subject: 'deletes your Nexus Dev account', title: 'Delete your account', text: 'Enter this code on Nexus Dev to delete your account and everything in it. This cannot be undone.', not: 'If you did not ask for this, someone knows your password. Do not share this code, and change your password now.' },
+};
+const hash = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+const b64 = t => btoa(String.fromCharCode(...new TextEncoder().encode(t))), b64url = t => b64(t).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function page(m, code, site) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="dark"></head><body style="margin:0;background:#000" bgcolor="#000000"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#000000" style="background:#000"><tr><td align="center" style="padding:32px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font-family:'Comic Sans MS','Comic Neue','Chalkboard SE',cursive;color:#fff">
+<tr><td align="center"><img src="${site}/nexus-dev/logo/icon-192.png" width="110" height="110" alt="Nexus Dev" style="display:block;border:0;color:#fff"></td></tr><tr><td style="padding-top:20px;font-size:30px;line-height:36px;color:#fff">${m.title}</td></tr><tr><td style="padding-top:8px;font-size:16px;line-height:24px;color:#c4c4c4">${m.text}</td></tr>
+<tr><td style="padding-top:24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" bgcolor="#06140d" style="background:#06140d;border:2px solid #40d884;padding:22px 8px;font-size:40px;line-height:44px;letter-spacing:10px;color:#40d884">${code}</td></tr></table></td></tr>
+<tr><td style="padding-top:20px;font-size:15px;line-height:22px;color:#c4c4c4">The code works for 10 minutes. Never give it to anyone, also not to someone who says they work for Nexus Dev.</td></tr><tr><td style="padding-top:12px;font-size:15px;line-height:22px;color:#c4c4c4">${m.not}</td></tr></table></td></tr></table></body></html>`;
+}
+// Talks to Gmail directly. MAIL_HOST is only for tests on your own computer.
+async function sendMail(env, to, subject, text, html) {
+  const { connect } = await import('cloudflare:sockets'), [host, port] = (env.MAIL_HOST || 'smtp.gmail.com:465').split(':'), from = env.MAIL_USER.trim();
+  const s = connect({ hostname: host, port: +port }, { secureTransport: env.MAIL_HOST ? 'off' : 'on' }), w = s.writable.getWriter(), r = s.readable.getReader(), out = new TextEncoder(), into = new TextDecoder(); let buf = '';
+  const answer = async (want, step) => { let m; while (!(m = /^(\d{3}) .*\r?\n/m.exec(buf))) { const { value, done } = await r.read(); if (done) throw new Error('mail closed at ' + step); buf += into.decode(value, { stream: true }); } const got = buf; buf = ''; if (m[1] !== want) throw new Error(`mail ${step}: ${got.slice(0, 200)}`); };
+  const say = async (line, want, step) => { await w.write(out.encode(line + '\r\n')); await answer(want, step); };
+  const body = t => b64(t).replace(/.{76}/g, '$&\r\n'), edge = 'nexus-' + crypto.randomUUID();
+  const talk = async () => {
+    await answer('220', 'hello'); await say('EHLO nexus-dev', '250', 'ehlo'); await say('AUTH PLAIN ' + b64(`\0${from}\0${env.MAIL_PASS.replace(/\s/g, '')}`), '235', 'login'); await say(`MAIL FROM:<${from}>`, '250', 'from'); await say(`RCPT TO:<${to}>`, '250', 'to'); await say('DATA', '354', 'data');
+    await say([`From: "Nexus Dev" <${from}>`, `To: <${to}>`, `Subject: ${subject}`, `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${crypto.randomUUID()}@${from.split('@')[1]}>`, 'Auto-Submitted: auto-generated', 'MIME-Version: 1.0', `Content-Type: multipart/alternative; boundary="${edge}"`, '', `--${edge}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', body(text), `--${edge}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', body(html), `--${edge}--`, '.'].join('\r\n'), '250', 'message');
+    await w.write(out.encode('QUIT\r\n')).catch(() => { });
+  };
+  let t; try { await Promise.race([talk(), new Promise((_, no) => { t = setTimeout(() => no(new Error('mail took too long')), 15000); })]); } finally { clearTimeout(t); try { await s.close(); } catch { /* already closed */ } }
+}
+// A pass from Google that lets the worker manage logins. IDENTITY is only for tests on your own computer.
+let pass = { token: '', until: 0 };
+async function adminPass(env) {
+  if (env.IDENTITY) return 'owner'; if (pass.until > Date.now()) return pass.token;
+  const k = JSON.parse(env.FIREBASE_KEY), now = Math.floor(Date.now() / 1000), claim = `${b64url('{"alg":"RS256","typ":"JWT"}')}.${b64url(JSON.stringify({ iss: k.client_email, scope: 'https://www.googleapis.com/auth/identitytoolkit', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }))}`;
+  const der = Uint8Array.from(atob(k.private_key.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0)), key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(claim))))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const a = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${claim}.${sig}` }) }); if (!a.ok) throw new Error('google pass ' + a.status + ' ' + (await a.text()).slice(0, 200));
+  const t = await a.json(); pass = { token: t.access_token, until: Date.now() + 50 * 60e3 }; return pass.token;
+}
+const identity = env => (env.IDENTITY || 'https://identitytoolkit.googleapis.com') + '/v1/';
+async function admin(env, what, body) { return fetch(`${identity(env)}projects/${env.PROJECT}/accounts:${what}`, { method: 'POST', headers: { authorization: `Bearer ${await adminPass(env)}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
+// Google checks the sign-in and says whose it is.
+async function signedIn(req, env) {
+  const idToken = (req.headers.get('authorization') || '').replace(/^Bearer /, ''); if (!idToken) return null;
+  const a = await fetch(`${identity(env)}accounts:lookup?key=${env.API_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken }) }); return a.ok ? (await a.json()).users?.[0] || null : null;
+}
+async function codes(req, env, url) {
+  const head = cors(env), yes = o => new Response(JSON.stringify(o), { headers: { ...head, 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  if (req.method !== 'POST') return fail(405, 'Not allowed', head); if (!env.CODES || !env.MAIL_USER || !env.MAIL_PASS || !(env.FIREBASE_KEY || env.IDENTITY)) return fail(503, 'Emails are not switched on yet. Try again later.', head);
+  let q; try { const t = await req.text(); if (t.length > 3000) throw 0; q = JSON.parse(t); if (!Object.hasOwn(MAILS, q.purpose)) throw 0; } catch { return fail(400, 'Bad request', head); }
+  const ask = async o => (await env.CODES.get(env.CODES.idFromName('codes')).fetch('https://codes/', { method: 'POST', body: JSON.stringify(o) })).json(), reset = q.purpose === 'reset';
+  try {
+    const me = reset ? null : await signedIn(req, env); if (!reset && !me?.email) return fail(401, 'Log in again.', head);
+    if (url.pathname === '/codes/send') {
+      const to = String(reset ? q.email || '' : me.email).trim().toLowerCase(); if (!EMAIL.test(to)) return fail(400, 'That email address does not look right.', head);
+      if (q.purpose === 'verify' && me.emailVerified) return yes({ done: true });
+      const got = await ask({ do: 'new', purpose: q.purpose, mail: await hash(to), ip: await hash(req.headers.get('cf-connecting-ip') || '') }); if (got.error) return fail(429, got.error, head);
+      // For a new password the answer is the same whether the account exists or not.
+      let who = me; if (reset) { const a = await admin(env, 'lookup', { email: [to] }); if (!a.ok) throw new Error('lookup ' + a.status); who = (await a.json()).users?.[0]; }
+      if (who && !who.disabled) {
+        await ask({ do: 'for', id: got.id, uid: who.localId }); const m = MAILS[q.purpose];
+        try { await sendMail(env, to, `${got.code} ${m.subject}`, `${m.title}\n\n${m.text}\n\n${got.code}\n\nThe code works for 10 minutes. Never give it to anyone.\n${m.not}`, page(m, got.code, env.SITE || SITE)); } catch (e) { console.log('mail', e.message); await ask({ do: 'drop', id: got.id }); return fail(502, 'The email could not be sent. Check the address and try again.', head); }
+      }
+      return yes({ id: got.id });
+    }
+    if (url.pathname !== '/codes/check') return fail(404, 'Not found', head);
+    if (typeof q.id !== 'string' || !/^\d{6}$/.test(q.code)) return fail(400, 'The code has 6 digits.', head); if (reset && (typeof q.password !== 'string' || q.password.length < 8 || q.password.length > 200)) return fail(400, 'Use at least 8 characters for the password.', head);
+    const r = await ask({ do: 'check', id: q.id, code: q.code, purpose: q.purpose, uid: me?.localId }); if (r.error) return fail(403, r.error, head);
+    if (q.purpose !== 'delete') { const a = await admin(env, 'update', { localId: r.uid, emailVerified: true, ...(reset ? { password: q.password } : {}) }); if (!a.ok) { const t = await a.text(); console.log('update', a.status, t.slice(0, 200)); return fail(/PASSWORD/.test(t) ? 400 : 502, /PASSWORD/.test(t) ? 'That password is too simple. Ask for a new code and choose a longer one.' : 'That did not work. Ask for a new code.', head); } }
+    return yes({ ok: true });
+  } catch (e) { console.log('codes', e.message); return fail(502, 'That did not work. Try again in a minute.', head); }
+}
+// Keeps the codes and counts. Only hashes are stored, and everything is gone after a day.
+export class Codes {
+  constructor(ctx) { this.sql = ctx.storage.sql; this.sql.exec('CREATE TABLE IF NOT EXISTS codes (id TEXT PRIMARY KEY, purpose TEXT, uid TEXT, code TEXT, at INTEGER, tries INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS sent (who TEXT, at INTEGER)'); }
+  async fetch(req) {
+    const q = await req.json(), now = Date.now(), done = o => new Response(JSON.stringify(o));
+    if (q.do === 'for') this.sql.exec('UPDATE codes SET uid = ? WHERE id = ?', q.uid, q.id);
+    if (q.do === 'drop') this.sql.exec('DELETE FROM codes WHERE id = ?', q.id);
+    if (q.do === 'new') {
+      const id = crypto.randomUUID(), n = new Uint32Array(1); do crypto.getRandomValues(n); while (n[0] >= 4294000000); const code = String(n[0] % 1000000).padStart(6, '0'), secret = await hash(id + code);
+      this.sql.exec('DELETE FROM codes WHERE at < ?', now - CODE_MS); this.sql.exec('DELETE FROM sent WHERE at < ?', now - 864e5);
+      const mail = q.purpose + q.mail, ip = 'ip' + q.ip, count = w => this.sql.exec('SELECT COUNT(*) AS n, COALESCE(MAX(at), 0) AS last FROM sent WHERE who = ?', w).one(), m = count(mail);
+      if (now - m.last < WAIT_MS) return done({ error: `Wait ${Math.ceil((WAIT_MS - now + m.last) / 1000)} seconds before you ask for another code.` });
+      if (m.n >= MAIL_DAY || count(ip).n >= IP_DAY) return done({ error: 'Too many codes today. Try again tomorrow.' }); if (count('all').n >= SITE_DAY) return done({ error: 'The site cannot send more emails today. Try again tomorrow.' });
+      for (const w of [mail, ip, 'all']) this.sql.exec('INSERT INTO sent VALUES (?, ?)', w, now); this.sql.exec('INSERT INTO codes VALUES (?, ?, ?, ?, ?, 0)', id, q.purpose, '', secret, now); return done({ id, code });
+    }
+    if (q.do === 'check') {
+      const secret = await hash(q.id + q.code), c = this.sql.exec('SELECT * FROM codes WHERE id = ? AND purpose = ? AND at > ?', q.id, q.purpose, now - CODE_MS).toArray()[0];
+      if (!c || (q.uid && c.uid !== q.uid) || c.tries >= CODE_TRIES) return done({ error: 'This code no longer works. Ask for a new one.' });
+      this.sql.exec('UPDATE codes SET tries = tries + 1 WHERE id = ?', q.id); const left = CODE_TRIES - c.tries - 1;
+      if (!c.uid || c.code !== secret) return done({ error: left ? `That code is not right. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'That code is not right. Ask for a new one.' });
+      this.sql.exec('DELETE FROM codes WHERE id = ?', q.id); return done({ uid: c.uid });
+    }
+    return done({});
+  }
+}
 export default {
   async fetch(req, env) {
     const head = { 'access-control-allow-origin': env.SITE || SITE, vary: 'origin' };
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'POST, DELETE', 'access-control-allow-headers': req.headers.get('access-control-request-headers') || '', 'access-control-max-age': '86400' } });
-    const url = new URL(req.url); if (url.pathname.startsWith('/files/')) return files(req, env, url);
+    const url = new URL(req.url); if (url.pathname.startsWith('/files/')) return files(req, env, url); if (url.pathname.startsWith('/codes/')) return codes(req, env, url);
     if (req.method !== 'POST' || url.pathname !== '/v1/messages') return fail(404, 'Not found', head);
     if (+(req.headers.get('content-length') || 0) > 6e6) return fail(413, 'The pictures are too big.', head);
     let q, uid; const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
