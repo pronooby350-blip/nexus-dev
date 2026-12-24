@@ -38,8 +38,11 @@ async function enter() {
   attachCloud(id, { read: async () => { const d = await getDoc(ref); return d.exists() ? d.data().json : null; }, write: json => setDoc(ref, { json, at: serverTimestamp() }) });
   stops.push(onSnapshot(query(collection(db, 'friends'), where('users', 'array-contains', id)), s => put({ friends: s.docs.map(d => { const f = d.data(), o = f.users.find((x: string) => x !== id); return { id: d.id, uid: o, name: f.names[o], state: f.state, mine: f.from === id }; }).sort((a, b) => a.name.localeCompare(b.name)) }), () => { }));
   stops.push(onSnapshot(collection(db, 'blocks', id, 'people'), s => put({ blocked: s.docs.map(d => ({ uid: d.id, name: d.data().name })) }), () => { }));
-  stops.push(onSnapshot(doc(db, 'bans', id), s => put({ banned: s.exists() }), () => { }));
+  stops.push(() => unwatch()); watchBan();
 }
+// Asks again on every chat page and after a refused message, because a page that stays open can miss the news. The rules refuse a banned account either way.
+let unwatch = () => { };
+export function watchBan() { unwatch(); const id = st.uid; if (id) unwatch = onSnapshot(doc(db, 'bans', id), s => { if (st.uid === id && s.exists() !== st.banned) put({ banned: s.exists() }); }, () => { }); }
 export const retry = () => { put({ ready: false, lost: false }); return enter(); };
 export class Oops extends Error { }
 const SAY: Record<string, string> = { 'auth/email-already-in-use': 'This email already has an account. Log in instead.', 'auth/invalid-email': 'That email address does not look right.', 'auth/weak-password': 'Use at least 8 characters for the password.', 'auth/password-does-not-meet-requirements': 'That password is too simple. Make it longer.', 'auth/invalid-credential': 'The email or password is wrong.', 'auth/wrong-password': 'The email or password is wrong.', 'auth/user-not-found': 'The email or password is wrong.', 'auth/too-many-requests': 'Too many tries. Wait a few minutes.', 'auth/unauthorized-continue-uri': 'Emails for this are not switched on yet. Tell the owner of the site.', 'auth/invalid-action-code': 'This link does not work any more. Ask for a new one.', 'auth/expired-action-code': 'This link is too old. Ask for a new one.', 'auth/network-request-failed': 'No connection. Check your internet.', 'permission-denied': 'That is not allowed.', 'resource-exhausted': 'The site reached its free limit for today. Try again tomorrow.', unavailable: 'No connection. Check your internet.' };
@@ -116,16 +119,23 @@ export const ROOMS = [{ id: 'general', name: 'General', text: 'Say hello and tal
 const msg = (d: any): Message => { const v = d.data({ serverTimestamps: 'estimate' }); return { ...v, id: d.id, path: d.ref.path, at: v.at?.toMillis?.() }; };
 export const watchChat = (path: string, on: (m: Message[]) => void, no: (e: any) => void) => onSnapshot(query(collection(db, path), orderBy('at', 'desc'), limit(60)), s => on(s.docs.map(msg).reverse()), no);
 let last = 0;
+export function safeText(text: string, where: string) {
+  if (/https?:\/\/|www\.|discord\.gg|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i.test(text)) throw new Oops(`Links and email addresses are not allowed in ${where}.`);
+  if (/(?:\+?\d[\s().-]?){9,}/.test(text)) throw new Oops(`That looks like a phone number. Never share it in ${where}.`);
+}
 export async function send(path: string, text: string, code = '') {
   text = text.trim(); code = code.trimEnd(); if (!text && !code) return;
-  if (/https?:\/\/|www\.|discord\.gg|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i.test(text)) throw new Oops('Links and email addresses are not allowed in the chat.');
-  if (/(?:\+?\d[\s().-]?){9,}/.test(text)) throw new Oops('That looks like a phone number. Never share it in a chat.');
+  safeText(text, 'the chat');
   if (Date.now() - last < 2200) throw new Oops('Slow down a little. Wait two seconds between messages.');
   const p = st.profile!, b = writeBatch(db); b.set(doc(db, 'pace', st.uid), { at: serverTimestamp() }); b.set(doc(collection(db, path)), { uid: st.uid, name: p.name, tag: p.tag, role: p.role, text, code, at: serverTimestamp() });
-  await b.commit(); last = Date.now();
+  try { await b.commit(); } catch (e: any) { if (e?.code === 'permission-denied') watchBan(); throw e; } last = Date.now();
 }
 export const unsend = (m: Message) => deleteDoc(doc(db, m.path));
 export const report = (m: Message) => setDoc(doc(db, 'reports', `${st.uid}_${m.id}`), { by: st.uid, who: m.uid, name: m.name, text: (m.text + (m.code ? '\n' + m.code : '')).slice(0, 7100), where: m.path, at: serverTimestamp() }).catch(e => { if (e?.code !== 'permission-denied') throw e; });
+export interface Player extends Profile { joined?: number }
+export const playerOf = async (uid: string): Promise<Player | null> => { const d = await getDoc(doc(db, 'users', uid)); if (!d.exists()) return null; const v = d.data(); return { name: v.name, tag: v.tag, role: v.role, joined: v.joined?.toMillis?.() }; };
+export const postsOf = async (uid: string) => (await getDocs(query(collection(db, 'rooms/showcase/messages'), where('uid', '==', uid), limit(60)))).docs.map(msg).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 10);
+export const reportPlayer = (uid: string, name: string, text: string) => setDoc(doc(db, 'reports', `${st.uid}_${uid}`), { by: st.uid, who: uid, name, text, where: 'users/' + uid, at: serverTimestamp() }).catch(e => { if (e?.code !== 'permission-denied') throw e; });
 export const ban = (uid: string, name: string) => setDoc(doc(db, 'bans', uid), { name, at: serverTimestamp() });
 export const unban = (uid: string) => deleteDoc(doc(db, 'bans', uid));
 export const ownerLists = async () => { const [r, b] = await Promise.all([getDocs(query(collection(db, 'reports'), orderBy('at', 'desc'), limit(50))), getDocs(collection(db, 'bans'))]); return { reports: r.docs.map(d => ({ id: d.id, ...d.data() }) as any), bans: b.docs.map(d => ({ uid: d.id, name: d.data().name })) }; };

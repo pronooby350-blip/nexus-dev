@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { BACKEND } from '../data/backend';
-import { idToken, me, onMe, Oops } from './cloud';
+import { idToken, me, onMe, Oops, safeText } from './cloud';
 import { cleanName } from './names';
 // Profile pictures, and names the owner changed. The worker in setup/ai-worker.js keeps both, one short list for the whole site.
 const BASE = (import.meta.env.VITE_AI || BACKEND.ai) + '/people'; interface List { pics: Record<string, number>; names: Record<string, string> }
@@ -23,3 +23,7 @@ export async function setPic(f: File) {
 }
 export async function removePic(uid: string) { await ask('/' + uid, 'DELETE'); const pics = { ...list.pics }; delete pics[uid]; put({ ...list, pics }); }
 export async function rename(uid: string, name: string) { await ask(`/${uid}/name`, 'POST', JSON.stringify({ name })); put({ ...list, names: { ...list.names, [uid]: name } }); }
+export interface About { about: string; doing: string }
+export const aboutOf = async (uid: string): Promise<About> => { const r = await fetch(`${BASE}/${uid}/about`, { cache: 'no-store' }).catch(() => { throw new Oops('No connection. Check your internet.'); }); if (!r.ok) throw new Oops('That could not be loaded. Try again.'); return r.json(); };
+export async function setAbout(a: About) { const v = { about: a.about.trim(), doing: a.doing.trim() }; safeText(v.about, 'your profile'); safeText(v.doing, 'your profile'); await ask(`/${me().uid}/about`, 'POST', JSON.stringify(v)); }
+export const clearAbout = (uid: string) => ask(`/${uid}/about`, 'DELETE');

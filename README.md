@@ -40,6 +40,10 @@ The background music is `source/public/music.mp3`. Button, message and answer so
 
 The site opens only after signing up or logging in (`Gate` in `source/src/App.tsx`). This is a door on the page, not a lock on the files: the code of this public repository can still be read by anyone. `npm run build:open` makes a copy without the door, used only by `test-flows.mjs` and `test-routes.mjs`.
 
+## Profiles
+
+Tap a name or picture to open `#player-<uid>` (`source/src/pages/Player.tsx`): picture, tag, join date, About me and the last Showcase posts. The tag and date come from Firebase, the picture and About me from the worker.
+
 ## Learn Luau
 
 `#learn` holds the general Luau games. Their content is plain text in `source/src/learn/`: `quiz.txt`, `bugs.txt`, `order.txt`, `challenges.txt`, `builds.txt`, `cards.txt` and `sheet.txt`. The right quiz answer is never written down: it is what the code prints. Add new bugs, challenges and steps at the end, because saved progress uses their position. `node scripts/check-practice.mjs` runs everything.

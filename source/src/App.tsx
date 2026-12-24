@@ -1,3 +1,4 @@
+import { PlayerPage } from './pages/Player';
 import { Pic } from './components/Pic';
 import { usePeople } from './lib/people';
 import { tint } from './data/tint';
@@ -11,16 +12,16 @@ import { Home } from './pages/Home'; import { Academy, CategoryPage, PathPage, P
 import { guides } from './lib/forum';
 import { Action, LINK } from './pages/Action';
 const NAV = [['home', 'Home', House], ['academy', 'Academy', GraduationCap], ['systems', 'Systems', Workflow], ['forum', 'Forum', MessagesSquare], ['chat', 'Chat', MessageCircle], ['mentor', 'Mentor', Bot], ['library', 'Library', Lib]] as const;
-const section = (r: string) => /^(academy|cat-|lesson-|path-|project|practice|play|vfxlab|warmup|learn|ready|tools|ideas|race|badges)/.test(r) ? 'academy' : /^(system|blueprint|framework)/.test(r) ? 'systems' : /^mentor/.test(r) ? 'mentor' : /^(forum|thread)/.test(r) ? 'forum' : /^(chat|team)/.test(r) ? 'chat' : /^account/.test(r) ? 'account' : r === 'library' ? 'library' : 'home';
+const section = (r: string) => /^(academy|cat-|lesson-|path-|project|practice|play(?!er-)|vfxlab|warmup|learn|ready|tools|ideas|race|badges)/.test(r) ? 'academy' : /^(system|blueprint|framework)/.test(r) ? 'systems' : /^mentor/.test(r) ? 'mentor' : /^(forum|thread)/.test(r) ? 'forum' : /^(chat|team|player-)/.test(r) ? 'chat' : /^account/.test(r) ? 'account' : r === 'library' ? 'library' : 'home';
 // The colour of a page follows its topic.
 const topic = (r: string) => { const m = r.match(/^(cat|lesson|path|system|blueprint|breakdown|play|mentor)-(.+)$/), id = m?.[2] || '';
   switch (m?.[1]) { case 'cat': return id; case 'lesson': return lessonById.get(id)?.category; case 'path': return paths.find(p => p.id === id)?.art; case 'system': return systemById.get(id)?.category; case 'blueprint': return blueprintById.get(id)?.art; case 'breakdown': return breakdowns.find(b => b.id === id)?.art; case 'mentor': return 'mentor'; }
-  return r.startsWith('learn-') ? r.split('-').slice(0, 2).join('-') : r === 'vfxlab' ? 'vfx' : r === 'framework' ? 'football' : r.startsWith('thread-') ? 'forum' : /^(chat|team)/.test(r) ? 'chat' : r.startsWith('project-') ? 'p-' + r.slice(8) : r; };
+  return r.startsWith('learn-') ? r.split('-').slice(0, 2).join('-') : r === 'vfxlab' ? 'vfx' : r === 'framework' ? 'football' : r.startsWith('thread-') ? 'forum' : /^(chat|team|player-)/.test(r) ? 'chat' : r.startsWith('project-') ? 'p-' + r.slice(8) : r; };
 function View({ r, search }: { r: string; search: () => void }): ReactNode {
   const learn = /^learn(-|$)/.test(r) && learnPage(r); if (learn) return learn;
-  const m = r.match(/^(cat|lesson|path|system|blueprint|breakdown|play|thread|mentor|chat|team)-(.+)$/), id = m?.[2] || '';
+  const m = r.match(/^(cat|lesson|path|system|blueprint|breakdown|play|thread|mentor|chat|team|player)-(.+)$/), id = m?.[2] || '';
   switch (m ? m[1] : r) {
-    case 'home': return <Home search={search} />; case 'account': case 'account-login': return <Account />; case 'warmup': return <Warmup />; case 'ready': return <Ready />; case 'tools': return <DevTools />; case 'ideas': return <Ideas />; case 'race': return <Race />; case 'badges': return <Badges />; case 'tos': return <Tos />; case 'chat': return <ChatPage id={id} />; case 'team': return <Team key={id} id={id} />; case 'academy': return <Academy />; case 'systems': return <Systems />; case 'framework': return <Framework />; case 'projects': return <Projects />; case 'vfxlab': return <VfxLab />; case 'playground': return <Playground />; case 'library': return <Library />;
+    case 'home': return <Home search={search} />; case 'account': case 'account-login': return <Account />; case 'warmup': return <Warmup />; case 'ready': return <Ready />; case 'tools': return <DevTools />; case 'ideas': return <Ideas />; case 'race': return <Race />; case 'badges': return <Badges />; case 'tos': return <Tos />; case 'chat': return <ChatPage id={id} />; case 'player': if (id) return <PlayerPage key={id} id={id} />; break; case 'team': return <Team key={id} id={id} />; case 'academy': return <Academy />; case 'systems': return <Systems />; case 'framework': return <Framework />; case 'projects': return <Projects />; case 'vfxlab': return <VfxLab />; case 'playground': return <Playground />; case 'library': return <Library />;
     case 'forum': return <Forum />; case 'practice': return <Practice />; case 'thread': if (/^gh-\d+$/.test(id) || guides.some(g => g.id === id)) return <ThreadPage key={id} id={id} />; break;
     case 'mentor': return <Mentor about={id} />;
     case 'cat': if (categoryById.has(id)) return <CategoryPage id={id} />; break; case 'path': if (paths.some(p => p.id === id)) return <PathPage id={id} />; break; case 'system': if (systemById.has(id)) return <SystemPage id={id} />; break;

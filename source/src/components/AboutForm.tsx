@@ -1,0 +1,9 @@
+import { useEffect, useState } from 'react';
+import { useMe, why } from '../lib/cloud';
+import { aboutOf, setAbout, type About } from '../lib/people';
+export function AboutForm() {
+  const m = useMe(), [v, setV] = useState<About>(), [note, setNote] = useState(''), [bad, setBad] = useState(false), [busy, setBusy] = useState(false); const load = () => { setNote(''); aboutOf(m.uid).then(setV, e => { setBad(true); setNote(why(e)); }); }; useEffect(load, [m.uid]);
+  if (!v) return note ? <><p role="alert" className="text-bad">{note}</p><button className="btn-s mt-3" onClick={load}>Try again</button></> : <p className="text-dim">Loading…</p>; const put = (o: Partial<About>) => { setV({ ...v, ...o }); setNote(''); };
+  return <form onSubmit={async e => { e.preventDefault(); setBusy(true); setNote(''); try { await setAbout(v); setBad(false); setNote('Saved.'); } catch (x) { setBad(true); setNote(why(x)); } setBusy(false); }}><label htmlFor="p-about" className="mb-1 block">About me</label><textarea id="p-about" rows={4} maxLength={300} className="field !h-auto py-3" placeholder="What do you like to build?" value={v.about} onChange={e => put({ about: e.target.value })} /><p className="mt-1 text-sm text-mute">{v.about.length} of 300. Do not write your real name, age, school or where you live.</p>
+    <label htmlFor="p-doing" className="mb-1 mt-4 block">Working on</label><input id="p-doing" maxLength={80} className="field" placeholder="A goalkeeper that dives" value={v.doing} onChange={e => put({ doing: e.target.value })} />{note && <p role="status" className={bad ? 'mt-3 text-bad' : 'mt-3 text-ok'}>{note}</p>}<div className="mt-4 flex flex-wrap gap-2"><button className="btn-p" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button><a className="btn-s" href={'#player-' + m.uid}>See my profile</a></div></form>;
+}

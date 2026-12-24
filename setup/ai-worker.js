@@ -78,12 +78,18 @@ async function files(req, env, url) {
 // ---- Profile pictures, and names the owner changed. One small store for the whole site. ----
 async function people(req, env, url) {
   const head = cors(env); if (!env.FILES) return fail(503, 'Profile pictures are not switched on yet.', head);
-  const [, , uid = '', what = ''] = url.pathname.split('/'), store = env.FILES.get(env.FILES.idFromName('people')); if ((uid && !/^[\w-]{1,128}$/.test(uid)) || (what && what !== 'name')) return fail(404, 'Not found', head);
+  const [, , uid = '', what = ''] = url.pathname.split('/'), store = env.FILES.get(env.FILES.idFromName('people')); if ((uid && !/^[\w-]{1,128}$/.test(uid)) || (what && !['name', 'about'].includes(what))) return fail(404, 'Not found', head);
   if (req.method === 'GET') return store.fetch(new Request(url));
   if (req.method !== 'POST' && req.method !== 'DELETE') return fail(405, 'Not allowed', head);
   const who = await whoIs(req, env, head); if (who instanceof Response) return who; const h = { 'x-uid': who.uid };
-  if (req.method === 'DELETE') { if (!uid || what || (uid !== who.uid && !who.owner)) return fail(403, 'That is not your picture.', head); return store.fetch(new Request(url, { method: 'DELETE', headers: h })); }
+  if (req.method === 'DELETE') { if (!uid || what === 'name' || (uid !== who.uid && !who.owner)) return fail(403, 'That is not yours.', head); return store.fetch(new Request(url, { method: 'DELETE', headers: h })); }
   if (+(req.headers.get('content-length') || 0) > 200000) return fail(413, 'That picture is too big.', head); const body = await req.arrayBuffer(); if (body.byteLength > 200000) return fail(413, 'That picture is too big.', head);
+  if (what === 'about') {
+    let v; try { v = JSON.parse(new TextDecoder().decode(body)); } catch { /* refused below */ } if (uid !== who.uid) return fail(403, 'That is not yours.', head);
+    if (typeof v?.about !== 'string' || typeof v.doing !== 'string' || v.about.length > 300 || v.doing.length > 80) return fail(400, 'That text is too long.', head);
+    if (/https?:\/\/|www\.|discord\.gg|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i.test(v.about + '\n' + v.doing)) return fail(400, 'Links and email addresses are not allowed in your profile.', head);
+    return store.fetch(new Request(url, { method: 'POST', headers: h, body: JSON.stringify({ about: v.about, doing: v.doing }) }));
+  }
   if (what) { let name; try { name = JSON.parse(new TextDecoder().decode(body)).name; } catch { /* refused below */ } if (!who.owner) return fail(403, 'Only the owner can do that.', head); if (uid === who.uid || typeof name !== 'string' || !/^[A-Za-z0-9_]{3,16}$/.test(name)) return fail(400, 'Use 3 to 16 letters, numbers or _ for the name.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body: JSON.stringify({ name }) })); }
   const b = new Uint8Array(body); if (uid || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return fail(415, 'That is not a picture.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body }));
 }
@@ -91,11 +97,15 @@ export class Files {
   constructor(ctx, env) {
     this.env = env; this.sql = ctx.storage.sql; this.ctx = ctx;
     this.sql.exec('CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, uid TEXT, name TEXT, type TEXT, size INTEGER, at INTEGER, done INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pieces (id TEXT, n INTEGER, data BLOB, PRIMARY KEY (id, n)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS used (uid TEXT, day INTEGER, n INTEGER, bytes INTEGER, PRIMARY KEY (uid, day)) WITHOUT ROWID');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS pics (uid TEXT PRIMARY KEY, v INTEGER, data BLOB)'); this.sql.exec('CREATE TABLE IF NOT EXISTS names (uid TEXT PRIMARY KEY, name TEXT)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pics (uid TEXT PRIMARY KEY, v INTEGER, data BLOB)'); this.sql.exec('CREATE TABLE IF NOT EXISTS names (uid TEXT PRIMARY KEY, name TEXT)'); this.sql.exec('CREATE TABLE IF NOT EXISTS about (uid TEXT PRIMARY KEY, about TEXT, doing TEXT)');
   }
   drop(id) { this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pieces WHERE id = ?', id); this.sql.exec('DELETE FROM files WHERE id = ?', id); }); }
   async people(req, url) {
     const [, , uid = '', what = ''] = url.pathname.split('/'), head = cors(this.env), me = req.headers.get('x-uid'), json = (o, more) => new Response(JSON.stringify(o), { headers: { ...head, 'content-type': 'application/json', ...more } });
+    if (what === 'about') {
+      if (req.method === 'GET') return json(this.sql.exec('SELECT about, doing FROM about WHERE uid = ?', uid).toArray()[0] || { about: '', doing: '' }, { 'cache-control': 'no-store' });
+      if (req.method === 'DELETE') this.sql.exec('DELETE FROM about WHERE uid = ?', uid); else { const v = await req.json(); this.sql.exec('INSERT OR REPLACE INTO about VALUES (?, ?, ?)', uid, v.about, v.doing); } return new Response(null, { status: 204, headers: head });
+    }
     if (req.method === 'DELETE') { this.sql.exec('DELETE FROM pics WHERE uid = ?', uid); return new Response(null, { status: 204, headers: head }); }
     if (what && req.method === 'POST') {
       const { name } = await req.json(); if (this.sql.exec('SELECT uid FROM names WHERE lower(name) = ? AND uid != ?', name.toLowerCase(), uid).toArray().length) return fail(409, 'Somebody else was given that name.', head);
