@@ -4,6 +4,7 @@ import { OWNER, TAGS } from '../data/tags';
 import { accept, addFriend, checkName, closeReport, cloudOn, logIn, logOut, ownerLists, removeAccount, removeAt, resetMail, setTag, signUp, makeProfile, unban, ban, unblock, unfriend, useMe, why } from '../lib/cloud';
 import { doneList, points } from '../lib/progress';
 import { sync, useStore } from '../lib/store';
+import { Logo } from '../components/Logo';
 import { tasks } from '../lib/practice';
 import { Tag } from '../components/People';
 import { cx, Page, Section } from '../components/ui';
@@ -60,5 +61,5 @@ export function Account() {
 // What a new visitor sees first.
 export function Start({ skip }: { skip: () => void }) {
   return <div className="relative -mt-16 flex min-h-[100dvh] flex-col justify-end overflow-hidden px-5 pb-28 pt-24 md:items-center md:justify-center md:pb-10 md:text-center"><picture><source media="(min-width: 768px)" srcSet="./art/bl/02-main-wide.webp" /><img alt="" src="./art/bl/02-main-tall.webp" className="absolute inset-0 h-full w-full object-cover object-[50%_25%]" /></picture><div className="absolute inset-0 bg-gradient-to-t from-ink from-20% via-ink/75 via-55% to-ink/20" />
-    <div className="relative w-full max-w-[520px]"><h1 className="text-[40px] leading-[1.1] sm:text-[60px]">Nexus <span className="hue">Dev</span></h1><p className="mt-3 text-[18px] text-fg">Learn Luau, build Roblox games and code with friends.</p><a className="btn-p mt-7 w-full !min-h-[52px]" href="#account">Sign up</a><a className="btn-s mt-3 w-full !min-h-[52px]" href="#account-login">Log in</a><button className="btn-g mt-2 w-full" onClick={skip}>Look around first</button></div></div>;
+    <div className="relative w-full max-w-[520px]"><h1 aria-label="Nexus Dev"><Logo className="mx-auto w-[min(86vw,46dvh)] max-w-[400px]" /></h1><p className="mt-3 text-[18px] text-fg">Learn Luau, build Roblox games and code with friends.</p><a className="btn-p mt-7 w-full !min-h-[52px]" href="#account">Sign up</a><a className="btn-s mt-3 w-full !min-h-[52px]" href="#account-login">Log in</a><button className="btn-g mt-2 w-full" onClick={skip}>Look around first</button></div></div>;
 }
