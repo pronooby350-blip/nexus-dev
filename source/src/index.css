@@ -46,9 +46,9 @@ main section > div:first-child h2, main section > h2, .prose-n h2 { color: rgb(v
 .mix section:nth-of-type(7) > div:first-child h2 { color: #ff6058; } .mix section:nth-of-type(8) > div:first-child h2 { color: #a0e24c; }
 /* Text below 16px makes iPhones zoom in when you start to type. */
 .editor pre, .editor textarea { font-size: 13px; line-height: 22px; } @media (pointer: coarse) { .editor pre, .editor textarea { font-size: 16px; line-height: 26px; } }
-/* The logo: a glow that breathes, a flicker in the ink marks and a shine that crosses the letters. */
+/* The logo: a glow that breathes, a shine that crosses the letters, and a crystal that floats and grows back. */
 .logo-glow { animation: breathe 4s ease-in-out infinite; } @keyframes breathe { 0%, 100% { opacity: .65; transform: scale(1); } 50% { opacity: 1; transform: scale(1.03); } }
-.logo-marks { animation: flick 5s linear infinite; } @keyframes flick { 0%, 100% { opacity: .9; } 46% { opacity: .9; } 48% { opacity: .45; } 50% { opacity: 1; } 53% { opacity: .6; } 56% { opacity: .95; } }
 .logo-shine { overflow: hidden; -webkit-mask: url(/logo/words.webp) center / 100% 100% no-repeat; mask: url(/logo/words.webp) center / 100% 100% no-repeat; } .logo-shine > span { position: absolute; inset: -20% 40%; background: linear-gradient(90deg, transparent, rgb(255 255 255 / .55), transparent); transform: translateX(-500%) rotate(18deg); animation: shine 5.5s ease-in-out infinite; }
 @keyframes shine { 0% { transform: translateX(-500%) rotate(18deg); } 45%, 100% { transform: translateX(500%) rotate(18deg); } }
-.logo-ball { transform-origin: 49% 45%; animation: thump .5s ease-out; } @keyframes thump { 0% { transform: scale(1); } 35% { transform: scale(1.16); } 100% { transform: scale(1); } }
+.logo-float { animation: float 3.6s ease-in-out infinite; } @keyframes float { 0%, 100% { transform: translateY(-.7%); } 50% { transform: translateY(.9%); } }
+.logo-crystal { transform-origin: 49% 45%; animation: grow .9s cubic-bezier(.2, 1.4, .4, 1); } @keyframes grow { 0%, 25% { transform: scale(0) rotate(-40deg); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
