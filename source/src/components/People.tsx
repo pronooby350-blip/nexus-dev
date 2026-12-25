@@ -12,6 +12,8 @@ import { useStore } from '../lib/store';
 import { CodeView } from './Code';
 import { Editor } from './Editor';
 import { cx } from './ui';
+import { readLog } from '../lib/call';
+import { CallLine } from './Call';
 
 export function Tag({ tag, role }: { tag: string; role?: string }) { const t = TAGS.find(x => x.id === tag) || TAGS[0]; return <>{role === 'owner' && <span className="inline-flex items-center gap-1 border px-1.5 text-[13px] leading-5 text-black" style={{ background: `rgb(${OWNER.color})`, borderColor: `rgb(${OWNER.color})` }}><Crown size={12} />{OWNER.name}</span>}<span className="inline-block border px-1.5 text-[13px] leading-5" style={{ color: `rgb(${t.color})`, borderColor: `rgb(${t.color} / .7)` }}>{t.name}</span></>; }
 // Pages that need an account show this until there is one.
@@ -26,7 +28,7 @@ export function Members({ children, what }: { children: ReactNode; what: string 
 const RUDE = /\b(f+u+c+k\w*|sh[i1]t\w*|b[i1]tch\w*|c[u\*]nt\w*|n[i1]gg\w*|f[a@]gg?\w*|r[e3]tard\w*|kys|wh[o0]re\w*|porn\w*)\b/gi; export const mild = (s: string) => s.replace(RUDE, w => '*'.repeat(w.length));
 const time = (n?: number) => n ? new Date(n).toLocaleString([], Date.now() - n > 7e7 ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' } : { hour: '2-digit', minute: '2-digit' }) : '';
 // Messages in a row from one person share one picture and name. After ten quiet minutes the name and time show again.
-const follows = (a?: Message, b?: Message) => !!a && !!b && a.uid === b.uid && a.tag === b.tag && (b.at || Date.now()) - (a.at || Date.now()) < 6e5;
+const follows = (a?: Message, b?: Message) => !!a && !!b && !readLog(a.code) && !readLog(b.code) && a.uid === b.uid && a.tag === b.tag && (b.at || Date.now()) - (a.at || Date.now()) < 6e5;
 // Only the owner sees this. The person keeps the account, progress and friends.
 export async function askName(uid: string, old: string, act: (f: () => Promise<any>, done?: string) => void) { const n = await askFor(`New name for ${old}`); if (n) act(() => rename(uid, n), `${old} is now called ${n}.`); }
 export function Chat({ path, className, hint, solo, files }: { files?: boolean; path: string; className?: string; hint: string; solo?: boolean }) {
@@ -37,7 +39,7 @@ export function Chat({ path, className, hint, solo, files }: { files?: boolean; 
   const go = async () => { if (busy || empty || !f.ready) return; setBusy(true); setNote(''); near.current = true; try { await send(path, text, pack(f.sent(), code || '')); sfx('send'); f.clear(); setText(''); setCode(null); } catch (e) { setNote(why(e)); sfx('fail'); } setBusy(false); };
   const who = usePeople(), shown = list?.filter(x => !m.blocked.some(b => b.uid === x.uid)).map(x => ({ ...x, name: who(x.uid, x.name) })); const boss = m.profile?.role === 'owner';
   return <div onDragOver={e => { if (files) e.preventDefault(); }} onDrop={e => { if (take(e.dataTransfer.files)) e.preventDefault(); }} onPaste={e => { if (take(e.clipboardData.files)) e.preventDefault(); }} className={cx('flex flex-col border border-line2 bg-base', className)}><div ref={log} onScroll={e => { const t = e.currentTarget; near.current = t.scrollHeight - t.scrollTop - t.clientHeight < 80; }} tabIndex={0} aria-label="Messages" className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
-    {err ? <p className="p-3 text-dim">{err}</p> : !shown ? <p className="p-3 text-dim" role="status">Loading messages…</p> : !shown.length ? <p className="p-3 text-dim">{hint}</p> : <ul aria-live="polite">{shown.map((x, i) => { const more = follows(shown[i - 1], x), next = follows(x, shown[i + 1]);
+    {err ? <p className="p-3 text-dim">{err}</p> : !shown ? <p className="p-3 text-dim" role="status">Loading messages…</p> : !shown.length ? <p className="p-3 text-dim">{hint}</p> : <ul aria-live="polite">{shown.map((x, i) => { const log = solo && readLog(x.code); if (log) return <li key={x.id} className="mt-1 border-l-2 border-line2 px-3"><CallLine log={log} name={x.name} at={x.at} /></li>; const more = follows(shown[i - 1], x), next = follows(x, shown[i + 1]);
       const dots = <button className={cx('-mr-2 grid w-11 shrink-0 place-items-center text-mute hover:text-fg', more ? 'h-9' : '-my-2 h-11')} aria-label={`Options for the message from ${x.name}`} aria-expanded={menu === x.id} onClick={() => setMenu(menu === x.id ? '' : x.id)}><EllipsisVertical size={17} /></button>;
       const body = <>{x.text && <p className="whitespace-pre-wrap break-words">{mild(x.text)}</p>}{x.code && (() => { const y = unpack(x.code); return <>{y.files.length > 0 && <Attached files={y.files} from={x.name} />}{y.code && <CodeView title={`Script from ${x.name}`} code={y.code} />}</>; })()}</>;
       return <li key={x.id} className={cx('relative border-l-2 px-3', more ? 'pt-0.5' : 'pt-2', !more && i > 0 && 'mt-1', next ? 'pb-0.5' : 'pb-2', x.uid === m.uid ? 'border-el bg-el/[.07]' : 'border-line2')}>

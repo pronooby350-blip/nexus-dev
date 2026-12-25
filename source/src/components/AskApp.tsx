@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
-import { canApp, getApp } from '../lib/app';
+import { canApp, getApp, oldApp } from '../lib/app';
 import { sfx } from '../lib/sound';
 import { get, sync, useStore } from '../lib/store';
 import { trap, useTouring } from './Tour';
@@ -30,4 +30,4 @@ function Ask({ n, end, pick }: { n: number; end: () => void; pick: (yes: boolean
   return <div role="dialog" aria-modal="true" aria-labelledby="ask-app" onKeyDown={trap} className={cx('fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4', last ? 'bg-ink/60' : 'bg-ink/90')}><div className="w-full max-w-[480px] border-2 border-el bg-ink p-5 text-center"><h2 id="ask-app" className="text-2xl leading-snug text-el">{a.title}</h2>{a.text && <p className="mt-2 text-lg">{a.text}</p>}
     <div className="mt-5 grid gap-3">{a.say.map(([t, yes]) => <button key={t} ref={yes || last ? main : undefined} data-sfx={yes || last ? 'pass' : 'nope'} className={cx('w-full !min-h-[52px] text-lg', yes || last ? 'btn-p' : 'btn-s')} onClick={() => pick(yes)}>{t}</button>)}</div></div></div>;
 }
-export const AppBar = () => canApp ? <div className="border-b border-line bg-ink text-center"><button className="inline-flex min-h-[40px] items-center gap-2 px-4 text-[15px] text-el hover:underline" onClick={getApp}><Download size={16} />Download the desktop app</button></div> : null;
+export const AppBar = () => canApp || oldApp ? <div className="border-b border-line bg-ink text-center"><button className="inline-flex min-h-[40px] items-center gap-2 px-4 text-[15px] text-el hover:underline" onClick={getApp}><Download size={16} />{oldApp ? 'There is a new app with calls. Download it again' : 'Download the desktop app'}</button></div> : null;

@@ -1,6 +1,17 @@
-// The Windows app adds its name to the browser name. See desktop/main.js.
+// The Windows app adds its name to the browser name, and from version 1.1 it offers a few functions. See desktop/main.js and desktop/preload.js.
 const me = navigator.userAgent;
+export interface Activity { name: string; game: boolean; at: number }
+export interface Bridge {
+  version: string; canControl: boolean;
+  ring(name: string): void; ringEnd(): void;
+  control(name: string, pic: string): Promise<boolean>; input(e: unknown): void; controlEnd(): void; shareEnd(): void; shared(): Promise<'screen' | 'window' | ''>;
+  settings(): Promise<{ activity: boolean | null }>; setActivity(on: boolean): Promise<void>;
+  on(f: (e: { type: 'activity'; app: Activity | null; idle: boolean } | { type: 'control-off' }) => void): () => void;
+}
 export const inApp = /NexusDevApp\//.test(me);
+export const bridge: Bridge | undefined = inApp ? (window as any).nexusApp : undefined;
+// The first app has no calls and no activity, so it has to be installed again once.
+export const oldApp = inApp && !bridge;
 // Only a Windows computer can run the app.
 export const canApp = !inApp && /Windows NT/.test(me) && !/Xbox|Phone/.test(me);
 export const FILE = 'https://github.com/pronooby350-blip/nexus-dev/releases/latest/download/Nexus-Dev-Setup.exe';

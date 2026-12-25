@@ -52,6 +52,12 @@ Tap a name or picture to open `#player-<uid>` (`source/src/pages/Player.tsx`): p
 
 `#learn` holds the general Luau games. Their content is plain text in `source/src/learn/`: `quiz.txt`, `bugs.txt`, `order.txt`, `challenges.txt`, `builds.txt`, `cards.txt` and `sheet.txt`. The right quiz answer is never written down: it is what the code prints. Add new bugs, challenges and steps at the end, because saved progress uses their position. `node scripts/check-practice.mjs` runs everything.
 
+The app also runs beside the clock, shows friends the game or program in front (only names from the list in `desktop/windows.js` and Steam games, only after a yes), and lets a friend control the computer during a call (`desktop/main.js`: a shared whole screen, a yes in a window of the app, Ctrl+Alt+X to stop). The site reaches these through `desktop/preload.js`.
+
+## DMs and calls
+
+`source/src/pages/Dms.tsx` is the friends page, `source/src/lib/live.ts` knows who is online, and `source/src/lib/call.ts` makes the calls. The class `Live` in `setup/ai-worker.js` passes notes between friends only. Voice and screen go directly between the two devices (WebRTC, with public STUN servers). There is no relay server, so a few strict networks, such as some schools and mobile networks, cannot connect.
+
 ## Accounts, chat and the AI helper
 
 Members have a username, a coloured tag, saved progress, chat rooms, friends and scripts they write together. This needs a free Firebase project, and the shared AI needs a Cloudflare worker with an Anthropic API key. Follow [setup/README.md](setup/README.md). Until then the site works without them.

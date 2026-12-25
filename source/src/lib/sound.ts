@@ -10,7 +10,8 @@ let ctx: AudioContext | undefined, music: HTMLAudioElement | undefined, gain: Ga
 const OURS = './music.mp3'; let src = on.song ? '' : OURS;
 const context = () => { try { ctx ||= new AudioContext(); if (ctx.state !== 'running') ctx.resume().catch(() => { }); } catch { /* no sound here */ } return ctx; };
 // Someone's video or sound is playing, so the background music waits.
-const busy = () => [...document.querySelectorAll<HTMLMediaElement>('video, audio')].some(m => !m.paused && !m.muted);
+let held = false; export const holdMusic = (v: boolean) => { held = v; if (v) music?.pause(); else setTimeout(play, 600); };
+const busy = () => held || [...document.querySelectorAll<HTMLMediaElement>('video, audio')].some(m => !m.paused && !m.muted);
 function play() {
   if (busy() || !touched || !on.music || document.hidden) return; const c = context(); if (!c || !src) return; clearTimeout(stop);
   // iPhones ignore volume on an audio element, so the music gets its volume from a gain node.
@@ -33,8 +34,9 @@ const SOUNDS = { tap: .3, page: .28, close: .26, switch: .25, send: .32, receive
 const files: Partial<Record<Name, Promise<ArrayBuffer>>> = {}, ready: Partial<Record<Name, Promise<AudioBuffer>>> = {};
 const file = (n: Name) => files[n] ||= fetch(`./sfx/${n}.mp3`).then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).catch(e => { delete files[n]; throw e; });
 const sound = (n: Name, c: AudioContext) => ready[n] ||= file(n).then(b => c.decodeAudioData(b)).catch(e => { delete ready[n]; delete files[n]; throw e; });
-export function sfx(n: Name) {
-  if (!on.sfx || !touched || document.hidden) return; const c = context(); if (!c) return; const asked = Date.now();
+// A call has to be heard, also when another window is in front.
+export function sfx(n: Name, always = false) {
+  if (!touched || (!always && (!on.sfx || document.hidden))) return; const c = context(); if (!c) return; const asked = Date.now();
   // A sound that comes late is worse than none.
   sound(n, c).then(b => { if (Date.now() - asked > 600) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = SOUNDS[n]; s.connect(g).connect(c.destination); s.start(); }).catch(() => { /* never in the way of the page */ });
 }

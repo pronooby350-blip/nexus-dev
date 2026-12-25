@@ -1,0 +1,54 @@
+import { useSyncExternalStore } from 'react';
+import { BACKEND } from '../data/backend';
+import { bridge, type Activity } from './app';
+import { idToken, me, onMe } from './cloud';
+import { badName } from './names';
+// Who is online, and notes between friends that start a call. The worker in setup/ai-worker.js passes them on, to friends only.
+const BASE = (import.meta.env.VITE_AI || BACKEND.ai) + '/live', KEY = 'nexus-dev-live';
+export interface Seen { s: 'on' | 'idle'; app: Activity | null; call: boolean }
+interface State { on: boolean; who: Record<string, Seen | null>; notes: Record<string, string>; show: boolean; activity: boolean | null }
+let st: State = { on: false, who: {}, notes: {}, show: true, activity: null }; try { st.show = localStorage.getItem(KEY) !== 'hide'; } catch { /* storage is off */ }
+const subs = new Set<() => void>(), put = (o: Partial<State>) => { st = { ...st, ...o }; subs.forEach(f => f()); };
+export const useLive = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => st);
+export interface Got { uid: string; cid: string; d: any }
+const ears = new Set<(m: { t: 'from' } & Got | { t: 'gone'; to: string; id: string } | { t: 'left'; uid: string; cid: string }) => void>(); export const onSignal = (f: typeof ears extends Set<infer T> ? T : never) => { ears.add(f); };
+
+let ws: WebSocket | null = null, forUid = '', tries = 0, timer = 0, beat = 0, heard = 0, app: Activity | null = null, away = false, inCall = false, pals = '';
+const send = (o: unknown) => { if (ws?.readyState !== 1) return false; ws.send(JSON.stringify(o)); return true; };
+const tellMe = () => send({ t: 'me', show: st.show, s: away ? 'idle' : 'on', app: st.activity ? app : null, call: inCall });
+export const signal = (to: string, d: object, cid = '') => send({ t: 'to', to, cid, d });
+// A few words that go with a new friend request. The server takes them only for a request that is open.
+export async function noteTo(before: Set<string>, text: string) {
+  for (let i = 0; i < 20; i++) { const f = me().friends.find(x => x.state === 'asked' && x.mine && !before.has(x.uid)); if (f) { try { pals = list(); await post('friends'); } catch { return false; } return send({ t: 'note', to: f.uid, text }); } await new Promise(r => setTimeout(r, 200)); } return false;
+}
+export const setInCall = (v: boolean) => { inCall = v; tellMe(); };
+export function setShow(v: boolean) { put({ show: v }); try { localStorage.setItem(KEY, v ? 'show' : 'hide'); } catch { /* storage is off */ } tellMe(); }
+export async function setActivity(v: boolean) { await bridge?.setActivity(v); put({ activity: v }); tellMe(); }
+const post = async (what: string) => { const r = await fetch(`${BASE}/${what}`, { method: 'POST', headers: { authorization: 'Bearer ' + await idToken() } }); if (!r.ok) throw r.status; return r.json(); };
+const list = () => me().friends.map(f => f.uid + f.state).sort().join();
+function close() { clearTimeout(timer); clearInterval(beat); const w = ws; ws = null; if (w) { w.onclose = w.onmessage = null; w.close(); } if (st.on || Object.keys(st.who).length) put({ on: false, who: {}, notes: {} }); }
+function again() { clearTimeout(timer); timer = window.setTimeout(open, Math.min(60000, 2000 * 2 ** tries++) * (.7 + Math.random() * .6)); }
+async function open() {
+  const uid = forUid; if (!uid) return; clearTimeout(timer);
+  try {
+    pals = list(); const { ticket } = await post('ticket'); if (uid !== forUid) return; const w = new WebSocket(BASE.replace(/^http/, 'ws') + '?ticket=' + ticket); ws = w;
+    w.onopen = () => { heard = Date.now(); put({ on: true }); tellMe(); clearInterval(beat); beat = window.setInterval(() => { if (Date.now() - heard > 65000) return w.close(); w.send('ping'); }, 25000); if (list() !== pals) refresh(); };
+    w.onclose = () => { if (ws !== w) return; clearInterval(beat); ws = null; put({ on: false, who: {} }); again(); };
+    w.onmessage = e => {
+      heard = Date.now(); if (e.data === 'pong') return; tries = 0; const m = JSON.parse(e.data);
+      if (m.t === 'hi') put({ who: m.who, notes: m.notes }); else if (m.t === 'who') put({ who: { ...st.who, [m.uid]: m.v } }); else if (m.t === 'note') put({ notes: { ...st.notes, [m.uid]: m.text } }); else ears.forEach(f => f(m));
+    };
+  } catch { if (uid === forUid) again(); }
+}
+let soon = 0; function refresh() { clearTimeout(soon); soon = window.setTimeout(() => { pals = list(); post('friends').catch(() => { pals = ''; }); }, 600); }
+// A name of an app comes from the computer of a friend. A rude one is not shown.
+export const doing = (a: Activity | null | undefined) => !a || badName(a.name.replace(/\W/g, '')) ? '' : `${a.game ? 'Playing' : 'Using'} ${a.name}`;
+
+export function startLive() {
+  if (!BASE.startsWith('http')) return;
+  onMe(() => { const m = me(), want = m.profile && !m.banned ? m.uid : ''; if (want !== forUid) { close(); forUid = want; tries = 0; if (want) open(); } else if (ws?.readyState === 1 && list() !== pals) refresh(); });
+  addEventListener('online', () => { if (forUid && !ws) { tries = 0; open(); } });
+  if (bridge) { bridge.settings().then(s => { put({ activity: s.activity }); tellMe(); }); bridge.on(e => { if (e.type !== 'activity') return; if (JSON.stringify([e.app, e.idle]) === JSON.stringify([app, away])) return; app = e.app; away = e.idle; tellMe(); }); return; }
+  let used = Date.now(); for (const e of ['pointerdown', 'pointermove', 'keydown', 'scroll']) addEventListener(e, () => { used = Date.now(); if (away) { away = false; tellMe(); } }, { passive: true, capture: true });
+  setInterval(() => { if (!away && !inCall && Date.now() - used > 3e5) { away = true; tellMe(); } }, 15000);
+}
