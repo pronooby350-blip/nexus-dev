@@ -77,22 +77,25 @@ async function files(req, env, url) {
   return at(storeOf(who.uid)).fetch(new Request(url, { method: 'POST', headers: { ...h, 'x-size': String(size), 'x-store': String(storeOf(who.uid)) }, body: req.body }));
 }
 // ---- Profile pictures, and names the owner changed. One small store for the whole site. ----
+const COLORS = ['blue', 'violet', 'green', 'red', 'orange', 'yellow', 'pink', 'teal', 'lime'];
+// A JPEG or a GIF, by its first bytes.
+const typeOf = data => { const b = new Uint8Array(data, 0, Math.min(6, data.byteLength)); return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff ? 'image/jpeg' : /^GIF8[79]a$/.test(String.fromCharCode(...b)) ? 'image/gif' : ''; };
 async function people(req, env, url) {
   const head = cors(env); if (!env.FILES) return fail(503, 'Profile pictures are not switched on yet.', head);
-  const [, , uid = '', what = ''] = url.pathname.split('/'), store = env.FILES.get(env.FILES.idFromName('people')); if ((uid && !/^[\w-]{1,128}$/.test(uid)) || (what && !['name', 'about'].includes(what))) return fail(404, 'Not found', head);
+  const [, , uid = '', what = ''] = url.pathname.split('/'), store = env.FILES.get(env.FILES.idFromName('people')); if ((uid && !/^[\w-]{1,128}$/.test(uid)) || (what && !['name', 'about', 'banner'].includes(what))) return fail(404, 'Not found', head);
   if (req.method === 'GET') return store.fetch(new Request(url));
   if (req.method !== 'POST' && req.method !== 'DELETE') return fail(405, 'Not allowed', head);
   const who = await whoIs(req, env, head); if (who instanceof Response) return who; const h = { 'x-uid': who.uid };
   if (req.method === 'DELETE') { if (!uid || what === 'name' || (uid !== who.uid && !who.owner)) return fail(403, 'That is not yours.', head); return store.fetch(new Request(url, { method: 'DELETE', headers: h })); }
-  if (+(req.headers.get('content-length') || 0) > 200000) return fail(413, 'That picture is too big.', head); const body = await req.arrayBuffer(); if (body.byteLength > 200000) return fail(413, 'That picture is too big.', head);
+  const most = what === 'banner' ? 19e5 : what ? 20000 : 1e6; if (+(req.headers.get('content-length') || 0) > most) return fail(413, 'That picture is too big.', head); const body = await req.arrayBuffer(); if (body.byteLength > most) return fail(413, 'That picture is too big.', head);
   if (what === 'about') {
     let v; try { v = JSON.parse(new TextDecoder().decode(body)); } catch { /* refused below */ } if (uid !== who.uid) return fail(403, 'That is not yours.', head);
-    if (typeof v?.about !== 'string' || typeof v.doing !== 'string' || v.about.length > 300 || v.doing.length > 80) return fail(400, 'That text is too long.', head);
+    if (typeof v?.about !== 'string' || typeof v.doing !== 'string' || v.about.length > 300 || v.doing.length > 80) return fail(400, 'That text is too long.', head); const color = COLORS.includes(v.color) ? v.color : '';
     if (/https?:\/\/|www\.|discord\.gg|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i.test(v.about + '\n' + v.doing)) return fail(400, 'Links and email addresses are not allowed in your profile.', head);
-    return store.fetch(new Request(url, { method: 'POST', headers: h, body: JSON.stringify({ about: v.about, doing: v.doing }) }));
+    return store.fetch(new Request(url, { method: 'POST', headers: h, body: JSON.stringify({ about: v.about, doing: v.doing, color }) }));
   }
-  if (what) { let name; try { name = JSON.parse(new TextDecoder().decode(body)).name; } catch { /* refused below */ } if (!who.owner) return fail(403, 'Only the owner can do that.', head); if (uid === who.uid || typeof name !== 'string' || !/^[A-Za-z0-9_]{3,16}$/.test(name)) return fail(400, 'Use 3 to 16 letters, numbers or _ for the name.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body: JSON.stringify({ name }) })); }
-  const b = new Uint8Array(body); if (uid || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return fail(415, 'That is not a picture.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body }));
+  if (what === 'name') { let name; try { name = JSON.parse(new TextDecoder().decode(body)).name; } catch { /* refused below */ } if (!who.owner) return fail(403, 'Only the owner can do that.', head); if (uid === who.uid || typeof name !== 'string' || !/^[A-Za-z0-9_]{3,16}$/.test(name)) return fail(400, 'Use 3 to 16 letters, numbers or _ for the name.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body: JSON.stringify({ name }) })); }
+  if (what === 'banner' ? uid !== who.uid : uid) return fail(403, 'That is not yours.', head); const type = typeOf(body); if (!type) return fail(415, 'That is not a picture.', head); if (!what && type === 'image/jpeg' && body.byteLength > 200000) return fail(413, 'That picture is too big.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body }));
 }
 // ---- Who is online, and calls between friends ----
 // Every open page keeps one line (a WebSocket) to one small room. Only people who are friends on both sides see or reach each other.
@@ -102,20 +105,32 @@ async function live(req, env, url) {
   if (req.method === 'GET') return url.pathname === '/live' && req.headers.get('upgrade') === 'websocket' && req.headers.get('origin') === head['access-control-allow-origin'] ? room.fetch(req) : fail(404, 'Not found', head);
   if (req.method !== 'POST' || !['/live/ticket', '/live/friends'].includes(url.pathname)) return fail(404, 'Not found', head);
   const who = await whoIs(req, env, head); if (who instanceof Response) return who;
-  const r = await fetch(`${env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${env.PROJECT}/databases/(default)/documents:runQuery`, { method: 'POST', headers: { authorization: req.headers.get('authorization'), 'content-type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'friends' }], where: { fieldFilter: { field: { fieldPath: 'users' }, op: 'ARRAY_CONTAINS', value: { stringValue: who.uid } } }, limit: 500 } }) });
-  if (!r.ok) return fail(r.status === 429 ? 429 : 502, 'Your friends could not be loaded. Try again.', head);
+  // The friends and groups of this person, read with their own sign-in.
+  const mine = (from, field, more) => fetch(`${env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${env.PROJECT}/databases/(default)/documents:runQuery`, { method: 'POST', headers: { authorization: req.headers.get('authorization'), 'content-type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: from }], where: { fieldFilter: { field: { fieldPath: field }, op: 'ARRAY_CONTAINS', value: { stringValue: who.uid } } }, limit: 500, ...more } }) });
+  const [r, g] = await Promise.all([mine('friends', 'users'), mine('collab', 'members', { select: { fields: [{ fieldPath: 'members' }] } })]);
+  if (!r.ok || !g.ok) return fail(r.status === 429 || g.status === 429 ? 429 : 502, 'Your friends could not be loaded. Try again.', head);
   const pals = (await r.json()).filter(x => x.document).map(x => { const f = x.document.fields; return [f.users.arrayValue.values.map(v => v.stringValue).find(u => u !== who.uid), f.state.stringValue === 'ok' ? 'ok' : f.from.stringValue === who.uid ? 'sent' : 'got']; });
-  return json(await room.enter(who.uid, pals, url.pathname === '/live/ticket'));
+  const groups = (await g.json()).filter(x => x.document).map(x => [x.document.name.split('/').pop(), x.document.fields.members.arrayValue.values.map(v => v.stringValue).filter(u => u !== who.uid)]);
+  return json(await room.enter(who.uid, pals, groups, url.pathname === '/live/ticket'));
 }
+const ROOMS = ['general', 'help', 'football', 'showcase'].map(r => 'chat-' + r);
 const parse = (s, most) => { try { return typeof s === 'string' && s.length <= most ? JSON.parse(s) : null; } catch { return null; } };
 export class Live extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql; this.busy = new Map();
     this.sql.exec('CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, uid TEXT, at INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pals (uid TEXT, other TEXT, state TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS notes (uid TEXT, other TEXT, text TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS mates (uid TEXT, gid TEXT, other TEXT, PRIMARY KEY (uid, gid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS unread (uid TEXT, chat TEXT, n INTEGER, who TEXT, at INTEGER, PRIMARY KEY (uid, chat)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS known (uid TEXT PRIMARY KEY) WITHOUT ROWID');
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   // Both lists have to say it, so whoever ends a friendship is out of reach at once.
   friends(uid) { return this.sql.exec("SELECT a.other FROM pals a JOIN pals b ON b.uid = a.other AND b.other = a.uid WHERE a.uid = ? AND a.state = 'ok' AND b.state = 'ok'", uid).toArray().map(x => x.other); }
+  // The others in a group. Both have to be in it.
+  mates(uid, gid) { return this.sql.exec('SELECT DISTINCT a.other FROM mates a JOIN mates b ON b.uid = a.other AND b.other = a.uid AND b.gid = a.gid WHERE a.uid = ?' + (gid ? ' AND a.gid = ?' : ''), ...(gid ? [uid, gid] : [uid])).toArray().map(x => x.other); }
+  reach(uid) { return [...new Set([...this.friends(uid), ...this.mates(uid)])]; }
+  // Counts what someone has not read yet. Only the chat, the sender and a number are kept, never the words.
+  count(from, chat, to) {
+    for (const uid of to) { if (uid === from) continue; const at = Date.now(); this.sql.exec('INSERT INTO unread VALUES (?, ?, 1, ?, ?) ON CONFLICT (uid, chat) DO UPDATE SET n = min(n + 1, 99), who = excluded.who, at = excluded.at', uid, chat, from, at); this.tell(uid, { t: 'new', chat, v: { n: this.sql.exec('SELECT n FROM unread WHERE uid = ? AND chat = ?', uid, chat).one().n, who: from, at } }); }
+  }
   // A page that was closed roughly stops sending its ping.
   alive(ws) { const a = ws.deserializeAttachment(); return ws.readyState === 1 && Date.now() - Math.max(a.at, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() || 0) < 75000; }
   lines(uid) { return this.ctx.getWebSockets(uid).filter(w => this.alive(w)); }
@@ -125,9 +140,12 @@ export class Live extends DurableObject {
   }
   tell(uid, o) { const s = JSON.stringify(o); for (const w of this.lines(uid)) try { w.send(s); } catch { /* it just closed */ } }
   spread(uid, to = this.friends(uid)) { const v = this.seen(uid); for (const f of to) this.tell(f, { t: 'who', uid, v }); }
-  hello(uid) { return { t: 'hi', who: Object.fromEntries(this.friends(uid).map(f => [f, this.seen(f)])), notes: Object.fromEntries(this.sql.exec('SELECT uid, text FROM notes WHERE other = ?', uid).toArray().map(x => [x.uid, x.text])) }; }
-  enter(uid, pals, ticket) {
-    const before = this.friends(uid); this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pals WHERE uid = ?', uid); for (const [o, s] of pals) this.sql.exec('INSERT OR REPLACE INTO pals VALUES (?, ?, ?)', uid, o, s); });
+  hello(uid) { return { t: 'hi', who: Object.fromEntries(this.friends(uid).map(f => [f, this.seen(f)])), notes: Object.fromEntries(this.sql.exec('SELECT uid, text FROM notes WHERE other = ?', uid).toArray().map(x => [x.uid, x.text])), unread: Object.fromEntries(this.sql.exec('SELECT chat, n, who, at FROM unread WHERE uid = ?', uid).toArray().map(({ chat, ...v }) => [chat, v])) }; }
+  enter(uid, pals, groups, ticket) {
+    const before = this.friends(uid); this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pals WHERE uid = ?', uid); for (const [o, s] of pals) this.sql.exec('INSERT OR REPLACE INTO pals VALUES (?, ?, ?)', uid, o, s);
+      this.sql.exec('INSERT OR IGNORE INTO known VALUES (?)', uid); this.sql.exec('DELETE FROM mates WHERE uid = ?', uid); for (const [g, l] of groups) for (const o of l) this.sql.exec('INSERT OR REPLACE INTO mates VALUES (?, ?, ?)', uid, g, o); });
+    // A chat that is over has nothing left to read.
+    const has = new Set([...ROOMS, ...pals.filter(p => p[1] === 'ok').map(p => 'chat-' + [uid, p[0]].sort().join('_')), ...groups.map(g => 'group-' + g[0])]); for (const { chat } of this.sql.exec('SELECT chat FROM unread WHERE uid = ?', uid).toArray()) if (!has.has(chat)) this.sql.exec('DELETE FROM unread WHERE uid = ? AND chat = ?', uid, chat);
     // Notes belong to open requests only.
     const open = new Set(pals.filter(p => p[1] !== 'ok').map(p => p[0])); for (const n of this.sql.exec('SELECT uid, other FROM notes WHERE uid = ? OR other = ?', uid, uid).toArray()) if (!open.has(n.uid === uid ? n.other : n.uid)) this.sql.exec('DELETE FROM notes WHERE uid = ? AND other = ?', n.uid, n.other);
     const now = this.friends(uid); this.tell(uid, this.hello(uid)); this.spread(uid, now.filter(f => !before.includes(f))); for (const f of before.filter(f => !now.includes(f))) this.tell(f, { t: 'who', uid, v: null });
@@ -140,7 +158,7 @@ export class Live extends DurableObject {
     mine.send(JSON.stringify({ ...this.hello(k.uid), cid })); if (!await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(Date.now() + 60000); return new Response(null, { status: 101, webSocket: page });
   }
   webSocketMessage(ws, text) {
-    const a = ws.deserializeAttachment(), now = Date.now(), b = this.busy.get(a.cid) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = 0; b.at = now; } b.n++; this.busy.set(a.cid, b); if (b.n > 250) return ws.close(4001, 'Too much at once');
+    const a = ws.deserializeAttachment(), now = Date.now(), b = this.busy.get(a.cid) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = b.dm = b.up = 0; b.at = now; } b.n++; this.busy.set(a.cid, b); if (b.n > 250) return ws.close(4001, 'Too much at once');
     const m = parse(text, 60000); if (!m) return;
     if (m.t === 'me') {
       const was = JSON.stringify(this.seen(a.uid)), app = m.app && typeof m.app.name === 'string' ? { name: m.app.name.replace(/[\p{C}<>]/gu, '').slice(0, 40), game: !!m.app.game, at: Number.isFinite(m.app.at) ? m.app.at : now } : null;
@@ -148,13 +166,19 @@ export class Live extends DurableObject {
     } else if (m.t === 'note' && typeof m.to === 'string' && typeof m.text === 'string') {
       if (!this.sql.exec("SELECT 1 FROM pals WHERE uid = ? AND other = ? AND state = 'sent'", a.uid, m.to).toArray().length) return;
       this.sql.exec('INSERT OR REPLACE INTO notes VALUES (?, ?, ?)', a.uid, m.to, m.text.slice(0, 120)); this.tell(m.to, { t: 'note', uid: a.uid, text: m.text.slice(0, 120) });
+    } else if (m.t === 'dm' && typeof m.chat === 'string') {
+      if ((b.dm = (b.dm || 0) + 1) > 8) return; const other = m.chat.startsWith('chat-') && this.friends(a.uid).find(f => m.chat === 'chat-' + [a.uid, f].sort().join('_')); this.count(a.uid, m.chat, other ? [other] : m.chat.startsWith('group-') && m.chat.length > 6 ? this.mates(a.uid, m.chat.slice(6)) : []);
+    } else if (m.t === 'at' && ROOMS.includes(m.chat) && Array.isArray(m.to)) {
+      if ((b.up = (b.up || 0) + 1) > 4) return; this.count(a.uid, m.chat, [...new Set(m.to)].slice(0, 5).filter(u => typeof u === 'string' && this.sql.exec('SELECT 1 FROM known WHERE uid = ?', u).toArray().length));
+    } else if (m.t === 'read' && typeof m.chat === 'string') {
+      this.sql.exec('DELETE FROM unread WHERE uid = ? AND chat = ?', a.uid, m.chat); this.tell(a.uid, { t: 'read', chat: m.chat });
     } else if (m.t === 'to' && typeof m.to === 'string' && m.d && typeof m.d === 'object') {
-      if (m.to !== a.uid && !this.friends(a.uid).includes(m.to)) return ws.send(JSON.stringify({ t: 'gone', to: m.to, id: m.d.id }));
+      if (m.to !== a.uid && !this.reach(a.uid).includes(m.to)) return ws.send(JSON.stringify({ t: 'gone', to: m.to, id: m.d.id }));
       const to = this.lines(m.to).filter(w => w !== ws && (!m.cid || w.deserializeAttachment().cid === m.cid)), s = JSON.stringify({ t: 'from', uid: a.uid, cid: a.cid, d: m.d }); for (const w of to) try { w.send(s); } catch { /* it just closed */ }
       if (!to.length && m.to !== a.uid) ws.send(JSON.stringify({ t: 'gone', to: m.to, id: m.d.id }));
     }
   }
-  left(ws) { const a = ws.deserializeAttachment(); this.busy.delete(a.cid); this.spread(a.uid); for (const f of a.call ? this.friends(a.uid) : []) this.tell(f, { t: 'left', uid: a.uid, cid: a.cid }); }
+  left(ws) { const a = ws.deserializeAttachment(); this.busy.delete(a.cid); this.spread(a.uid); for (const f of a.call ? this.reach(a.uid) : []) this.tell(f, { t: 'left', uid: a.uid, cid: a.cid }); }
   webSocketClose(ws) { try { ws.close(); } catch { /* closed */ } this.left(ws); }
   webSocketError(ws) { this.left(ws); }
   async alarm() { const all = this.ctx.getWebSockets(); for (const w of all) if (!this.alive(w)) { try { w.close(4002, 'Gone quiet'); } catch { /* closed */ } this.left(w); } if (all.length) await this.ctx.storage.setAlarm(Date.now() + 60000); }
@@ -163,27 +187,27 @@ export class Files {
   constructor(ctx, env) {
     this.env = env; this.sql = ctx.storage.sql; this.ctx = ctx;
     this.sql.exec('CREATE TABLE IF NOT EXISTS files (id TEXT PRIMARY KEY, uid TEXT, name TEXT, type TEXT, size INTEGER, at INTEGER, done INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pieces (id TEXT, n INTEGER, data BLOB, PRIMARY KEY (id, n)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS used (uid TEXT, day INTEGER, n INTEGER, bytes INTEGER, PRIMARY KEY (uid, day)) WITHOUT ROWID');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS pics (uid TEXT PRIMARY KEY, v INTEGER, data BLOB)'); this.sql.exec('CREATE TABLE IF NOT EXISTS names (uid TEXT PRIMARY KEY, name TEXT)'); this.sql.exec('CREATE TABLE IF NOT EXISTS about (uid TEXT PRIMARY KEY, about TEXT, doing TEXT)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pics (uid TEXT PRIMARY KEY, v INTEGER, data BLOB)'); this.sql.exec('CREATE TABLE IF NOT EXISTS names (uid TEXT PRIMARY KEY, name TEXT)'); this.sql.exec('CREATE TABLE IF NOT EXISTS about (uid TEXT PRIMARY KEY, about TEXT, doing TEXT)'); this.sql.exec('CREATE TABLE IF NOT EXISTS banners (uid TEXT PRIMARY KEY, v INTEGER, data BLOB)'); this.sql.exec('CREATE TABLE IF NOT EXISTS colors (uid TEXT PRIMARY KEY, color TEXT)');
   }
   drop(id) { this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pieces WHERE id = ?', id); this.sql.exec('DELETE FROM files WHERE id = ?', id); }); }
   async people(req, url) {
     const [, , uid = '', what = ''] = url.pathname.split('/'), head = cors(this.env), me = req.headers.get('x-uid'), json = (o, more) => new Response(JSON.stringify(o), { headers: { ...head, 'content-type': 'application/json', ...more } });
     if (what === 'about') {
-      if (req.method === 'GET') return json(this.sql.exec('SELECT about, doing FROM about WHERE uid = ?', uid).toArray()[0] || { about: '', doing: '' }, { 'cache-control': 'no-store' });
-      if (req.method === 'DELETE') this.sql.exec('DELETE FROM about WHERE uid = ?', uid); else { const v = await req.json(); this.sql.exec('INSERT OR REPLACE INTO about VALUES (?, ?, ?)', uid, v.about, v.doing); } return new Response(null, { status: 204, headers: head });
+      if (req.method === 'GET') return json({ about: '', doing: '', ...this.sql.exec('SELECT about, doing FROM about WHERE uid = ?', uid).toArray()[0], color: this.sql.exec('SELECT color FROM colors WHERE uid = ?', uid).toArray()[0]?.color || '' }, { 'cache-control': 'no-store' });
+      if (req.method === 'DELETE') { this.sql.exec('DELETE FROM about WHERE uid = ?', uid); this.sql.exec('DELETE FROM colors WHERE uid = ?', uid); } else { const v = await req.json(); this.sql.exec('INSERT OR REPLACE INTO colors VALUES (?, ?)', uid, v.color); this.sql.exec('INSERT OR REPLACE INTO about VALUES (?, ?, ?)', uid, v.about, v.doing); } return new Response(null, { status: 204, headers: head });
     }
-    if (req.method === 'DELETE') { this.sql.exec('DELETE FROM pics WHERE uid = ?', uid); return new Response(null, { status: 204, headers: head }); }
-    if (what && req.method === 'POST') {
+    const table = what === 'banner' ? 'banners' : 'pics'; if (req.method === 'DELETE') { this.sql.exec(`DELETE FROM ${table} WHERE uid = ?`, uid); return new Response(null, { status: 204, headers: head }); }
+    if (what === 'name' && req.method === 'POST') {
       const { name } = await req.json(); if (this.sql.exec('SELECT uid FROM names WHERE lower(name) = ? AND uid != ?', name.toLowerCase(), uid).toArray().length) return fail(409, 'Somebody else was given that name.', head);
       this.sql.exec('INSERT OR REPLACE INTO names VALUES (?, ?)', uid, name); return json({ name });
     }
     if (req.method === 'POST') {
-      const v = Date.now(), day = Math.floor(v / 864e5), n = this.sql.exec('SELECT n FROM used WHERE uid = ? AND day = ?', me, day).toArray()[0]?.n || 0; if (n >= 20) return fail(429, 'You changed your picture a lot today. Try again tomorrow.', head);
-      this.sql.exec('DELETE FROM used WHERE day < ?', day); this.sql.exec('INSERT OR REPLACE INTO used VALUES (?, ?, ?, 0)', me, day, n + 1); this.sql.exec('INSERT OR REPLACE INTO pics VALUES (?, ?, ?)', me, v, await req.arrayBuffer()); return json({ v });
+      const v = Date.now(), day = Math.floor(v / 864e5), n = this.sql.exec('SELECT n FROM used WHERE uid = ? AND day = ?', me, day).toArray()[0]?.n || 0; if (n >= 30) return fail(429, 'You changed your picture a lot today. Try again tomorrow.', head);
+      this.sql.exec('DELETE FROM used WHERE day < ?', day); this.sql.exec('INSERT OR REPLACE INTO used VALUES (?, ?, ?, 0)', me, day, n + 1); this.sql.exec(`INSERT OR REPLACE INTO ${table} VALUES (?, ?, ?)`, me, v, await req.arrayBuffer()); return json({ v });
     }
-    if (!uid) return json({ pics: Object.fromEntries(this.sql.exec('SELECT uid, v FROM pics').toArray().map(x => [x.uid, x.v])), names: Object.fromEntries(this.sql.exec('SELECT uid, name FROM names').toArray().map(x => [x.uid, x.name])) }, { 'cache-control': 'no-store' });
-    const p = this.sql.exec('SELECT data FROM pics WHERE uid = ?', uid).toArray()[0]; if (!p || what) return fail(404, 'No picture', head);
-    return new Response(p.data, { headers: { ...head, 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'cross-origin', 'x-robots-tag': 'noindex' } });
+    if (!uid) return json({ banners: Object.fromEntries(this.sql.exec('SELECT uid, v FROM banners').toArray().map(x => [x.uid, x.v])), pics: Object.fromEntries(this.sql.exec('SELECT uid, v FROM pics').toArray().map(x => [x.uid, x.v])), names: Object.fromEntries(this.sql.exec('SELECT uid, name FROM names').toArray().map(x => [x.uid, x.name])) }, { 'cache-control': 'no-store' });
+    const p = this.sql.exec(`SELECT data FROM ${table} WHERE uid = ?`, uid).toArray()[0]; if (!p || what === 'name') return fail(404, 'No picture', head);
+    return new Response(p.data, { headers: { ...head, 'content-type': typeOf(p.data) || 'image/jpeg', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'cross-origin', 'x-robots-tag': 'noindex' } });
   }
   async fetch(req) {
     const url = new URL(req.url); if (/^\/people(\/|$)/.test(url.pathname)) return this.people(req, url); const id = url.pathname.slice(7), head = cors(this.env), uid = req.headers.get('x-uid');

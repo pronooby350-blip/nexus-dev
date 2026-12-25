@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Nexus Dev</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://nexu-ai.pronooby350.workers.dev; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#000;color:#fff;font:16px "Segoe UI",sans-serif;user-select:none}
+main{height:100%;border:2px solid #45dc8c;padding:16px;display:flex;flex-direction:column;align-items:center;text-align:center}.control main{border-color:#ffc53d}
+#p{display:grid;place-items:center;flex:none;width:88px;height:88px;border:2px solid #45dc8c;overflow:hidden;font-size:40px}.control #p{border-color:#ffc53d}#p img{width:100%;height:100%;object-fit:cover}
+h1{font-size:22px;line-height:1.2;margin:10px 0 2px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}p{margin:0;color:#ccc;line-height:1.35}p b{color:#fff}
+div{margin-top:auto;width:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+a{padding:11px 6px;color:#000;text-decoration:none;font-weight:600;background:#ff7a70}#yes{background:#45dc8c}.control a{background:#fff}.control #yes{background:#ffc53d}a.off{opacity:.4;pointer-events:none}a:hover{filter:brightness(1.12)}
+</style>
+<main><span id="p"></span><h1 id="n"></h1><p id="t"></p><div><a id="no" href="https://box.invalid/no"></a><a id="yes" href="https://box.invalid/yes"></a></div></main>
+<script>
+const q = new URLSearchParams(location.search), $ = i => document.getElementById(i), name = q.get('name') || 'A friend', control = q.get('kind') === 'control', where = q.get('where');
+$('n').textContent = name; $('p').textContent = name[0].toUpperCase(); if (q.get('pic')) { const i = new Image(); i.onload = () => $('p').replaceChildren(i); i.src = q.get('pic'); }
+$('t').textContent = control ? 'wants to control this computer. They can click and type everywhere on it until you stop it with Ctrl+Alt+X.' : where ? 'is calling ' + where : 'is calling you';
+$('no').textContent = control ? 'No' : 'Decline'; $('yes').textContent = control ? 'Yes' : 'Accept'; document.body.className = control ? 'control' : 'call';
+// A click that was meant for something else must not say yes.
+if (control) { $('yes').classList.add('off'); setTimeout(() => $('yes').classList.remove('off'), 1200); }
+</script></html>

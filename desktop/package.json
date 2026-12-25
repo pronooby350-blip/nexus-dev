@@ -1,7 +1,7 @@
 {
   "name": "nexus-dev-app",
   "productName": "Nexus Dev",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Nexus Dev for Windows",
   "author": "sul",
@@ -18,6 +18,8 @@
       "preload.js",
       "windows.js",
       "control.html",
+      "box.html",
+      "badge/*.png",
       "picker.html",
       "offline.html",
       "icon.png",
@@ -37,7 +39,12 @@
       "include": "installer.nsh",
       "deleteAppDataOnUninstall": true
     },
-    "npmRebuild": false
+    "npmRebuild": false,
+    "publish": {
+      "provider": "github",
+      "owner": "pronooby350-blip",
+      "repo": "nexus-dev"
+    }
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -45,6 +52,7 @@
     "playwright-core": "^1.66.1"
   },
   "dependencies": {
-    "koffi": "^3.5.1"
+    "koffi": "^3.5.1",
+    "electron-updater": "^6.6.2"
   }
 }
