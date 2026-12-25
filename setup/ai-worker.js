@@ -62,7 +62,7 @@ async function whoIs(req, env, head) {
   const [user, ban] = await Promise.all([ask('users'), ask('bans')]); await ban.body?.cancel();
   if (user.status === 401 || user.status === 403) return fail(401, 'Log in again.', head); if (ban.status === 200 && req.method !== 'DELETE') return fail(403, 'The owner has blocked your account from sharing.', head);
   if (user.status === 429 || ban.status === 429) return fail(429, 'The site reached its free limit for today. Try again tomorrow.', head); if (!user.ok || ![200, 404].includes(ban.status)) return fail(403, 'Your account cannot share files right now.', head);
-  const f = (await user.json()).fields; return { uid, owner: f.role?.stringValue === 'owner', name: f.name?.stringValue || '' };
+  const f = (await user.json()).fields; const role = f.role?.stringValue || 'member'; return { uid, role, owner: role === 'owner', staff: ['owner', 'admin', 'mod'].includes(role), name: f.name?.stringValue || '' };
 }
 const storeOf = uid => { let h = 0; for (const c of uid) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % STORES; };
 async function files(req, env, url) {
@@ -113,15 +113,17 @@ async function live(req, env, url) {
   if (!r.ok || !g.ok) return fail(r.status === 429 || g.status === 429 ? 429 : 502, 'Your friends could not be loaded. Try again.', head);
   const pals = (await r.json()).filter(x => x.document).map(x => { const f = x.document.fields; return [f.users.arrayValue.values.map(v => v.stringValue).find(u => u !== who.uid), f.state.stringValue === 'ok' ? 'ok' : f.from.stringValue === who.uid ? 'sent' : 'got']; });
   const groups = (await g.json()).filter(x => x.document).map(x => [x.document.name.split('/').pop(), x.document.fields.members.arrayValue.values.map(v => v.stringValue).filter(u => u !== who.uid)]);
-  return json(await room.enter(who.uid, pals, groups, url.pathname === '/live/ticket'));
+  return json(await room.enter(who, pals, groups, url.pathname === '/live/ticket'));
 }
-const ROOMS = ['general', 'help', 'football', 'showcase'].map(r => 'chat-' + r);
+const ROOMS = ['general', 'help', 'football', 'showcase', 'announcements', 'updates', 'bugs'].map(r => 'chat-' + r);
+// The faces for a reaction. The same list is in source/src/lib/talk.ts.
+const FACES = ['👍', '❤️', '😂', '🔥', '⚽', '🎉', '😮', '😢', '👀', '✅'];
 const parse = (s, most) => { try { return typeof s === 'string' && s.length <= most ? JSON.parse(s) : null; } catch { return null; } };
 export class Live extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql; this.busy = new Map();
     this.sql.exec('CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, uid TEXT, at INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pals (uid TEXT, other TEXT, state TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS notes (uid TEXT, other TEXT, text TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS mates (uid TEXT, gid TEXT, other TEXT, PRIMARY KEY (uid, gid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS unread (uid TEXT, chat TEXT, n INTEGER, who TEXT, at INTEGER, PRIMARY KEY (uid, chat)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS known (uid TEXT PRIMARY KEY) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS voices (id INTEGER PRIMARY KEY, json TEXT)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS mates (uid TEXT, gid TEXT, other TEXT, PRIMARY KEY (uid, gid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS unread (uid TEXT, chat TEXT, n INTEGER, who TEXT, at INTEGER, PRIMARY KEY (uid, chat)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS known (uid TEXT PRIMARY KEY) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS voices (id INTEGER PRIMARY KEY, json TEXT)'); this.sql.exec('CREATE TABLE IF NOT EXISTS roles (uid TEXT PRIMARY KEY, role TEXT) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS marks (chat TEXT, msg TEXT, uid TEXT, face TEXT, at INTEGER, PRIMARY KEY (chat, msg, uid, face)) WITHOUT ROWID'); this.called = 0;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   // Both lists have to say it, so whoever ends a friendship is out of reach at once.
@@ -141,12 +143,20 @@ export class Live extends DurableObject {
     return { s: all.some(a => a.s === 'on') ? 'on' : 'idle', app: all.find(a => a.app)?.app || null, call: all.some(a => a.call) };
   }
   tell(uid, o) { const s = JSON.stringify(o); for (const w of this.lines(uid)) try { w.send(s); } catch { /* it just closed */ } }
-  spread(uid, to = this.friends(uid)) { const v = this.seen(uid); for (const f of to) this.tell(f, { t: 'who', uid, v }); }
+  // How many members are online right now. Only the number is shown to everyone, never the names.
+  crowd() { const n = new Set(this.ctx.getWebSockets().filter(w => this.alive(w)).map(w => w.deserializeAttachment()).filter(a => a.show).map(a => a.uid)).size; if (n === this.n) return; this.n = n; this.toAll({ t: 'crowd', n }); }
+  spread(uid, to = this.friends(uid)) { this.crowd(); const v = this.seen(uid); for (const f of to) this.tell(f, { t: 'who', uid, v }); }
   // Who is in which voice room. The class Voice says it, and every open page hears it.
   inside() { return JSON.parse(this.sql.exec('SELECT json FROM voices').toArray()[0]?.json || '{}'); }
   voices(rooms) { const s = JSON.stringify(rooms); this.sql.exec('INSERT OR REPLACE INTO voices VALUES (1, ?)', s); for (const w of this.ctx.getWebSockets()) try { w.send(`{"t":"voices","rooms":${s}}`); } catch { /* it just closed */ } }
-  hello(uid) { return { t: 'hi', voices: this.inside(), who: Object.fromEntries(this.friends(uid).map(f => [f, this.seen(f)])), notes: Object.fromEntries(this.sql.exec('SELECT uid, text FROM notes WHERE other = ?', uid).toArray().map(x => [x.uid, x.text])), unread: Object.fromEntries(this.sql.exec('SELECT chat, n, who, at FROM unread WHERE uid = ?', uid).toArray().map(({ chat, ...v }) => [chat, v])) }; }
-  enter(uid, pals, groups, ticket) {
+  hello(uid) { return { t: 'hi', voices: this.inside(), crowd: this.n || 0, who: Object.fromEntries(this.friends(uid).map(f => [f, this.seen(f)])), notes: Object.fromEntries(this.sql.exec('SELECT uid, text FROM notes WHERE other = ?', uid).toArray().map(x => [x.uid, x.text])), unread: Object.fromEntries(this.sql.exec('SELECT chat, n, who, at FROM unread WHERE uid = ?', uid).toArray().map(({ chat, ...v }) => [chat, v])) }; }
+  // Who may see a chat: every member the public ones, and only its people a private one. Null means nobody.
+  sees(uid, chat) { if (ROOMS.includes(chat)) return 'all'; if (chat.startsWith('group-')) { const m = this.mates(uid, chat.slice(6)); return m.length ? m : null; } const f = chat.startsWith('chat-') && this.friends(uid).find(f => chat === 'chat-' + [uid, f].sort().join('_')); return f ? [f] : null; }
+  toAll(o, but) { const s = JSON.stringify(o); for (const w of this.ctx.getWebSockets()) if (w !== but) try { w.send(s); } catch { /* it just closed */ } }
+  role(uid) { return this.sql.exec('SELECT role FROM roles WHERE uid = ?', uid).toArray()[0]?.role || 'member'; }
+  marks(chat, msg) { return this.sql.exec('SELECT msg, face, uid FROM marks WHERE chat = ?' + (msg ? ' AND msg = ?' : ' ORDER BY at DESC LIMIT 1500'), ...(msg ? [chat, msg] : [chat])).toArray(); }
+  enter({ uid, role }, pals, groups, ticket) {
+    if (role === 'member') this.sql.exec('DELETE FROM roles WHERE uid = ?', uid); else this.sql.exec('INSERT OR REPLACE INTO roles VALUES (?, ?)', uid, role);
     const before = this.friends(uid); this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pals WHERE uid = ?', uid); for (const [o, s] of pals) this.sql.exec('INSERT OR REPLACE INTO pals VALUES (?, ?, ?)', uid, o, s);
       this.sql.exec('INSERT OR IGNORE INTO known VALUES (?)', uid); this.sql.exec('DELETE FROM mates WHERE uid = ?', uid); for (const [g, l] of groups) for (const o of l) this.sql.exec('INSERT OR REPLACE INTO mates VALUES (?, ?, ?)', uid, g, o); });
     // A chat that is over has nothing left to read.
@@ -163,7 +173,7 @@ export class Live extends DurableObject {
     mine.send(JSON.stringify({ ...this.hello(k.uid), cid })); if (!await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(Date.now() + 60000); return new Response(null, { status: 101, webSocket: page });
   }
   webSocketMessage(ws, text) {
-    const a = ws.deserializeAttachment(), now = Date.now(), b = this.busy.get(a.cid) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = b.dm = b.up = 0; b.at = now; } b.n++; this.busy.set(a.cid, b); if (b.n > 250) return ws.close(4001, 'Too much at once');
+    const a = ws.deserializeAttachment(), now = Date.now(), b = this.busy.get(a.cid) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = b.dm = b.up = b.typed = b.face = 0; b.at = now; } b.n++; this.busy.set(a.cid, b); if (b.n > 250) return ws.close(4001, 'Too much at once');
     const m = parse(text, 60000); if (!m) return;
     if (m.t === 'me') {
       const was = JSON.stringify(this.seen(a.uid)), app = m.app && typeof m.app.name === 'string' ? { name: m.app.name.replace(/[\p{C}<>]/gu, '').slice(0, 40), game: !!m.app.game, at: Number.isFinite(m.app.at) ? m.app.at : now } : null;
@@ -175,6 +185,22 @@ export class Live extends DurableObject {
       if ((b.dm = (b.dm || 0) + 1) > 8) return; const other = m.chat.startsWith('chat-') && this.friends(a.uid).find(f => m.chat === 'chat-' + [a.uid, f].sort().join('_')); this.count(a.uid, m.chat, other ? [other] : m.chat.startsWith('group-') && m.chat.length > 6 ? this.mates(a.uid, m.chat.slice(6)) : []);
     } else if (m.t === 'at' && ROOMS.includes(m.chat) && Array.isArray(m.to)) {
       if ((b.up = (b.up || 0) + 1) > 4) return; this.count(a.uid, m.chat, [...new Set(m.to)].slice(0, 5).filter(u => typeof u === 'string' && this.sql.exec('SELECT 1 FROM known WHERE uid = ?', u).toArray().length));
+    } else if (m.t === 'everyone' && ROOMS.includes(m.chat)) {
+      // Only for the owner, admins and mods, and at most once a minute.
+      if (this.role(a.uid) === 'member' || now - this.called < 60000) return; this.called = now; this.count(a.uid, m.chat, this.sql.exec('SELECT uid FROM known').toArray().map(x => x.uid));
+    } else if (m.t === 'role' && typeof m.uid === 'string' && ['member', 'mod', 'admin'].includes(m.role)) {
+      // The owner changed a role. It counts at once, also for pages that are open.
+      if (this.role(a.uid) !== 'owner' || m.uid === a.uid) return; if (m.role === 'member') this.sql.exec('DELETE FROM roles WHERE uid = ?', m.uid); else this.sql.exec('INSERT OR REPLACE INTO roles VALUES (?, ?)', m.uid, m.role);
+    } else if (m.t === 'ticket') {
+      if ((b.up = (b.up || 0) + 1) > 4) return; this.count(a.uid, 'chat-bugs', this.sql.exec("SELECT uid FROM roles WHERE role = 'owner'").toArray().map(x => x.uid));
+    } else if (m.t === 'type' && typeof m.chat === 'string') {
+      if ((b.typed = (b.typed || 0) + 1) > 6) return; const to = this.sees(a.uid, m.chat), o = { t: 'type', chat: m.chat, uid: a.uid }; if (to === 'all') this.toAll(o, ws); else for (const u of to || []) this.tell(u, o);
+    } else if (m.t === 'marks' && typeof m.chat === 'string') {
+      if (this.sees(a.uid, m.chat)) ws.send(JSON.stringify({ t: 'marks', chat: m.chat, list: this.marks(m.chat).map(x => [x.msg, x.face, x.uid]) }));
+    } else if (m.t === 'mark' && typeof m.chat === 'string' && /^\w{10,40}$/.test(m.msg) && FACES.includes(m.face)) {
+      if ((b.face = (b.face || 0) + 1) > 20) return; const to = this.sees(a.uid, m.chat); if (!to) return; const k = [m.chat, m.msg, a.uid, m.face];
+      if (m.on) this.sql.exec('INSERT OR IGNORE INTO marks VALUES (?, ?, ?, ?, ?)', ...k, now); else this.sql.exec('DELETE FROM marks WHERE chat = ? AND msg = ? AND uid = ? AND face = ?', ...k);
+      const o = { t: 'mark', chat: m.chat, msg: m.msg, list: this.marks(m.chat, m.msg).map(x => [x.msg, x.face, x.uid]) }; if (to === 'all') this.toAll(o); else for (const u of [a.uid, ...to]) this.tell(u, o);
     } else if (m.t === 'read' && typeof m.chat === 'string') {
       this.sql.exec('DELETE FROM unread WHERE uid = ? AND chat = ?', a.uid, m.chat); this.tell(a.uid, { t: 'read', chat: m.chat });
     } else if (m.t === 'to' && typeof m.to === 'string' && m.d && typeof m.d === 'object') {
@@ -197,7 +223,7 @@ async function voice(req, env, url) {
   const head = cors(env), json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...head, 'content-type': 'application/json', 'cache-control': 'no-store' } }); if (!env.VOICE) return fail(503, 'Voice rooms are not switched on yet.', head); const hall = env.VOICE.get(env.VOICE.idFromName('voice'));
   if (req.method === 'GET') return url.pathname === '/voice' && req.headers.get('upgrade') === 'websocket' && req.headers.get('origin') === head['access-control-allow-origin'] ? hall.fetch(req) : fail(404, 'Not found', head);
   const room = url.searchParams.get('room') || ''; if (req.method !== 'POST' || url.pathname !== '/voice/ticket' || !TALK.test(room)) return fail(404, 'Not found', head);
-  const who = await whoIs(req, env, head); if (who instanceof Response) return who; const r = await hall.enter(who, room); return r.no ? fail(403, r.no, head) : json(r);
+  const who = await whoIs(req, env, head); if (who instanceof Response) return who; const r = await hall.enter({ uid: who.uid, role: who.role, name: who.name }, room); return r.no ? fail(403, r.no, head) : json(r);
 }
 export class Voice extends DurableObject {
   constructor(ctx, env) {
@@ -208,15 +234,15 @@ export class Voice extends DurableObject {
   alive(ws) { const a = ws.deserializeAttachment(); return ws.readyState === 1 && !a.gone && Date.now() - Math.max(a.at, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() || 0) < 45000; }
   all(room) { return this.ctx.getWebSockets(room).filter(w => this.alive(w)); }
   full() { if (this.day !== today()) { this.day = today(); this.used = this.more = 0; this.sql.exec('DELETE FROM used'); } return this.used >= DAY; }
-  enter({ uid, owner, name }, room) {
+  enter({ uid, role, name }, room) {
     const now = Date.now(); this.sql.exec('DELETE FROM out WHERE until < ?', now); this.sql.exec('DELETE FROM tickets WHERE at < ?', now - 60000);
-    if (this.sql.exec('SELECT 1 FROM out WHERE uid = ?', uid).toArray().length) return { no: 'The owner took you out of the voice rooms. Try again in 10 minutes.' }; if (this.full()) return { no: 'The voice rooms reached their free limit for today. They open again tomorrow.' };
+    if (this.sql.exec('SELECT 1 FROM out WHERE uid = ?', uid).toArray().length) return { no: 'You were taken out of the voice rooms. Try again in 10 minutes.' }; if (this.full()) return { no: 'The voice rooms reached their free limit for today. They open again tomorrow.' };
     if (this.all(room).filter(w => w.deserializeAttachment().uid !== uid).length >= SEATS) return { no: 'This room is full. Try another one.' };
-    const id = crypto.randomUUID(); this.sql.exec('INSERT INTO tickets VALUES (?, ?, ?)', id, JSON.stringify({ uid, owner, name, room }), now); return { ticket: id };
+    const id = crypto.randomUUID(); this.sql.exec('INSERT INTO tickets VALUES (?, ?, ?)', id, JSON.stringify({ uid, role, name, room }), now); return { ticket: id };
   }
   // Tells the people in the room who is there, and every open page which rooms have someone in them.
   async share(room) {
-    if (room) { const l = this.all(room), s = JSON.stringify({ t: 'in', list: l.map(w => { const a = w.deserializeAttachment(); return { no: a.no, uid: a.uid, name: a.name, mute: a.mute }; }) }); for (const w of l) try { w.send(s); } catch { /* it just closed */ } }
+    if (room) { const l = this.all(room), s = JSON.stringify({ t: 'in', list: l.map(w => { const a = w.deserializeAttachment(); return { no: a.no, uid: a.uid, name: a.name, role: a.role, mute: a.mute }; }) }); for (const w of l) try { w.send(s); } catch { /* it just closed */ } }
     const rooms = {}; for (const w of this.all()) { const a = w.deserializeAttachment(); (rooms[a.room] ||= []).push([a.uid, a.name]); } const s = JSON.stringify(rooms); if (s === this.said) return; this.said = s; try { await this.env.LIVE.get(this.env.LIVE.idFromName('live')).voices(rooms); } catch { this.said = ''; }
   }
   async fetch(req) {
@@ -235,7 +261,8 @@ export class Voice extends DurableObject {
     }
     const m = parse(x, 400); if (!m) return;
     if (typeof m.mute === 'boolean' && m.mute !== a.mute) { ws.serializeAttachment({ ...a, mute: m.mute }); this.ctx.waitUntil(this.share(a.room)); }
-    if (a.owner && typeof m.out === 'string' && m.out !== a.uid) { this.sql.exec('INSERT OR REPLACE INTO out VALUES (?, ?)', m.out, now + 600000); for (const w of this.all()) if (w.deserializeAttachment().uid === m.out) this.drop(w, 4004); }
+    // The owner can take out anyone, admins and mods only members.
+    if (a.role !== 'member' && typeof m.out === 'string' && m.out !== a.uid && !this.all().some(w => { const o = w.deserializeAttachment(); return o.uid === m.out && o.role !== 'member' && a.role !== 'owner'; })) { this.sql.exec('INSERT OR REPLACE INTO out VALUES (?, ?)', m.out, now + 600000); for (const w of this.all()) if (w.deserializeAttachment().uid === m.out) this.drop(w, 4004); }
   }
   webSocketClose(ws) { this.drop(ws, 1000); }
   webSocketError(ws) { this.drop(ws, 1011); }

@@ -1,7 +1,7 @@
 import { usePeople } from '../lib/people';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Hash, MessageCircle, LogOut, Play, Trash2, UserPlus, Users, Volume2 } from 'lucide-react';
-import { drop, invite, newShared, removeShared, ROOMS, saveShared, useMe, watchOne, watchShared, why, type Shared } from '../lib/cloud';
+import { ArrowLeft, ChevronRight, LogOut, Play, Trash2, UserPlus, Users } from 'lucide-react';
+import { drop, invite, NEWS, newShared, removeShared, ROOMS, saveShared, useMe, watchOne, watchShared, why, type Shared } from '../lib/cloud';
 import { merge3 } from '../lib/merge';
 import { run, type Report } from '../lib/vm/run';
 import { setFocus } from '../lib/focus';
@@ -10,19 +10,21 @@ import { Editor } from '../components/Editor';
 import { Output } from '../components/TaskBox';
 import { CopyButton, cx, Page, Section } from '../components/ui';
 import { FriendChat } from './Private';
-import { useInside, VoicePanel, VoiceRooms } from '../components/Voice';
+import { Bugs, Channels, NewRules, POSTS, useSawUpdates } from '../components/Channels';
+import { useLive } from '../lib/live';
+import { VoicePanel, VoiceRooms } from '../components/Voice';
 import { useVoice } from '../lib/voice';
 import { isGroup } from '../lib/groups';
-import { Count, isPrivate, useTotal, useUnread } from '../components/Status';
 
-const RoomCount = ({ id }: { id: string }) => { const n = useInside(id); return <>{n > 0 && <span className="flex items-center gap-1 text-sm text-ok"><Volume2 size={16} /><span aria-hidden>{n}</span><span className="sr-only">{n} in voice rooms</span></span>}<Count n={useUnread('chat-' + id)} /></>; };
-export function ChatPage({ id }: { id: string }) { return <Page className="!max-w-[1100px]">{id ? null : <><h1 className="mt-4 text-[32px] font-semibold leading-tight">Chat</h1><p className="mt-1 text-dim">Talk with other Roblox coders, or with your friends.</p></>}<Members what="Chatting"><Rooms id={id} /></Members></Page>; }
+export function ChatPage({ id }: { id: string }) { return <Page className={id ? '!max-w-[1400px]' : '!max-w-[1100px]'}>{id ? null : <><h1 className="mt-4 text-[32px] font-semibold leading-tight">Chat</h1><p className="mt-1 text-dim">Talk with other Roblox coders, or with your friends.</p></>}<Members what="Chatting"><Rooms id={id} /></Members></Page>; }
 function Rooms({ id }: { id: string }) {
-  const m = useMe(), here = useVoice()?.room.chat === 'chat-' + id, dms = useTotal(isPrivate), room = ROOMS.find(r => r.id === id), f = m.friends.find(x => x.id === id && x.state === 'ok'), asks = m.friends.filter(x => x.state === 'asked' && !x.mine).length;
+  const m = useMe(), { crowd } = useLive(), here = useVoice()?.room.chat === 'chat-' + id, talk = ROOMS.find(r => r.id === id), news = NEWS.find(r => r.id === id), room = talk || news, f = m.friends.find(x => x.id === id && x.state === 'ok'); useSawUpdates(id === 'updates');
+  const online = crowd > 0 && <p className="flex shrink-0 items-center gap-2 text-sm text-dim"><span aria-hidden className="h-2.5 w-2.5 bg-ok" />{crowd} online</p>;
   if (f) return <FriendChat key={id} f={f} />;
-  if (id) return <div className={cx('flex flex-col', !here && 'h-[calc(100dvh-64px-72px-env(safe-area-inset-bottom)-24px)] min-h-[520px] md:h-[calc(100dvh-110px)]')}><div className="flex items-center gap-2 py-2"><a href="#chat" className="btn-g -ml-3 w-11 !px-0" aria-label="All chats"><ArrowLeft size={20} /></a><h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{room?.name || 'Chat'}</h1></div>{room ? <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:gap-4"><VoiceRooms key={'v' + id} chat={id} /><div className="flex min-h-0 min-w-0 flex-1 flex-col"><VoicePanel chat={'chat-' + id} /><Chat key={id} chat={'chat-' + id} files={id === 'showcase'} className={here ? 'h-[56dvh] min-h-[320px]' : 'min-h-0 flex-1'} path={`rooms/${id}/messages`} hint={`Nobody has written here yet. ${room.text}`} /></div></div> : <p className="text-dim">You are not friends with this person, so there is no chat.</p>}</div>;
-  return <><div className="card mt-6 divide-y divide-line"><a href="#dms" className="flex min-h-[68px] items-center gap-3 px-4 py-2 transition hover:bg-white/[.05]"><MessageCircle size={20} className="text-el" /><span className="min-w-0 flex-1"><span className="block text-[17px]">DMs</span><span className="text-sm text-dim">Your friends and groups: chat, call and share your screen.</span></span><Count n={dms} />{asks > 0 && <span className="bg-bad px-1.5 text-sm text-black">{asks} request{asks > 1 && 's'}</span>}<ChevronRight size={17} className="text-mute" /></a>{ROOMS.map(r => <a key={r.id} href={'#chat-' + r.id} className="flex min-h-[68px] items-center gap-3 px-4 py-2 transition hover:bg-white/[.05]"><Hash size={20} className="text-el" /><span className="min-w-0 flex-1"><span className="block text-[17px]">{r.name}</span><span className="text-sm text-dim">{r.text}</span></span><RoomCount id={r.id} /><ChevronRight size={17} className="text-mute" /></a>)}</div>
-    <Section title="Code together" sub="Open one script with up to four friends and write it at the same time."><a href="#team" className="btn-p"><Users size={18} />Shared scripts</a></Section></>;
+  if (id) return <div className={cx('flex flex-col', !here && 'h-[calc(100dvh-64px-72px-env(safe-area-inset-bottom)-24px)] min-h-[520px] md:h-[calc(100dvh-110px)]')}><div className="flex items-center gap-2 py-2"><a href="#chat" className="btn-g -ml-3 w-11 !px-0" aria-label="All chats"><ArrowLeft size={20} /></a><h1 className="shrink-0 truncate text-xl font-semibold">{room?.name || 'Chat'}</h1><p className="hidden min-w-0 flex-1 truncate border-l border-line2 pl-3 text-dim md:block">{room?.text}</p><span className="flex-1 md:hidden" />{online}</div>
+    {room ? <div className="flex min-h-0 flex-1 flex-col lg:flex-row lg:gap-4"><div className="shrink-0 lg:w-[272px] lg:space-y-3 lg:overflow-y-auto"><div className="hidden lg:block"><Channels small at={id} /></div>{talk && <VoiceRooms key={'v' + id} chat={id} />}</div><div className="flex min-h-0 min-w-0 flex-1 flex-col">{talk && <VoicePanel chat={'chat-' + id} />}
+      <Chat key={id} chat={'chat-' + id} files={id === 'showcase' || !!news} news={!!news} posts={id === 'updates' ? POSTS : undefined} top={id === 'bugs' ? <Bugs /> : undefined} className={here ? 'h-[56dvh] min-h-[320px]' : 'min-h-0 flex-1'} path={`rooms/${id}/messages`} hint={`Nobody has written here yet. ${id === 'bugs' ? '' : room.text}`} /></div></div> : <p className="text-dim">You are not friends with this person, so there is no chat.</p>}</div>;
+  return <><div className="-mb-3 mt-3">{online}</div><NewRules /><Channels /><Section title="Code together" sub="Open one script with up to four friends and write it at the same time."><a href="#team" className="btn-p"><Users size={18} />Shared scripts</a></Section></>;
 }
 export function Team({ id }: { id: string }) { return <Page className="!max-w-[1100px]">{!id && <><h1 className="mt-4 text-[32px] font-semibold leading-tight">Code together</h1><p className="mt-1 text-dim">Make a script, add friends and write it at the same time.</p></>}<Members what="Coding together">{id ? <Together id={id} /> : <Scripts />}</Members></Page>; }
 function Scripts() {

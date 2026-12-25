@@ -27,6 +27,6 @@ export function pop(head: string, text: string, chat: string) {
 }
 export function startBadge() {
   onLive(show); onMe(show); show();
-  onNew((chat, v) => { if (off().has(v.who) || (looking() && location.hash === '#' + chat)) return; sfx('receive', !looking()); const g = groups().find(x => 'group-' + x.id === chat); pop(writer(v.who), isRoom(chat) ? 'mentioned you in the chat' : g ? `wrote in ${g.title}` : 'sent you a message', chat); });
+  onNew((chat, v) => { if (off().has(v.who) || (looking() && location.hash === '#' + chat)) return; sfx('receive', !looking()); const g = groups().find(x => 'group-' + x.id === chat); pop(writer(v.who), chat === 'chat-announcements' ? 'wrote an announcement' : chat === 'chat-bugs' && me().profile?.role === 'owner' ? 'opened a bug report ticket' : isRoom(chat) ? 'mentioned you in the chat' : g ? `wrote in ${g.title}` : 'sent you a message', chat); });
   bridge?.on(e => { if (e.type === 'open' && /^(chat|group)-[\w-]+$/.test(e.chat)) location.hash = e.chat; });
 }

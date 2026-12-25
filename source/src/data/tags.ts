@@ -5,3 +5,4 @@ export const TAGS = [
   { id: 'advanced', name: 'Advanced coder', color: '255 150 50', text: 'I build full games and care about security and speed.' },
 ] as const;
 export const OWNER = { name: 'Owner', color: '255 212 64' };
+export const TEAM: Record<string, { name: string; color: string }> = { owner: OWNER, admin: { name: 'Admin', color: '255 122 110' }, mod: { name: 'Mod', color: '90 220 235' } };

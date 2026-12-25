@@ -59,7 +59,7 @@ export function Friends() {
     {sent.length > 0 && <p className="mt-3 text-dim">Waiting for: {sent.map((f, i) => <span key={f.id}>{i > 0 && ', '}{f.name} <button className="min-h-[44px] underline" onClick={() => act(() => unfriend(f))}>cancel</button></span>)}</p>}</>;
 }
 // In a report, the files line comes after the text of the message.
-const filesIn = (t: string) => { const i = t.indexOf('--[[nexus-files '); return i < 0 ? { text: t, files: [] } : { text: t.slice(0, i), ...unpack(t.slice(i)) }; };
+const filesIn = (s: string) => { const t = s.replace(/^--\[\[nexus-reply .*\n?/m, ''), i = t.indexOf('--[[nexus-files '); return i < 0 ? { text: t, files: [] } : { text: t.slice(0, i), ...unpack(t.slice(i)) }; };
 function Reported({ r }: { r: any }) { const [show, set] = useState(false), x: any = filesIn(r.text); return <><p className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap break-words text-dim">{x.text}{x.code && '\n' + x.code}</p>{x.files.length > 0 && (show ? <Attached files={x.files} from={r.name} /> : <button className="btn-s mt-2 text-sm" onClick={() => set(true)}>Show the {x.files.length === 1 ? 'file' : x.files.length + ' files'}</button>)}</>; }
 function OwnerTools() {
   const who = usePeople();

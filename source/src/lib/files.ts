@@ -11,7 +11,14 @@ export const urlOf = (id: string, dl = false) => BASE + id + (dl ? '?dl=1' : '')
 // A message has a text and a script. The files are one line in front of the script, so the database rules stay as they are.
 const MARK = '--[[nexus-files ';
 export const pack = (files: Sent[], code: string) => files.length ? MARK + JSON.stringify(files.map(f => [f.id, f.name, f.size])) + ']]' + (code ? '\n' + code : '') : code;
-export function unpack(code: string): { files: Sent[]; code: string } {
+// A message that answers another one starts with this line.
+const ANSWER = '--[[nexus-reply '; export interface Reply { id: string; name: string; text: string }
+export const answerTo = (r: Reply | null, code: string) => r ? ANSWER + JSON.stringify([r.id, r.name, r.text.replace(/\s+/g, ' ').slice(0, 90)]).replace(/\]/g, '\\u005d').replace(/\\u005d$/, ']') + ']]' + (code ? '\n' + code : '') : code;
+export function unpack(code: string): { files: Sent[]; code: string; reply?: Reply } {
+  if (code.startsWith(ANSWER)) { const i = code.indexOf('\n'), top = i < 0 ? code : code.slice(0, i), rest = unpackFiles(i < 0 ? '' : code.slice(i + 1)); try { const [id, name, text] = JSON.parse(top.slice(ANSWER.length, -2)); if ([id, name, text].every(x => typeof x === 'string')) return { ...rest, reply: { id, name: name.slice(0, 16), text: text.slice(0, 90) } }; } catch { /* not a line of this site */ } return rest; }
+  return unpackFiles(code);
+}
+function unpackFiles(code: string): { files: Sent[]; code: string } {
   if (!code.startsWith(MARK)) return { files: [], code }; const end = code.indexOf('\n'), line = end < 0 ? code : code.slice(0, end), rest = end < 0 ? '' : code.slice(end + 1);
   // Someone could write this line by hand, so only ids and names of the right shape count.
   try { const a = JSON.parse(line.slice(MARK.length, -2)); return { files: a.filter((x: any) => Array.isArray(x) && /^[0-3][0-9a-f]{32}$/.test(x[0]) && typeof x[1] === 'string' && kindOf(x[1])).slice(0, MOST).map((x: any) => ({ id: x[0], name: x[1].slice(0, 80), size: +x[2] || 0 })), code: rest }; } catch { return { files: [], code }; }

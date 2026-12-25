@@ -13,7 +13,9 @@ const config = EMU ? { apiKey: 'demo', authDomain: 'localhost', projectId: 'demo
 export const cloudOn = !!config;
 // The whole site needs an account. Only the test build (VITE_OPEN=1) opens the pages without one.
 export const gated = cloudOn && import.meta.env.VITE_OPEN !== '1';
-export interface Profile { name: string; tag: string; role: 'member' | 'owner' }
+export interface Profile { name: string; tag: string; role: Role }
+// The owner makes someone an admin or a mod. The rules of the database decide what each of them may do.
+export type Role = 'member' | 'mod' | 'admin' | 'owner'; export const inTeam = (r?: string) => r === 'owner' || r === 'admin' || r === 'mod';
 export interface Friend { id: string; uid: string; name: string; state: 'ok' | 'asked'; mine: boolean }
 export interface Message { id: string; path: string; uid: string; name: string; tag: string; role: string; text: string; code: string; at?: number }
 export interface Shared { id: string; title: string; owner: string; members: string[]; names: Record<string, string>; code: string; by: string; rev: number; at?: number }
@@ -39,6 +41,8 @@ async function enter() {
   attachCloud(id, { read: async () => { const d = await getDoc(ref); return d.exists() ? d.data().json : null; }, write: json => setDoc(ref, { json, at: serverTimestamp() }) });
   stops.push(onSnapshot(query(collection(db, 'friends'), where('users', 'array-contains', id)), s => put({ friends: s.docs.map(d => { const f = d.data(), o = f.users.find((x: string) => x !== id); return { id: d.id, uid: o, name: f.names[o], state: f.state, mine: f.from === id }; }).sort((a, b) => a.name.localeCompare(b.name)) }), () => { }));
   stops.push(onSnapshot(collection(db, 'blocks', id, 'people'), s => put({ blocked: s.docs.map(d => ({ uid: d.id, name: d.data().name })) }), () => { }));
+  // A new role counts at once.
+  stops.push(onSnapshot(doc(db, 'users', id), s => { if (st.uid === id && s.exists() && st.profile) put({ profile: s.data() as Profile }); }, () => { }));
   stops.push(() => unwatch()); watchBan();
 }
 // Asks again on every chat page and after a refused message, because a page that stays open can miss the news. The rules refuse a banned account either way.
@@ -52,7 +56,7 @@ export const why = (e: any) => e instanceof Oops ? e.message : SAY[e?.code] || '
 const NAME = /^[A-Za-z0-9_]{3,16}$/;
 export async function checkName(name: string) {
   if (!NAME.test(name)) throw new Oops('Use 3 to 16 letters, numbers or _ for the username.');
-  if (name.toLowerCase() !== 'sul' && /sul_|_sul|owner|admin|moderator|nexus_?dev|roblox/i.test(name)) throw new Oops('That username is reserved. Choose another.');
+  if (name.toLowerCase() !== 'sul' && /sul_|_sul|owner|admin|moderator|everyone|nexus_?dev|roblox/i.test(name)) throw new Oops('That username is reserved. Choose another.');
   if (badName(name)) throw new Oops('That username is not allowed here. Choose a friendly one.');
   if (reserved(name) || (await getDoc(doc(db, 'names', name.toLowerCase()))).exists()) throw new Oops('That username is taken. Choose another.');
 }
@@ -110,7 +114,7 @@ export const idToken = () => user?.getIdToken();
 export async function removeAccount(pass: string, first: () => Promise<void>) {
   const u = user!, id = u.uid; await checkPass(pass); await first();
   const own = async (path: string) => { const s = await getDocs(query(collection(db, path), where('uid', '==', id), limit(400))); await Promise.all(s.docs.map(d => deleteDoc(d.ref))); };
-  for (const r of ROOMS) await own(`rooms/${r.id}/messages`).catch(() => { });
+  for (const r of [...ROOMS, ...NEWS]) await own(`rooms/${r.id}/messages`).catch(() => { });
   for (const f of st.friends) { if (f.state === 'ok') await own(`friends/${f.id}/messages`).catch(() => { }); await deleteDoc(doc(db, 'friends', f.id)); }
   for (const s of (await getDocs(query(collection(db, 'collab'), where('members', 'array-contains', id)))).docs) await (s.data().owner === id ? deleteDoc(s.ref) : drop({ id: s.id, ...s.data() } as Shared, id));
   for (const b of st.blocked) await unblock(b.uid);
@@ -120,20 +124,37 @@ export async function removeAccount(pass: string, first: () => Promise<void>) {
 }
 
 export const ROOMS = [{ id: 'general', name: 'General', text: 'Say hello and talk about making games.', voice: ['The Locker Room', 'Halftime Talk', 'Late Night Coding'] }, { id: 'help', name: 'Help me', text: 'Stuck on a script? Ask here.', voice: ['Help Desk', 'Bug Hunt', 'Study Hall'] }, { id: 'football', name: 'Football games', text: 'Balls, skills, goalkeepers and matches.', voice: ['Penalty Box', 'Training Ground', 'Match Day'] }, { id: 'showcase', name: 'Showcase', text: 'Show what you built, with pictures, videos and sounds.', voice: ['Center Stage', 'Show and Tell', 'Feedback Corner'] }];
+// Everyone can read these. Only the owner, admins and mods write there.
+export const NEWS = [{ id: 'announcements', name: 'Announcements', text: 'News from the team.' }, { id: 'updates', name: 'Update log', text: 'What is new on the site and in the app.' }, { id: 'bugs', name: 'Bug reports', text: 'Something is broken? Open a ticket.' }];
 const msg = (d: any): Message => { const v = d.data({ serverTimestamps: 'estimate' }); return { ...v, id: d.id, path: d.ref.path, at: v.at?.toMillis?.() }; };
 export const watchChat = (path: string, on: (m: Message[]) => void, no: (e: any) => void) => onSnapshot(query(collection(db, path), orderBy('at', 'desc'), limit(60)), s => on(s.docs.map(msg).reverse()), no);
 let last = 0;
-export function safeText(text: string, where: string) {
+// Links may be sent in private chats only. They are taken out before the look for phone numbers, because many links have long numbers.
+export const LINK = /https?:\/\/[^\s<>"']+/gi;
+export function safeText(text: string, where: string, links = false) {
+  if (links) { text = text.replace(LINK, ' '); if (/[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i.test(text)) throw new Oops(`Never share an email address in ${where}.`); } else
   if (/https?:\/\/|www\.|discord\.gg|[a-z0-9._-]+@[a-z0-9-]+\.[a-z]/i.test(text)) throw new Oops(`Links and email addresses are not allowed in ${where}.`);
   if (/(?:\+?\d[\s().-]?){9,}/.test(text)) throw new Oops(`That looks like a phone number. Never share it in ${where}.`);
 }
 export async function send(path: string, text: string, code = '') {
   text = text.trim(); code = code.trimEnd(); if (!text && !code) return;
-  safeText(text, 'the chat');
+  const open = ROOMS.some(r => path === `rooms/${r.id}/messages`), linked = !open && /https?:\/\/|www\.|discord\.gg/i.test(text); safeText(text, 'the chat', !open); if (open && /@everyone/i.test(text) && !inTeam(st.profile?.role)) throw new Oops('Only the owner, admins and mods can use @everyone.');
   if (Date.now() - last < 2200) throw new Oops('Slow down a little. Wait two seconds between messages.');
   const p = st.profile!, b = writeBatch(db); b.set(doc(db, 'pace', st.uid), { at: serverTimestamp() }); b.set(doc(collection(db, path)), { uid: st.uid, name: p.name, tag: p.tag, role: p.role, text, code, at: serverTimestamp() });
-  try { await b.commit(); } catch (e: any) { if (e?.code === 'permission-denied') watchBan(); throw e; } last = Date.now();
+  try { await b.commit(); } catch (e: any) { if (e?.code !== 'permission-denied') throw e; watchBan(); throw linked ? new Oops('Links are not switched on yet. The owner has to publish the new database rules first.') : e; } last = Date.now();
 }
+// ---- Bug reports. Anyone can send one, only the owner can read them. ----
+export interface Ticket { id: string; uid: string; name: string; title: string; text: string; how: string; when: 'always' | 'sometimes' | 'random'; files: string; device: string; state: 'open' | 'done'; at?: number }
+export async function sendTicket(t: Pick<Ticket, 'title' | 'text' | 'how' | 'when' | 'files'>) {
+  if (Date.now() - last < 2200) throw new Oops('Wait two seconds and press the button again.'); const b = writeBatch(db); b.set(doc(db, 'pace', st.uid), { at: serverTimestamp() }); b.set(doc(collection(db, 'tickets')), { ...t, uid: st.uid, name: st.profile!.name, device: `${inApp ? 'Windows app' : 'Browser'}, ${innerWidth} × ${innerHeight}, ${navigator.userAgent}`.slice(0, 200), state: 'open', at: serverTimestamp() });
+  try { await b.commit(); } catch (e: any) { if (e?.code !== 'permission-denied') throw e; watchBan(); throw new Oops('Tickets are not switched on yet. The owner has to publish the new database rules first.'); } last = Date.now();
+}
+export const watchTickets = (on: (l: Ticket[]) => void, no: (e: any) => void) => onSnapshot(query(collection(db, 'tickets'), orderBy('at', 'desc'), limit(100)), s => on(s.docs.map(d => { const v = d.data({ serverTimestamps: 'estimate' }) as any; return { ...v, id: d.id, at: v.at?.toMillis?.() }; })), no);
+export const closeTicket = (id: string, state: Ticket['state']) => updateDoc(doc(db, 'tickets', id), { state }), dropTicket = (id: string) => deleteDoc(doc(db, 'tickets', id));
+export const setRole = (uid: string, role: Role) => updateDoc(doc(db, 'users', uid), { role });
+export const isBanned = async (uid: string) => (await getDoc(doc(db, 'bans', uid))).exists();
+// Whether the owner has published the newest rules. Older ones refuse this page.
+export const freshRules = () => getDoc(doc(db, 'version', '3')).then(() => true, (e: any) => e?.code !== 'permission-denied');
 export const unsend = (m: Message) => deleteDoc(doc(db, m.path));
 export const report = (m: Message) => setDoc(doc(db, 'reports', `${st.uid}_${m.id}`), { by: st.uid, who: m.uid, name: m.name, text: (m.text + (m.code ? '\n' + m.code : '')).slice(0, 7100), where: m.path, at: serverTimestamp() }).catch(e => { if (e?.code !== 'permission-denied') throw e; });
 export interface Player extends Profile { joined?: number }

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { BACKEND } from '../data/backend';
 import { audio, lend, listen, listenMic, say, useCall, volumeOf } from './call';
-import { idToken, me, onMe, Oops, ROOMS } from './cloud';
+import { idToken, me, onMe, Oops, ROOMS, type Role } from './cloud';
 import { setInCall } from './live';
 import { nameOf } from './people';
 import { holdMusic, sfx } from './sound';
@@ -9,8 +9,8 @@ import { holdMusic, sfx } from './sound';
 const BASE = (import.meta.env.VITE_AI || BACKEND.ai) + '/voice', SIZE = 1440; export const SEATS = 25;
 export interface Room { id: string; name: string; chat: string }
 export const roomsOf = (chat: string): Room[] => ROOMS.find(r => r.id === chat)?.voice.map((name, i) => ({ id: `${chat}-${i + 1}`, name, chat: 'chat-' + chat })) || [];
-export interface Talker { no: number; uid: string; name: string; mute: boolean; talking: boolean }
-export interface Voice { room: Room; step: 'joining' | 'on' | 'lost'; mute: boolean; talking: boolean; quiet: boolean; owner: boolean; people: Talker[] }
+export interface Talker { role?: string; no: number; uid: string; name: string; mute: boolean; talking: boolean }
+export interface Voice { room: Room; step: 'joining' | 'on' | 'lost'; mute: boolean; talking: boolean; quiet: boolean; team: Role; people: Talker[] }
 let v: Voice | null = null; const subs = new Set<() => void>(), set = (o: Partial<Voice>) => { if (v) { v = { ...v, ...o }; subs.forEach(f => f()); } };
 export const useVoice = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => v);
 
@@ -48,7 +48,7 @@ function seat(list: Omit<Talker, 'talking'>[]) {
 }
 
 // ---- Join and leave ----
-const WHY: Record<number, string> = { 4001: 'The voice room closed your connection. Join again.', 4003: 'You joined a voice room on another page or device.', 4004: 'The owner took you out of the voice room.', 4005: 'The voice rooms reached their free limit for today. They open again tomorrow.' };
+const WHY: Record<number, string> = { 4001: 'The voice room closed your connection. Join again.', 4003: 'You joined a voice room on another page or device.', 4004: 'You were taken out of the voice room.', 4005: 'The voice rooms reached their free limit for today. They open again tomorrow.' };
 async function dial(n: number) {
   const r = await fetch(`${BASE}/ticket?room=${v!.room.id}`, { method: 'POST', headers: { authorization: 'Bearer ' + await idToken() } }).catch(() => { throw new Oops('No connection to the voice rooms. Try again in a moment.'); }), j = await r.json().catch(() => null); if (n !== turn) return;
   if (!r.ok || !j?.ticket) { const e = new Oops(j?.error?.message || 'The voice room did not open. Try again.'); if (r.status === 403) (e as any).final = true; throw e; }
@@ -63,7 +63,7 @@ function lost() { if (!v) return; if (tries >= 6) return leaveRoom('The connecti
 let busy = false;
 export async function joinRoom(room: Room, inCall: boolean) {
   if (v?.room.id === room.id || busy) return; if (inCall) throw new Oops('You are in a call. Leave it first.'); if (!window.AudioWorkletNode) throw new Oops('This browser is too old for voice rooms. Update it and try again.'); if (v) leaveRoom();
-  say(''); const n = ++turn; tries = 0; v = { room, step: 'joining', mute: false, talking: false, quiet: false, owner: me().profile?.role === 'owner', people: [] }; set({}); holdMusic(true);
+  say(''); const n = ++turn; tries = 0; v = { room, step: 'joining', mute: false, talking: false, quiet: false, team: me().profile?.role || 'member', people: [] }; set({}); holdMusic(true);
   // An iPhone lets sound start only right after a tap, so this comes before anything that takes time.
   const c = ctx = new AudioContext({ latencyHint: 'interactive' }); c.resume().catch(() => { });
   lend({ mic: swap, out: sink, level: () => Math.min(1, Math.sqrt(loud) * 1.2), leave: () => leaveRoom() });

@@ -9,8 +9,8 @@ const BASE = (import.meta.env.VITE_AI || BACKEND.ai) + '/live', KEY = 'nexus-dev
 export interface Seen { s: 'on' | 'idle'; app: Activity | null; call: boolean }
 // What someone has not read yet, by the address of the chat: how many, and who wrote last.
 export interface Unread { n: number; who: string; at: number }
-interface State { unread: Record<string, Unread>; mine: Seen | null;  on: boolean; who: Record<string, Seen | null>; notes: Record<string, string>; show: boolean; activity: boolean | null; voices: Record<string, [string, string][]> }
-let st: State = { unread: {}, mine: null, on: false, who: {}, notes: {}, show: true, activity: null, voices: {} }; try { st.show = localStorage.getItem(KEY) !== 'hide'; } catch { /* storage is off */ }
+interface State { unread: Record<string, Unread>; mine: Seen | null;  on: boolean; who: Record<string, Seen | null>; notes: Record<string, string>; show: boolean; activity: boolean | null; voices: Record<string, [string, string][]>; crowd: number }
+let st: State = { unread: {}, mine: null, on: false, who: {}, notes: {}, show: true, activity: null, voices: {}, crowd: 0 }; try { st.show = localStorage.getItem(KEY) !== 'hide'; } catch { /* storage is off */ }
 const subs = new Set<() => void>(), put = (o: Partial<State>) => { st = { ...st, ...o }; subs.forEach(f => f()); };
 export const useLive = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => st);
 export interface Got { uid: string; cid: string; d: any }
@@ -24,6 +24,10 @@ export const live = () => st, onLive = (f: () => void) => { subs.add(f); };
 export const said = (chat: string, named: string[] = []) => /^chat-[a-z]+$/.test(chat) ? !!named.length && send({ t: 'at', chat, to: named }) : send({ t: 'dm', chat });
 export function read(chat: string) { if (!st.unread[chat]) return; const unread = { ...st.unread }; delete unread[chat]; put({ unread }); send({ t: 'read', chat }); }
 const news = new Set<(chat: string, v: Unread) => void>(); export const onNew = (f: (chat: string, v: Unread) => void) => { news.add(f); };
+// Reactions and typing, for talk.ts.
+const talk = new Set<(m: any) => void>(); export const onTalk = (f: (m: any) => void) => { talk.add(f); }, tellLive = (o: object) => send(o);
+// Everyone gets a red number. The server takes it only from the owner, admins and mods. A bug report shows one to the owner.
+export const callAll = (chat: string) => send({ t: 'everyone', chat }), toldOwner = () => send({ t: 'ticket' }), tellRole = (uid: string, role: string) => send({ t: 'role', uid, role });
 export const signal = (to: string, d: object, cid = '') => send({ t: 'to', to, cid, d });
 // A few words that go with a new friend request. The server takes them only for a request that is open.
 export async function noteTo(before: Set<string>, text: string) {
@@ -33,8 +37,8 @@ export const setInCall = (v: boolean) => { inCall = v; tellMe(); };
 export function setShow(v: boolean) { put({ show: v }); try { localStorage.setItem(KEY, v ? 'show' : 'hide'); } catch { /* storage is off */ } tellMe(); }
 export async function setActivity(v: boolean) { await bridge?.setActivity(v); put({ activity: v }); tellMe(); }
 const post = async (what: string) => { const r = await fetch(`${BASE}/${what}`, { method: 'POST', headers: { authorization: 'Bearer ' + await idToken() } }); if (!r.ok) throw r.status; return r.json(); };
-const list = () => [...me().friends.map(f => f.uid + f.state), ...shared().map(s => s.id + s.members.length + s.members)].sort().join();
-function close() { clearTimeout(timer); clearInterval(beat); const w = ws; ws = null; if (w) { w.onclose = w.onmessage = null; w.close(); } if (st.on || Object.keys(st.who).length) put({ on: false, who: {}, notes: {}, unread: {}, voices: {} }); }
+const list = () => [me().profile?.role, ...me().friends.map(f => f.uid + f.state), ...shared().map(s => s.id + s.members.length + s.members)].sort().join();
+function close() { clearTimeout(timer); clearInterval(beat); const w = ws; ws = null; if (w) { w.onclose = w.onmessage = null; w.close(); } if (st.on || Object.keys(st.who).length) put({ on: false, who: {}, notes: {}, unread: {}, voices: {}, crowd: 0 }); }
 function again() { clearTimeout(timer); timer = window.setTimeout(open, Math.min(60000, 2000 * 2 ** tries++) * (.7 + Math.random() * .6)); }
 async function open() {
   const uid = forUid; if (!uid) return; clearTimeout(timer);
@@ -44,7 +48,7 @@ async function open() {
     w.onclose = () => { if (ws !== w) return; clearInterval(beat); ws = null; put({ on: false, who: {} }); again(); };
     w.onmessage = e => {
       heard = Date.now(); if (e.data === 'pong') return; tries = 0; const m = JSON.parse(e.data);
-      if (m.t === 'hi') put({ who: m.who, notes: m.notes, unread: m.unread || {}, voices: m.voices || {} }); else if (m.t === 'voices') put({ voices: m.rooms }); else if (m.t === 'new') { put({ unread: { ...st.unread, [m.chat]: m.v } }); news.forEach(f => f(m.chat, m.v)); } else if (m.t === 'read') { const unread = { ...st.unread }; delete unread[m.chat]; put({ unread }); } else if (m.t === 'who') put({ who: { ...st.who, [m.uid]: m.v } }); else if (m.t === 'note') put({ notes: { ...st.notes, [m.uid]: m.text } }); else ears.forEach(f => f(m));
+      if (m.t === 'hi') put({ who: m.who, notes: m.notes, unread: m.unread || {}, voices: m.voices || {}, crowd: m.crowd || 0 }); else if (m.t === 'crowd') put({ crowd: m.n }); else if (['type', 'marks', 'mark'].includes(m.t)) talk.forEach(f => f(m)); else if (m.t === 'voices') put({ voices: m.rooms }); else if (m.t === 'new') { put({ unread: { ...st.unread, [m.chat]: m.v } }); news.forEach(f => f(m.chat, m.v)); } else if (m.t === 'read') { const unread = { ...st.unread }; delete unread[m.chat]; put({ unread }); } else if (m.t === 'who') put({ who: { ...st.who, [m.uid]: m.v } }); else if (m.t === 'note') put({ notes: { ...st.notes, [m.uid]: m.text } }); else ears.forEach(f => f(m));
     };
   } catch { if (uid === forUid) again(); }
 }

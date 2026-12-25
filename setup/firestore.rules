@@ -6,6 +6,11 @@ service cloud.firestore {
     function profile() { return get(/databases/$(db)/documents/users/$(me())).data; }
     function member() { return request.auth != null && exists(/databases/$(db)/documents/users/$(me())) && !exists(/databases/$(db)/documents/bans/$(me())); }
     function owner() { return request.auth != null && exists(/databases/$(db)/documents/users/$(me())) && profile().role == 'owner'; }
+    // The owner hands out two roles: admins and mods. Both keep the public chats clean and write in the news channels, and admins can also ban members.
+    function staff() { return member() && profile().role in ['owner', 'admin', 'mod']; }
+    function admin() { return member() && profile().role in ['owner', 'admin']; }
+    // The site asks for this page to see whether these rules are the newest ones.
+    match /version/{v} { allow get: if v == '3'; }
     function pair(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
     function friends(a, b) { return exists(/databases/$(db)/documents/friends/$(pair(a, b))) && get(/databases/$(db)/documents/friends/$(pair(a, b))).data.state == 'ok'; }
     function tags() { return ['noobie', 'starter', 'experienced', 'advanced']; }
@@ -36,8 +41,9 @@ service cloud.firestore {
         && getAfter(/databases/$(db)/documents/names/$(request.resource.data.name.lower())).data.uid == me()
         && (request.resource.data.name.lower() == 'sul'
           ? request.resource.data.role == 'owner' && getAfter(/databases/$(db)/documents/claims/owner).data.uid == me()
-          : request.resource.data.role == 'member' && !request.resource.data.name.lower().matches('.*(sul_|_sul|owner|admin|moderator|nexusdev|nexus_dev|roblox).*'));
+          : request.resource.data.role == 'member' && !request.resource.data.name.lower().matches('.*(sul_|_sul|owner|admin|moderator|everyone|nexusdev|nexus_dev|roblox).*'));
       allow update: if request.auth != null && uid == me() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tag']) && request.resource.data.tag in tags();
+      allow update: if owner() && uid != me() && resource.data.role != 'owner' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role']) && request.resource.data.role in ['member', 'mod', 'admin'];
       allow delete: if request.auth != null && uid == me() && resource.data.role != 'owner' && !existsAfter(/databases/$(db)/documents/names/$(resource.data.name.lower()));
     }
     // Lesson progress. Nobody else can read it, the owner included.
@@ -58,13 +64,29 @@ service cloud.firestore {
       let m = request.resource.data; let p = profile();
       return member() && paced() && m.keys().hasOnly(['uid', 'name', 'tag', 'role', 'text', 'code', 'at']) && m.keys().hasAll(['uid', 'name', 'tag', 'role', 'text', 'code', 'at'])
         && m.uid == me() && m.name == p.name && m.tag == p.tag && m.role == p.role && m.at == request.time
-        && m.text is string && m.text.size() <= 1000 && m.code is string && m.code.size() <= 6000 && m.text.size() + m.code.size() > 0
+        && m.text is string && m.text.size() <= 1000 && m.code is string && m.code.size() <= 6000 && m.text.size() + m.code.size() > 0;
+    }
+    // In the open chats: no links or addresses, and only the owner, admins and mods can call everyone.
+    function open() {
+      let m = request.resource.data;
+      return (!m.text.lower().matches('(?s).*@everyone.*') || m.role in ['owner', 'admin', 'mod'])
         && !m.text.lower().matches('(?s).*(https?://|www[.]|discord[.]gg|[a-z0-9._-]+@[a-z0-9-]+[.][a-z]).*');
     }
     match /rooms/{room}/messages/{id} {
       allow read: if member();
-      allow create: if room in ['general', 'help', 'football', 'showcase'] && message();
-      allow delete: if request.auth != null && (resource.data.uid == me() || owner());
+      allow create: if message() && ((open() && room in ['general', 'help', 'football', 'showcase']) || (room in ['announcements', 'updates', 'bugs'] && staff()));
+      allow delete: if request.auth != null && (resource.data.uid == me() || owner() || (staff() && resource.data.role == 'member'));
+    }
+    // Bug reports. Anyone can send one, and only the owner can read them.
+    match /tickets/{id} {
+      allow create: if member() && paced() && request.resource.data.keys().hasOnly(['uid', 'name', 'title', 'text', 'how', 'when', 'files', 'device', 'state', 'at'])
+        && request.resource.data.uid == me() && request.resource.data.name == profile().name && request.resource.data.at == request.time && request.resource.data.state == 'open'
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 80
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1500
+        && request.resource.data.how is string && request.resource.data.how.size() <= 1000 && request.resource.data.when in ['always', 'sometimes', 'random']
+        && request.resource.data.files is string && request.resource.data.files.size() <= 1500 && request.resource.data.device is string && request.resource.data.device.size() <= 200;
+      allow read, delete: if owner();
+      allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state']) && request.resource.data.state in ['open', 'done'];
     }
     match /friends/{id} {
       allow read: if request.auth != null && me() in resource.data.users;
@@ -130,9 +152,12 @@ service cloud.firestore {
         && id == me() + '_' + request.resource.data.where.split('/')[request.resource.data.where.split('/').size() - 1];
     }
     match /bans/{uid} {
-      allow get: if request.auth != null && (uid == me() || owner());
-      allow list, delete: if owner();
-      allow create: if owner() && uid != me() && request.resource.data.keys().hasOnly(['name', 'at']);
+      allow get: if request.auth != null && (uid == me() || admin());
+      allow list: if owner();
+      // An admin can ban and forgive members, but not the owner or others of the team.
+      function target() { return get(/databases/$(db)/documents/users/$(uid)).data.role == 'member'; }
+      allow delete: if owner() || (admin() && target());
+      allow create: if (owner() || (admin() && target())) && uid != me() && request.resource.data.keys().hasOnly(['name', 'at']);
     }
     // How many AI questions you asked today. The AI worker adds one with your own sign-in, and nobody can go over the limit or reset it.
     // The paid framework. The buyer asks, enters the code, and then only the owner can mark the order as paid.
