@@ -32,9 +32,14 @@ const KEY = 'nexus-dev-volume'; let vols: Record<string, number> = {}; try { vol
 export const volumeOf = (uid: string, what: 'voice' | 'screen') => vols[what + uid] ?? 1;
 export const useVolume = (uid: string, what: 'voice' | 'screen') => useSyncExternalStore(listen, () => volumeOf(uid, what));
 export function setVolume(uid: string, what: 'voice' | 'screen', v: number) { vols = { ...vols, [what + uid]: v }; try { localStorage.setItem(KEY, JSON.stringify(vols)); } catch { /* storage is off */ } links.get(uid)?.[what]?.level(v); tell(); }
+// The microphone and speaker a member chose on this device. Empty means the standard one.
+interface Heard { mic: string; out: string; noise: boolean; echo: boolean; gain: boolean } const AKEY = 'nexus-dev-audio'; let heard: Heard = { mic: '', out: '', noise: true, echo: true, gain: true }; try { heard = { ...heard, ...JSON.parse(localStorage.getItem(AKEY) || '{}') }; } catch { /* storage is off */ }
+export const canOut = 'setSinkId' in HTMLMediaElement.prototype, audio = () => heard, useAudio = () => useSyncExternalStore(listen, () => heard);
 class Out {
   el = new Audio(); gain?: GainNode; ctx?: AudioContext;
-  constructor(public stream: MediaStream, v: number) { this.el.srcObject = stream; this.level(v); }
+  constructor(public stream: MediaStream, v: number) { this.el.srcObject = stream; this.level(v); if (heard.out) this.sink(); }
+  // A speaker that is not plugged in any more leaves the standard one.
+  sink() { if (canOut) (this.el as any).setSinkId(heard.out).catch(() => { }); }
   // An iPhone ignores the volume of an audio element, so there the sound goes through a gain node.
   level(v: number) { this.el.volume = v; if (Math.abs(this.el.volume - v) > .01 && !this.ctx) try { this.ctx = new AudioContext(); this.gain = this.ctx.createGain(); this.ctx.createMediaStreamSource(this.stream).connect(this.gain).connect(this.ctx.destination); } catch { this.ctx = undefined; } if (this.gain) this.gain.gain.value = v; this.el.muted = !!this.gain || v === 0; }
   play() { this.ctx?.resume().catch(() => { }); return this.el.play().catch(() => set({ quiet: true })); }
@@ -48,7 +53,22 @@ const stopTracks = (s: MediaStream | null) => s?.getTracks().forEach(t => { t.on
 function quiet() { tone(0); bridge?.ringEnd(); calling(''); }
 async function listenMic() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Oops('This browser cannot make calls.');
-  try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e: any) { throw new Oops(e?.name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone is blocked. Allow it for this site and try again.'); }
+  const want = { echoCancellation: heard.echo, noiseSuppression: heard.noise, autoGainControl: heard.gain }, get = (id: string) => navigator.mediaDevices.getUserMedia({ audio: { ...want, ...(id && { deviceId: { exact: id } }) } });
+  // The chosen microphone can be unplugged. Then the standard one is used.
+  try { return heard.mic ? await get(heard.mic).catch(e => { if (e?.name === 'NotAllowedError') throw e; return get(''); }) : await get(''); } catch (e: any) { throw new Oops(e?.name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone is blocked. Allow it for this site and try again.'); }
+}
+// Changes the microphone in the middle of a call. Mute stays as it was.
+let swap: Promise<unknown> = Promise.resolve();
+async function newMic(same: boolean) {
+  const id = call?.id, old = mic; if (!old || !id) return; const from = old.getAudioTracks();
+  // A browser keeps the clean-up of the sound as it is while the same microphone is open, so that one is let go first.
+  if (same) stopTracks(old); const m = await listenMic(); if (call?.id !== id || mic !== old) return stopTracks(m); const t = m.getAudioTracks()[0]; t.enabled = !call.mute; mic = m; watchMic();
+  await Promise.all([...links.values()].map(l => l.pc.getSenders().find(s => s.track && (from as MediaStreamTrack[]).includes(s.track))?.replaceTrack(t))); stopTracks(old); tapMic();
+}
+const changeMic = (same = false) => { const next = swap.catch(() => { }).then(() => newMic(same)); swap = next; return next; }, watchMic = () => { mic!.getAudioTracks()[0].onended = () => { changeMic().catch(e => say(e instanceof Oops ? e.message : 'Your microphone stopped.')); }; };
+export async function setAudio(o: Partial<Heard>) {
+  const old = heard; heard = { ...heard, ...o }; try { localStorage.setItem(AKEY, JSON.stringify(heard)); } catch { /* storage is off */ } tell();
+  if (heard.out !== old.out) for (const l of links.values()) { l.voice?.sink(); l.screen?.sink(); } if (heard.mic !== old.mic || heard.noise !== old.noise || heard.echo !== old.echo || heard.gain !== old.gain) await changeMic(heard.mic === old.mic);
 }
 function cut(uid: string) { const l = links.get(uid); if (!l) return; links.delete(uid); clearTimeout(l.timer); l.wire?.close(); l.pc.onconnectionstatechange = l.pc.onnegotiationneeded = l.pc.ontrack = l.pc.onicecandidate = null; l.pc.close(); l.voice?.end(); l.screen?.end(); if (call?.controlled === uid) endControl(); }
 function over(text = '', seconds?: number) {
@@ -71,7 +91,7 @@ export const askGoing = (at: Place) => at.people.forEach(p => signal(p.uid, { k:
 // ---- Start, answer, leave ----
 async function ready(id: string) {
   holdMusic(true);
-  try { const m = await listenMic(); if (call?.id !== id) { stopTracks(m); return false; } mic = m; } catch (e) { if (call?.id === id) { if (!call.mine && call.from) { all({ k: 'bye' }); signal(me().uid, { k: 'taken', id }); } over(e instanceof Oops ? e.message : 'The call did not start.'); } return false; }
+  try { const m = await listenMic(); if (call?.id !== id) { stopTracks(m); return false; } mic = m; watchMic(); } catch (e) { if (call?.id === id) { if (!call.mine && call.from) { all({ k: 'bye' }); signal(me().uid, { k: 'taken', id }); } over(e instanceof Oops ? e.message : 'The call did not start.'); } return false; }
   setInCall(true); hearLevels(); return true;
 }
 export async function startCall(at: Place) {
@@ -156,8 +176,11 @@ onSignal(m => {
 });
 addEventListener('pagehide', () => { if (call) hangUp(); });
 // Who is talking right now, for the green frame around a picture.
+function tapMic() { own?.ctx.close().catch(() => { }); try { const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(mic!).connect(an); own = { ctx, an }; } catch { own = null; } }
+// How loud the own microphone is right now, from 0 to 1.
+export function micLevel() { if (!own) return 0; const b = new Uint8Array(512); own.an.getByteTimeDomainData(b); return Math.min(1, Math.sqrt(Math.max(...b.map(x => Math.abs(x - 128))) / 128) * 1.2); }
 function hearLevels() {
-  try { const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(mic!).connect(an); own = { ctx, an }; } catch { own = null; } const buf = new Uint8Array(512), last: Record<string, number> = {}; clearInterval(ear);
+  tapMic(); const buf = new Uint8Array(512), last: Record<string, number> = {}; clearInterval(ear);
   ear = window.setInterval(() => {
     if (!call) return; const now = Date.now(), on = (id: string, loud: boolean) => { if (loud) last[id] = now; return now - (last[id] || 0) < 500; }; let mine = false; if (own) { own.an.getByteTimeDomainData(buf); mine = buf.some(x => Math.abs(x - 128) > 6); } const talking = on('me', mine && !call.mute); if (talking !== call.talking) set({ talking });
     for (const [uid, l] of links) { const t = l.voice?.stream.getAudioTracks()[0], r = t && l.pc.getReceivers().find(x => x.track === t), v = on(uid, (r?.getSynchronizationSources?.()[0]?.audioLevel || 0) > .015); if (peer(uid) && v !== peer(uid)!.talking) setPeer(uid, { talking: v }); }
