@@ -119,9 +119,53 @@ const ROOMS = ['general', 'help', 'football', 'showcase', 'announcements', 'upda
 // The faces for a reaction. The same list is in source/src/lib/talk.ts.
 const FACES = ['👍', '❤️', '😂', '🔥', '⚽', '🎉', '😮', '😢', '👀', '✅'];
 const parse = (s, most) => { try { return typeof s === 'string' && s.length <= most ? JSON.parse(s) : null; } catch { return null; } };
+// ---- Watching YouTube together ----
+// The video goes from YouTube to each person. Only the list of videos, the clock and the votes are here. "at" is the place in the video at the moment "t", so everyone can work out where it is now.
+const TV = { queue: 20, own: 5, vote: 20000, lead: 2500 };
+class Tv {
+  constructor(sql, env) { this.sql = sql; this.yt = env.YT || 'https://www.youtube.com'; this.asked = new Map(); sql.exec('CREATE TABLE IF NOT EXISTS tv (room TEXT PRIMARY KEY, json TEXT) WITHOUT ROWID'); }
+  get(room) { const r = this.sql.exec('SELECT json FROM tv WHERE room = ?', room).toArray()[0]; if (!r) return null; const s = JSON.parse(r.json), now = Date.now(); if (s.idle && now - s.idle > 600000) return this.put(room, null); if (s.vote && now > s.vote.until) s.vote = null; return s; }
+  put(room, s) { if (s) this.sql.exec('INSERT OR REPLACE INTO tv VALUES (?, ?)', room, JSON.stringify(s)); else this.sql.exec('DELETE FROM tv WHERE room = ?', room); return s; }
+  pos(s) { return s.play ? s.at + Math.max(0, Date.now() - s.t) / 1000 : s.at; }
+  go(s, wait = 1000) { s.play = true; s.t = Date.now() + wait; }
+  next(s) { s.q.shift(); s.done = []; s.bad = []; s.vote = null; s.at = s.q[0]?.from || 0; this.go(s, TV.lead); }
+  does(s, v) { if (v.kind === 'next') return this.next(s); s.at = v.kind === 'seek' ? v.to : this.pos(s); if (v.kind === 'seek') s.done = []; if (v.kind === 'pause') s.play = false; else if (v.kind === 'play' || s.play) this.go(s); }
+  // Looks at the show again after every change. w: who watches. With nobody left it waits, and goes on when someone is back.
+  settle(s, w) {
+    if (!w.length) { if (!s.idle) { s.was = s.play; s.at = this.pos(s); s.play = false; s.vote = null; s.idle = Date.now(); } return s; }
+    if (s.idle) { s.idle = 0; if (s.was) this.go(s, TV.lead); }
+    const v = s.vote; if (v) { const need = Math.floor(w.length / 2) + 1, n = l => w.filter(u => l.includes(u)).length; if (n(v.yes) >= need) { s.vote = null; this.asked.delete(v.by + '?'); this.does(s, v); } else if (w.length - n(v.no) < need) { s.vote = null; s.said = 'The vote did not pass.'; } }
+    // It is over when half have seen the end. A video that does not play for one person goes on for the others, and is left out only when it fails for most.
+    const end = w.filter(u => s.done.includes(u)).length, bad = w.filter(u => s.bad?.includes(u)).length; if (end * 2 >= w.length || (end + bad) * 2 > w.length) this.next(s); return s.q.length ? s : null;
+  }
+  view(s, w) { return s && { q: s.q, play: s.play, at: s.at, t: s.t, vote: s.vote, idle: !!s.idle, said: s.said, n: w }; }
+  change(room, w, tell, f) { let s = this.get(room); s = f ? f(s) : s; if (s === undefined) return; if (s) s = this.settle(s, w()); const o = { t: 'tv', chat: room, s: this.view(s, w()) }; if (s) delete s.said; this.put(room, s); tell(o); }
+  // YouTube says whether other sites may show a video, and what it is called.
+  async title(v) {
+    try { const r = await fetch(`${this.yt}/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + v)}`, { signal: AbortSignal.timeout(6000) }); if (r.ok) return { title: String((await r.json()).title || '').replace(/[\p{C}<>]/gu, '').slice(0, 100) }; if (r.status === 401) return { no: 'The owner of this video does not let other sites show it. Try another one.' }; if ([400, 403, 404].includes(r.status)) return { no: 'This video was not found. It may be private or deleted.' }; } catch { /* the player finds out */ } return { title: '' };
+  }
+  // who: uid, name, and whether the team rules apply. w gives the people who watch now, tell reaches everyone who may see it.
+  async hear(m, room, who, w, tell, reply) {
+    const uid = who.uid, no = text => reply({ t: 'tv', chat: room, no: text }), on = () => w().includes(uid);
+    if (m.k === 'now') return reply({ t: 'tv', chat: room, c: m.c, now: Date.now() }); if (m.k === 'get') return reply({ t: 'tv', chat: room, s: this.view(this.get(room), w()) }); if (m.k === 'on') return this.change(room, w, tell);
+    if (m.k === 'add') {
+      if (typeof m.v !== 'string' || !/^[\w-]{11}$/.test(m.v)) return; const now = Date.now(), l = (this.asked.get(uid) || []).filter(t => now - t < 60000); if (l.length >= 6) return no('Wait a moment before you add more.'); this.asked.set(uid, [...l, now]);
+      const full = s => s && (s.q.length >= TV.queue ? 'The list is full. Watch something first.' : s.q.filter(q => q.by === uid).length >= TV.own ? 'You have 5 videos in the list already.' : ''); let bad = full(this.get(room)); if (bad) return no(bad); const t = await this.title(m.v); if (t.no) return no(t.no); if (bad = full(this.get(room))) return no(bad);
+      const q = { k: crypto.randomUUID().slice(0, 8), v: m.v, title: t.title || 'YouTube video', by: uid, name: who.name || '', from: Number.isInteger(m.from) && m.from > 0 && m.from < 86400 ? m.from : 0 };
+      this.change(room, w, tell, s => { if (s) s.q.push(q); else { s = { q: [q], at: q.from, done: [], vote: null, idle: 0 }; this.go(s, TV.lead); } return s; }); return reply({ t: 'tv', chat: room, added: q.k });
+    }
+    if (m.k === 'drop') return this.change(room, w, tell, s => { const i = s ? s.q.findIndex(q => q.k === m.q) : -1; if (i < 0 || (s.q[i].by !== uid && !who.team)) return; if (i) s.q.splice(i, 1); else this.next(s); return s.q.length ? s : null; });
+    if (m.k === 'done') return this.change(room, w, tell, s => { if (!s || !on() || !s.play || s.q[0].k !== m.q || s.done.includes(uid) || s.bad?.includes(uid)) return; if (m.bad) (s.bad ||= []).push(uid); else s.done.push(uid); return s; });
+    if (m.k === 'ask') return this.change(room, w, tell, s => {
+      if (!s || !on() || !['seek', 'pause', 'play', 'next'].includes(m.kind) || (m.kind === 'seek' && !(Number.isInteger(m.to) && m.to >= 0 && m.to < 86400)) || m.kind === (s.play ? 'play' : 'pause')) return; if (s.vote) { no('One vote at a time. Wait for this one.'); return; }
+      const now = Date.now(), k = uid + '?'; if (w().length > 1 && now - (this.asked.get(k) || 0) < 5000) { no('Wait a few seconds before the next vote.'); return; } this.asked.set(k, now); s.vote = { id: crypto.randomUUID().slice(0, 8), kind: m.kind, to: m.kind === 'seek' ? m.to : 0, by: uid, name: who.name || '', yes: [uid], no: [], until: now + TV.vote }; return s;
+    });
+    if (m.k === 'vote') return this.change(room, w, tell, s => { const v = s?.vote; if (!v || !on() || v.id !== m.id || v.yes.includes(uid) || v.no.includes(uid)) return; (m.yes ? v.yes : v.no).push(uid); return s; });
+  }
+}
 export class Live extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.sql = ctx.storage.sql; this.busy = new Map();
+    super(ctx, env); this.sql = ctx.storage.sql; this.tv = new Tv(this.sql, env); this.busy = new Map();
     this.sql.exec('CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, uid TEXT, at INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pals (uid TEXT, other TEXT, state TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS notes (uid TEXT, other TEXT, text TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID');
     this.sql.exec('CREATE TABLE IF NOT EXISTS mates (uid TEXT, gid TEXT, other TEXT, PRIMARY KEY (uid, gid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS unread (uid TEXT, chat TEXT, n INTEGER, who TEXT, at INTEGER, PRIMARY KEY (uid, chat)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS known (uid TEXT PRIMARY KEY) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS voices (id INTEGER PRIMARY KEY, json TEXT)'); this.sql.exec('CREATE TABLE IF NOT EXISTS roles (uid TEXT PRIMARY KEY, role TEXT) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS marks (chat TEXT, msg TEXT, uid TEXT, face TEXT, at INTEGER, PRIMARY KEY (chat, msg, uid, face)) WITHOUT ROWID'); this.called = 0;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -152,6 +196,10 @@ export class Live extends DurableObject {
   hello(uid) { return { t: 'hi', voices: this.inside(), crowd: this.n || 0, who: Object.fromEntries(this.friends(uid).map(f => [f, this.seen(f)])), notes: Object.fromEntries(this.sql.exec('SELECT uid, text FROM notes WHERE other = ?', uid).toArray().map(x => [x.uid, x.text])), unread: Object.fromEntries(this.sql.exec('SELECT chat, n, who, at FROM unread WHERE uid = ?', uid).toArray().map(({ chat, ...v }) => [chat, v])) }; }
   // Who may see a chat: every member the public ones, and only its people a private one. Null means nobody.
   sees(uid, chat) { if (ROOMS.includes(chat)) return 'all'; if (chat.startsWith('group-')) { const m = this.mates(uid, chat.slice(6)); return m.length ? m : null; } const f = chat.startsWith('chat-') && this.friends(uid).find(f => chat === 'chat-' + [uid, f].sort().join('_')); return f ? [f] : null; }
+  // In a call, two friends or a group can watch together. Nobody else hears of it.
+  tvPeople(uid, chat) { const l = this.sees(uid, chat); return Array.isArray(l) ? [uid, ...l] : null; }
+  tvArgs(uid, chat, all) { return [() => all.filter(u => this.lines(u).some(w => w.deserializeAttachment().tv === chat)), o => { for (const u of all) this.tell(u, o); }]; }
+  tvOff(a) { const all = a.tv && this.tvPeople(a.uid, a.tv); if (all) this.tv.change(a.tv, ...this.tvArgs(a.uid, a.tv, all)); }
   toAll(o, but) { const s = JSON.stringify(o); for (const w of this.ctx.getWebSockets()) if (w !== but) try { w.send(s); } catch { /* it just closed */ } }
   role(uid) { return this.sql.exec('SELECT role FROM roles WHERE uid = ?', uid).toArray()[0]?.role || 'member'; }
   marks(chat, msg) { return this.sql.exec('SELECT msg, face, uid FROM marks WHERE chat = ?' + (msg ? ' AND msg = ?' : ' ORDER BY at DESC LIMIT 1500'), ...(msg ? [chat, msg] : [chat])).toArray(); }
@@ -201,6 +249,9 @@ export class Live extends DurableObject {
       if ((b.face = (b.face || 0) + 1) > 20) return; const to = this.sees(a.uid, m.chat); if (!to) return; const k = [m.chat, m.msg, a.uid, m.face];
       if (m.on) this.sql.exec('INSERT OR IGNORE INTO marks VALUES (?, ?, ?, ?, ?)', ...k, now); else this.sql.exec('DELETE FROM marks WHERE chat = ? AND msg = ? AND uid = ? AND face = ?', ...k);
       const o = { t: 'mark', chat: m.chat, msg: m.msg, list: this.marks(m.chat, m.msg).map(x => [x.msg, x.face, x.uid]) }; if (to === 'all') this.toAll(o); else for (const u of [a.uid, ...to]) this.tell(u, o);
+    } else if (m.t === 'tv' && typeof m.chat === 'string') {
+      const all = this.tvPeople(a.uid, m.chat); if (!all) return; if (m.k === 'on') { ws.serializeAttachment({ ...a, tv: m.on ? m.chat : '' }); if (a.tv && a.tv !== m.chat) this.tvOff(a); }
+      return this.tv.hear(m, m.chat, { uid: a.uid }, ...this.tvArgs(a.uid, m.chat, all), o => { try { ws.send(JSON.stringify(o)); } catch { /* it just closed */ } });
     } else if (m.t === 'read' && typeof m.chat === 'string') {
       this.sql.exec('DELETE FROM unread WHERE uid = ? AND chat = ?', a.uid, m.chat); this.tell(a.uid, { t: 'read', chat: m.chat });
     } else if (m.t === 'to' && typeof m.to === 'string' && m.d && typeof m.d === 'object') {
@@ -209,7 +260,7 @@ export class Live extends DurableObject {
       if (!to.length && m.to !== a.uid) ws.send(JSON.stringify({ t: 'gone', to: m.to, id: m.d.id }));
     }
   }
-  left(ws) { const a = ws.deserializeAttachment(); this.busy.delete(a.cid); this.spread(a.uid); for (const f of a.call ? this.reach(a.uid) : []) this.tell(f, { t: 'left', uid: a.uid, cid: a.cid }); }
+  left(ws) { const a = ws.deserializeAttachment(); this.busy.delete(a.cid); if (a.tv) { try { ws.serializeAttachment({ ...a, tv: '' }); } catch { /* closed */ } this.tvOff(a); } this.spread(a.uid); for (const f of a.call ? this.reach(a.uid) : []) this.tell(f, { t: 'left', uid: a.uid, cid: a.cid }); }
   webSocketClose(ws) { try { ws.close(); } catch { /* closed */ } this.left(ws); }
   webSocketError(ws) { this.left(ws); }
   async alarm() { const all = this.ctx.getWebSockets(); for (const w of all) if (!this.alive(w)) { try { w.close(4002, 'Gone quiet'); } catch { /* closed */ } this.left(w); } if (all.length) await this.ctx.storage.setAlarm(Date.now() + 60000); }
@@ -227,7 +278,7 @@ async function voice(req, env, url) {
 }
 export class Voice extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.sql = ctx.storage.sql; this.busy = new Map(); this.said = ''; this.more = 0; this.flow = new Map(); this.asked = new Map();
+    super(ctx, env); this.sql = ctx.storage.sql; this.tv = new Tv(this.sql, env); this.busy = new Map(); this.said = ''; this.more = 0; this.flow = new Map(); this.asked = new Map();
     this.sql.exec('CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, json TEXT, at INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS out (uid TEXT PRIMARY KEY, until INTEGER) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS used (day TEXT PRIMARY KEY, n INTEGER) WITHOUT ROWID');
     this.used = this.sql.exec('SELECT n FROM used WHERE day = ?', today()).toArray()[0]?.n || 0; this.day = today(); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -252,7 +303,8 @@ export class Voice extends DurableObject {
     const [page, mine] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(mine, [who.room]); mine.serializeAttachment({ ...who, no, mute: true, at: Date.now() }); mine.send(JSON.stringify({ t: 'you', no })); await this.share(who.room);
     if (!await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(Date.now() + 30000); return new Response(null, { status: 101, webSocket: page });
   }
-  drop(ws, code) { const a = ws.deserializeAttachment(); if (a.gone) return; ws.serializeAttachment({ ...a, gone: true, show: null }); this.flow.delete(ws); if (a.show) this.unwatch(a); this.busy.delete(ws); try { ws.close(code, 'Out'); } catch { /* closed */ } this.ctx.waitUntil(this.share(a.room)); }
+  tvArgs(room) { return [() => this.all(room).map(w => w.deserializeAttachment()).filter(a => a.tv).map(a => a.uid), o => { const s = JSON.stringify(o); for (const w of this.all(room)) try { w.send(s); } catch { /* it just closed */ } }]; }
+  drop(ws, code) { const a = ws.deserializeAttachment(); if (a.gone) return; ws.serializeAttachment({ ...a, gone: true, show: null }); if (a.tv) this.tv.change(a.room, ...this.tvArgs(a.room)); this.flow.delete(ws); if (a.show) this.unwatch(a); this.busy.delete(ws); try { ws.close(code, 'Out'); } catch { /* closed */ } this.ctx.waitUntil(this.share(a.room)); }
   webSocketMessage(ws, x) {
     const a = ws.deserializeAttachment(); if (a.gone) return; const now = Date.now(), b = this.busy.get(ws) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = b.film = b.bytes = 0; b.at = now; } this.busy.set(ws, b); const film = typeof x !== 'string' && x.byteLength !== FRAME; if (film ? (b.film = (b.film || 0) + 1) > 900 : ++b.n > 300) return this.drop(ws, 4001);
     // Every message counts for the limit of the day: sound, pictures, and what the viewers answer.
@@ -265,6 +317,7 @@ export class Voice extends DurableObject {
     const m = parse(x, 400); if (!m) return;
     if (typeof m.mute === 'boolean' && m.mute !== a.mute) { ws.serializeAttachment({ ...a, mute: m.mute }); this.ctx.waitUntil(this.share(a.room)); return; }
     if (m.t === 'got') { const f = this.flow.get(ws); if (f && Number.isInteger(m.n)) f.got = Math.max(f.got, Math.min(m.n, f.sent)); return; }
+    if (m.t === 'tv') { if (m.k === 'on') ws.serializeAttachment({ ...a, tv: m.on === true }); return this.tv.hear(m, a.room, { uid: a.uid, name: a.name, team: a.role !== 'member' }, ...this.tvArgs(a.room), o => { try { ws.send(JSON.stringify(o)); } catch { /* it just closed */ } }); }
     if ('show' in m) {
       const s = m.show, l = this.all(a.room); if (s === null) { if (!a.show) return; ws.serializeAttachment({ ...a, show: null }); this.unwatch(a); return this.ctx.waitUntil(this.share(a.room)); }
       if (typeof s !== 'object' || !/^[\w.]{3,24}$/.test(s.codec)) return; if (!a.show && l.filter(w => w.deserializeAttachment().show).length >= STAGE) return ws.send(JSON.stringify({ t: 'stop', full: true }));

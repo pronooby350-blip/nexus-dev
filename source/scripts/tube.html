@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Player check</title><div id="box" style="width:640px;height:360px"></div>
+<script type="module">
+import { Tube } from '/src/lib/tube.ts';
+const q = new URLSearchParams(location.search); window.views = []; window.over = [];
+const plan = window.plan = o => { window.p = { ...window.p, ...o }; t.set(window.p); }, t = window.t = new Tube(document.getElementById('box'), () => Date.now(), v => { window.view = v; window.views.push(v); }, k => window.over.push(k)); t.volume(0);
+plan({ k: 'one', v: q.get('v'), play: true, at: 10, t: +q.get('t') });
+</script>

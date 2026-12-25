@@ -48,7 +48,7 @@ async function open() {
     w.onclose = () => { if (ws !== w) return; clearInterval(beat); ws = null; put({ on: false, who: {} }); again(); };
     w.onmessage = e => {
       heard = Date.now(); if (e.data === 'pong') return; tries = 0; const m = JSON.parse(e.data);
-      if (m.t === 'hi') put({ who: m.who, notes: m.notes, unread: m.unread || {}, voices: m.voices || {}, crowd: m.crowd || 0 }); else if (m.t === 'crowd') put({ crowd: m.n }); else if (['type', 'marks', 'mark'].includes(m.t)) talk.forEach(f => f(m)); else if (m.t === 'voices') put({ voices: m.rooms }); else if (m.t === 'new') { put({ unread: { ...st.unread, [m.chat]: m.v } }); news.forEach(f => f(m.chat, m.v)); } else if (m.t === 'read') { const unread = { ...st.unread }; delete unread[m.chat]; put({ unread }); } else if (m.t === 'who') put({ who: { ...st.who, [m.uid]: m.v } }); else if (m.t === 'note') put({ notes: { ...st.notes, [m.uid]: m.text } }); else ears.forEach(f => f(m));
+      if (m.t === 'hi') put({ who: m.who, notes: m.notes, unread: m.unread || {}, voices: m.voices || {}, crowd: m.crowd || 0 }); else if (m.t === 'crowd') put({ crowd: m.n }); else if (['type', 'marks', 'mark', 'tv'].includes(m.t)) talk.forEach(f => f(m)); else if (m.t === 'voices') put({ voices: m.rooms }); else if (m.t === 'new') { put({ unread: { ...st.unread, [m.chat]: m.v } }); news.forEach(f => f(m.chat, m.v)); } else if (m.t === 'read') { const unread = { ...st.unread }; delete unread[m.chat]; put({ unread }); } else if (m.t === 'who') put({ who: { ...st.who, [m.uid]: m.v } }); else if (m.t === 'note') put({ notes: { ...st.notes, [m.uid]: m.text } }); else ears.forEach(f => f(m));
     };
   } catch { if (uid === forUid) again(); }
 }

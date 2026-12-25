@@ -62,6 +62,8 @@ Cameras work in calls and groups only, not in the public voice rooms (`source/sr
 
 A screen in a voice room (`source/src/lib/stage.ts`, `film` in `setup/ai-worker.js`) goes through the Cloudflare worker, so members never see each other's internet address. Up to three people per room can share, in 1080p with 15 pictures a second or 720p with 30. Nothing is sent while nobody watches. It counts towards the same free daily limit as the voices.
 
+Watching YouTube together works in calls and voice rooms. Each person has their own official YouTube player (`source/src/lib/tube.ts`), and the class `Tv` in `setup/ai-worker.js` keeps only the list, the clock and the votes, so no video goes through the site. The player follows the clock of the server: small differences by playing a little faster or slower, big ones with a jump. YouTube decides which videos other sites may show, and it can show ads.
+
 A call has up to five people, each connected to every other one. Voice and screen go directly between the two devices (WebRTC, with public STUN servers). A shared screen may be up to 4K and 60 pictures a second (`addShow` in `call.ts`). There is no relay server, so a few strict networks, such as some schools and mobile networks, cannot connect.
 
 ## Accounts, chat and the AI helper
@@ -90,6 +92,8 @@ The code is in `source/`. The built site is in the main folder, with a copy in `
     node scripts/check-practice.mjs                 # every task's answer passes, and tests of the interpreter
     node scripts/test-members.mjs                   # accounts, chat, friends, shared code and AI, on the Firebase emulators
     node scripts/test-live.mjs                      # screens in voice rooms and cameras in calls, after the one above
+    node scripts/test-watch.mjs                     # watching together, with a stand-in for YouTube (wrangler dev --var YT:http://127.0.0.1:5398)
+    node scripts/check-youtube.mjs                  # the same player with the real YouTube, on a home computer (YouTube refuses servers)
     node scripts/check-luau.mjs                     # needs LUAU_LSP and LUAU_DEFS
 
 The Luau was checked against Roblox type definitions. It has not been played in Roblox Studio, so test each system in your own place. Animation and sound IDs of 0 are placeholders for yours.

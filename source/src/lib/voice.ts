@@ -5,6 +5,7 @@ import { idToken, me, onMe, Oops, ROOMS, type Role } from './cloud';
 import { setInCall } from './live';
 import { nameOf } from './people';
 import { holdMusic, sfx } from './sound';
+import { tvIn } from './watch';
 import { askedKey, backAgain, endStage, lendStage, myShow, onFilm, seenBy, unwatch, whoShows, type Show } from './stage';
 // Voice rooms: open to every member, up to 25 people each. Voices go through the class Voice in setup/ai-worker.js, so nobody sees the internet address of a stranger.
 const BASE = (import.meta.env.VITE_AI || BACKEND.ai) + '/voice', SIZE = 1440; export const SEATS = 25;
@@ -57,7 +58,7 @@ async function dial(n: number) {
   const w = new WebSocket(BASE.replace(/^http/, 'ws') + '?ticket=' + j.ticket); w.binaryType = 'arraybuffer'; ws = w; const wait = setTimeout(() => w.close(), 12000);
   w.onmessage = e => {
     if (ws !== w || !v) return; heard = Date.now(); if (typeof e.data !== 'string') return hear(e.data); if (e.data === 'pong') return; const m = JSON.parse(e.data);
-    if (m.t === 'you') { clearTimeout(wait); tries = 0; w.send(JSON.stringify({ mute: v.mute })); if (v.step === 'joining') sfx('switch', true); clearInterval(beat); beat = window.setInterval(() => { if (Date.now() - heard > 32000) return w.close(); w.send('ping'); }, 12000); } else if (m.t === 'in') { const back = v.step !== 'on'; seat(m.list); if (back) { set({ step: 'on' }); backAgain(m.list); } } else if (m.t === 'key') askedKey(); else if (m.t === 'stop' && myShow()) { endStage(true); say(m.full ? 'Three people share a screen here already. Try again later.' : 'Your shared screen was stopped by the team.'); }
+    if (m.t === 'you') { clearTimeout(wait); tries = 0; w.send(JSON.stringify({ mute: v.mute })); if (v.step === 'joining') sfx('switch', true); clearInterval(beat); beat = window.setInterval(() => { if (Date.now() - heard > 32000) return w.close(); w.send('ping'); }, 12000); } else if (m.t === 'in') { const back = v.step !== 'on'; seat(m.list); if (back) { set({ step: 'on' }); backAgain(m.list); } } else if (m.t === 'tv') tvIn(m); else if (m.t === 'key') askedKey(); else if (m.t === 'stop' && myShow()) { endStage(true); say(m.full ? 'Three people share a screen here already. Try again later.' : 'Your shared screen was stopped by the team.'); }
   };
   w.onclose = e => { clearTimeout(wait); if (ws !== w) return; ws = null; clearInterval(beat); if (WHY[e.code]) return leaveRoom(WHY[e.code]); lost(); };
 }
@@ -84,5 +85,6 @@ export const wakeRoom = () => { ctx?.resume().catch(() => { }); };
 export const endShow = (uid: string) => { if (ws?.readyState === 1) ws.send(JSON.stringify({ end: uid })); };
 lendStage({ ctx: () => ctx, ws: () => ws, pack, unpack, change: () => set({}) });
 export const takeOut = (uid: string) => { if (ws?.readyState === 1) ws.send(JSON.stringify({ out: uid })); };
+export const roomSend = (o: object) => { if (ws?.readyState === 1) ws.send(JSON.stringify(o)); };
 export const useBusy = () => !!useCall();
 addEventListener('pagehide', () => leaveRoom()); onMe(() => { const m = me(); if (v && (!m.uid || m.banned)) leaveRoom(); });
