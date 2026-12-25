@@ -92,7 +92,7 @@ export function hangUp() {
 // ---- One connection for each other person ----
 // Only the side whose id comes first makes the first offer, so the two never start at the same moment. The other side adds its microphone when that offer is there.
 const first = (uid: string) => me().uid < uid;
-function fill(uid: string, l: Link) { mic!.getTracks().forEach(t => l.pc.addTrack(t, mic!)); if (show) for (const t of show.getTracks()) l.pc.addTrack(t, show); const w = l.wire = l.pc.createDataChannel('nexus', { negotiated: true, id: 0 }); w.onopen = () => hello(uid); w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hear(uid, m); }; }
+function fill(uid: string, l: Link) { mic!.getTracks().forEach(t => l.pc.addTrack(t, mic!)); if (show) addShow(l.pc); const w = l.wire = l.pc.createDataChannel('nexus', { negotiated: true, id: 0 }); w.onopen = () => hello(uid); w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hear(uid, m); }; }
 function link(uid: string, cid: string) {
   quiet(); if (peer(uid)) setPeer(uid, { cid, state: 'joining' }); else set({ peers: [...call!.peers, newPeer(uid, cid, 'joining')] }); if (call!.step === 'calling') set({ step: 'joining' });
   const p = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }), l: Link = { pc: p, wire: null, making: false, early: [], timer: window.setTimeout(() => { to(uid, { k: 'bye' }, cid); away(uid, FAR); }, 30000) }; links.set(uid, l); const mine = () => links.get(uid) === l;
@@ -167,13 +167,27 @@ function hearLevels() {
 // ---- What the pages tell each other during the call ----
 const hello = (uid?: string) => { const c = call; if (c) for (const u of uid ? [uid] : links.keys()) chat(u, { mute: c.mute, share: c.sharing, sound: c.sound, can: c.sharing && whole, s: c.since ? Math.round((Date.now() - c.since) / 1000) : 0 }); };
 export function setMute(v: boolean) { mic?.getAudioTracks().forEach(t => { t.enabled = !v; }); set({ mute: v }); hello(); }
+// How sharp a shared screen may be, always with up to 60 pictures a second. It never gets sharper than the screen itself.
+export type Sharp = '1080' | '1440' | '2160'; const SHARP: Sharp[] = ['1080', '1440', '2160'], SKEY = 'nexus-dev-sharp'; let sharp: Sharp = '1440'; try { const v = localStorage.getItem(SKEY) as Sharp; if (SHARP.includes(v)) sharp = v; } catch { /* storage is off */ }
+export const sharpness = () => sharp, setSharpness = (v: Sharp) => { sharp = v; try { localStorage.setItem(SKEY, v); } catch { /* storage is off */ } };
+// Otherwise a new connection starts with a small, blurry picture. On slow internet there are fewer pictures a second instead.
+// The browser would stop at about 2.5 Mbit/s, which is too little for this many pixels. This is only the most it may use: on slower internet it takes less.
+export const bitsFor = (w: number, h: number) => Math.round(Math.min(40e6, Math.max(6e6, w * h * 60 * .07)));
+function addShow(pc: RTCPeerConnection) {
+  for (const t of show!.getTracks()) {
+    const s = pc.addTrack(t, show!); if (t.kind !== 'video') continue; const { width = 1920, height = 1080 } = t.getSettings();
+    // Graphics cards can encode H.264 themselves, and without that 60 pictures a second are too much work for most computers.
+    try { const all = RTCRtpReceiver.getCapabilities('video')!.codecs, h = (c: { mimeType: string }) => /h264/i.test(c.mimeType); pc.getTransceivers().find(x => x.sender === s)!.setCodecPreferences([...all.filter(h), ...all.filter(c => !h(c))]); } catch { /* the browser chooses */ }
+    try { const p = s.getParameters() as RTCRtpSendParameters & { degradationPreference?: string }; p.degradationPreference = 'maintain-resolution'; for (const e of p.encodings) { e.maxBitrate = bitsFor(width, height); e.maxFramerate = 60; } s.setParameters(p).catch(() => { }); } catch { /* the browser chooses */ }
+  }
+}
 export const canShare = !!navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices;
 // With sound, the voices of the call itself are left out, or everyone would hear themselves again. A browser that cannot do that may share the sound of a tab only.
 export async function share(sound: boolean) {
   if (!call || call.sharing) return; let s: MediaStream; const id = call.id, clean = !!(navigator.mediaDevices.getSupportedConstraints() as any).restrictOwnAudio;
-  try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 60 } }, audio: sound ? { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false, systemAudio: sound && clean ? 'include' : 'exclude' } as DisplayMediaStreamOptions); } catch { return; }
-  if (call?.id !== id) return stopTracks(s); show = s; const t = s.getVideoTracks()[0]; t.contentHint = 'detail'; t.onended = stopShare; whole = !!bridge?.canControl && await bridge.shared() === 'screen'; if (call?.id !== id || show !== s) return;
-  for (const l of links.values()) if (l.wire) for (const x of s.getTracks()) l.pc.addTrack(x, s); const has = s.getAudioTracks().length > 0; set({ sharing: true, sound: has }); hello(); if (sound && !has) say('Your screen is shared without sound. In a browser, share a tab and switch on its sound in the window where you choose.');
+  try { s = await navigator.mediaDevices.getDisplayMedia({ video: { height: { max: +sharp }, frameRate: { ideal: 60, max: 60 } }, audio: sound ? { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false, systemAudio: sound && clean ? 'include' : 'exclude' } as DisplayMediaStreamOptions); } catch { return; }
+  if (call?.id !== id) return stopTracks(s); show = s; const t = s.getVideoTracks()[0]; t.contentHint = 'motion'; t.onended = stopShare; whole = !!bridge?.canControl && await bridge.shared() === 'screen'; if (call?.id !== id || show !== s) return;
+  for (const l of links.values()) if (l.wire) addShow(l.pc); const has = s.getAudioTracks().length > 0; set({ sharing: true, sound: has }); hello(); if (sound && !has) say('Your screen is shared without sound. In a browser, share a tab and switch on its sound in the window where you choose.');
 }
 export function stopShare() { if (!show) return; endControl(); const mine = show.getTracks(); for (const l of links.values()) for (const s of l.pc.getSenders()) if (s.track && mine.includes(s.track)) l.pc.removeTrack(s); stopTracks(show); show = null; whole = false; bridge?.shareEnd(); set({ sharing: false, sound: false }); hello(); }
 export const myScreen = () => show;

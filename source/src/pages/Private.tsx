@@ -11,7 +11,7 @@ import { Pic } from '../components/Pic';
 import { Dot, Status } from '../components/Status';
 import { cx, Page } from '../components/ui';
 // A private chat: with one friend, or with a group. The call is on top, the messages are below.
-const Frame = ({ top, chat, path, hint, extra }: { top: ReactNode; chat: string; path: string; hint: string; extra?: ReactNode }) => { const c = useCall(), here = c?.at.chat === chat && c.step !== 'incoming'; return <div className={cx('flex flex-col', !here && 'h-[calc(100dvh-64px-72px-env(safe-area-inset-bottom)-24px)] min-h-[360px] md:h-[calc(100dvh-110px)]')}>{top}{extra}<CallPanel chat={chat} /><Chat key={chat} chat={chat} className={here ? 'h-[56dvh] min-h-[320px]' : 'min-h-0 flex-1'} path={path} solo hint={hint} /></div>; };
+const Frame = ({ top, chat, path, hint, extra }: { top: ReactNode; chat: string; path: string; hint: string; extra?: ReactNode }) => { const c = useCall(), here = c?.at.chat === chat && c.step !== 'incoming'; return <div className={cx('flex flex-col', !here && 'h-[calc(100dvh-64px-72px-env(safe-area-inset-bottom)-24px)] min-h-[360px] md:h-[calc(100dvh-110px)]')}>{top}{extra}<CallPanel chat={chat} /><Chat key={chat} chat={chat} className={here ? 'h-[56dvh] min-h-[320px]' : 'min-h-0 flex-1'} path={path} solo files hint={hint} /></div>; };
 const Back = () => <a href="#dms" className="btn-g -ml-3 w-11 !px-0" aria-label="All DMs"><ArrowLeft size={20} /></a>;
 export function FriendChat({ f }: { f: Friend }) {
   const who = usePeople(), name = who(f.uid, f.name), v = useLive().who[f.uid], c = useCall(), [note, setNote] = useState('');

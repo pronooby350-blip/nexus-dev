@@ -1,11 +1,11 @@
 import { BACKEND } from '../data/backend';
 import { idToken, Oops } from './cloud';
-// Pictures, videos and sounds in the Showcase room. The worker in setup/ai-worker.js keeps them.
+// Pictures, videos and sounds in the Showcase room. DMs and groups also take scripts, Roblox files and documents. The worker in setup/ai-worker.js keeps them.
 const BASE = (import.meta.env.VITE_AI || BACKEND.ai) + '/files/', MB = 1048576; export const MAX = 50 * MB, MOST = 4;
-export type Kind = 'image' | 'video' | 'audio'; export interface Sent { id: string; name: string; size: number }
-const EXT: Record<Kind, string> = { image: 'png jpg jpeg gif webp avif bmp heic heif tif tiff', video: 'mp4 m4v mov webm ogv mkv avi wmv flv mpg mpeg 3gp', audio: 'mp3 wav ogg oga opus m4a aac flac aif aiff wma caf weba' };
+export type Kind = 'image' | 'video' | 'audio' | 'file'; export interface Sent { id: string; name: string; size: number }
+const EXT: Record<Kind, string> = { image: 'png jpg jpeg gif webp avif bmp heic heif tif tiff', video: 'mp4 m4v mov webm ogv mkv avi wmv flv mpg mpeg 3gp', audio: 'mp3 wav ogg oga opus m4a aac flac aif aiff wma caf weba', file: 'rbxm rbxmx rbxl rbxlx lua luau txt md json csv pdf zip' };
 const ext = (n: string) => n.split('.').pop()!.toLowerCase(); export const kindOf = (name: string) => (Object.keys(EXT) as Kind[]).find(k => EXT[k].split(' ').includes(ext(name)));
-export const ACCEPT = 'image/*,video/*,audio/*,' + Object.values(EXT).join(' ').split(' ').map(e => '.' + e).join(',');
+export const ACCEPT = 'image/*,video/*,audio/*,' + [EXT.image, EXT.video, EXT.audio].join(' ').split(' ').map(e => '.' + e).join(',');
 export const urlOf = (id: string, dl = false) => BASE + id + (dl ? '?dl=1' : ''); export const sizeText = (n: number) => n < MB ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / MB).toFixed(1) + ' MB';
 
 // A message has a text and a script. The files are one line in front of the script, so the database rules stay as they are.
@@ -36,9 +36,9 @@ async function noPlace(f: File): Promise<File> {
   }
   return f;
 }
-export async function prepare(f: File): Promise<File> {
-  const k = kindOf(f.name); if (!k) throw new Oops(`"${f.name}" is not a picture, video or sound that works here.`); if (!f.size) throw new Oops(`"${f.name}" is empty.`);
-  if (k !== 'image' && f.size > MAX) throw new Oops(`"${f.name}" is ${sizeText(f.size)}. The most is 50 MB. Cut it shorter or save it smaller.`);
+export async function prepare(f: File, any = false): Promise<File> {
+  const k = kindOf(f.name); if (!k || (k === 'file' && !any)) throw new Oops(any ? `"${f.name}" cannot be sent. Pictures, videos, sounds, Roblox files, scripts, text, PDF and ZIP work.` : `"${f.name}" is not a picture, video or sound that works here.`); if (!f.size) throw new Oops(`"${f.name}" is empty.`);
+  if (k !== 'image' && f.size > MAX) throw new Oops(`"${f.name}" is ${sizeText(f.size)}. The most is 50 MB. ${k === 'file' ? '' : 'Cut it shorter or save it smaller.'}`);
   const x = k === 'image' ? await redraw(f) : await noPlace(f); if (x.size > MAX) throw new Oops(`"${f.name}" is too big. The most is 50 MB.`); return x;
 }
 export async function upload(f: File, on: (part: number) => void, signal: AbortSignal): Promise<Sent> {

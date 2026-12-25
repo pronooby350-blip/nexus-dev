@@ -42,13 +42,15 @@ async function askFree(env, system, messages, head) {
   }));
   return new Response(body, { headers: { ...head, 'content-type': 'text/event-stream', 'cache-control': 'no-store' } });
 }
-// ---- Files that members attach in the Showcase room ----
+// ---- Files that members attach in the Showcase room, in DMs and in groups ----
 // They are kept in four small databases (Durable Objects). The Free plan allows 1 GB for each and 5 GB together.
 const MB = 1048576, PIECE = MB, MAX_FILE = 50 * MB, DAY_BYTES = 200 * MB, DAY_FILES = 30, FULL = 900 * MB, STORES = 4;
 const KINDS = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', bmp: 'image/bmp', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff',
   mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', mkv: 'video/x-matroska', avi: 'video/x-msvideo', wmv: 'video/x-ms-wmv', flv: 'video/x-flv', mpg: 'video/mpeg', mpeg: 'video/mpeg', '3gp': 'video/3gpp',
   mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', aif: 'audio/aiff', aiff: 'audio/aiff', wma: 'audio/x-ms-wma', caf: 'audio/x-caf', weba: 'audio/webm',
+  // Only for DMs and groups. These are always saved, never opened in the browser.
+  ...Object.fromEntries('rbxm rbxmx rbxl rbxlx lua luau txt md json csv pdf zip'.split(' ').map(x => [x, 'application/octet-stream'])),
 };
 const cors = env => ({ 'access-control-allow-origin': env.SITE || SITE, vary: 'origin' });
 // Asks Firebase who this is. Google checks the sign-in; a made-up token gets nothing.
@@ -73,7 +75,7 @@ async function files(req, env, url) {
   const who = await whoIs(req, env, head); if (who instanceof Response) return who; const h = { 'x-uid': who.uid, 'x-owner': who.owner ? '1' : '' };
   if (req.method === 'DELETE') return at(id ? id[0] : storeOf(who.uid)).fetch(new Request(url, { method: 'DELETE', headers: h }));
   const size = +(req.headers.get('content-length') || 0), ext = (url.searchParams.get('name') || '').split('.').pop().toLowerCase();
-  if (!Object.hasOwn(KINDS, ext)) return fail(415, 'Only pictures, videos and sounds can be shared.', head); if (!size || !req.body) return fail(411, 'That file is empty.', head); if (size > MAX_FILE) return fail(413, 'That file is too big. The most is 50 MB.', head);
+  if (!Object.hasOwn(KINDS, ext)) return fail(415, 'This kind of file cannot be shared.', head); if (!size || !req.body) return fail(411, 'That file is empty.', head); if (size > MAX_FILE) return fail(413, 'That file is too big. The most is 50 MB.', head);
   return at(storeOf(who.uid)).fetch(new Request(url, { method: 'POST', headers: { ...h, 'x-size': String(size), 'x-store': String(storeOf(who.uid)) }, body: req.body }));
 }
 // ---- Profile pictures, and names the owner changed. One small store for the whole site. ----
@@ -239,7 +241,7 @@ export class Files {
     // Safari plays a video only when it can ask for parts of it.
     let from = 0, to = f.size - 1, status = 200; const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('range') || '');
     if (r && (r[1] || r[2])) { if (r[1]) { from = +r[1]; if (r[2]) to = Math.min(to, +r[2]); } else from = Math.max(0, f.size - +r[2]); if (from > to) return new Response(null, { status: 416, headers: { ...head, 'content-range': `bytes */${f.size}` } }); status = 206; }
-    const h = { ...head, 'content-type': f.type, 'content-length': String(to - from + 1), 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=604800, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'cross-origin', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', ...(status === 206 ? { 'content-range': `bytes ${from}-${to}/${f.size}` } : {}), ...(url.searchParams.has('dl') ? { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` } : {}) };
+    const h = { ...head, 'content-type': f.type, 'content-length': String(to - from + 1), 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=604800, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'cross-origin', 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', ...(status === 206 ? { 'content-range': `bytes ${from}-${to}/${f.size}` } : {}), ...(url.searchParams.has('dl') || f.type === 'application/octet-stream' ? { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(f.name)}` } : {}) };
     if (req.method === 'HEAD') return new Response(null, { status, headers: h });
     const sql = this.sql; let at = from;
     const out = new ReadableStream({ type: 'bytes', pull(c) { const n = Math.floor(at / PIECE), p = sql.exec('SELECT data FROM pieces WHERE id = ? AND n = ?', id, n).toArray()[0]; if (!p) return c.error(new Error('gone')); const b = new Uint8Array(p.data).slice(at - n * PIECE, Math.min(PIECE, to + 1 - n * PIECE)); at += b.length; c.enqueue(b); if (at > to) c.close(); } }, { highWaterMark: 0 });
