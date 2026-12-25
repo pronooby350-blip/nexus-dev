@@ -124,9 +124,9 @@ else {
   app.on('second-instance', (_, args) => { const to = linkIn(args); if (!win) { start = to || SITE; return first ? first.show() : open(); } show(); if (to) win.loadURL(to); });
   app.whenReady().then(() => {
     const may = new Set(['clipboard-sanitized-write', 'fullscreen']); const s = session.defaultSession;
-    // The microphone and the screen are for calls on the site. The camera is never allowed.
-    s.setPermissionRequestHandler((_, p, done, d) => done(may.has(p) || (isSite(d.requestingUrl || '') && ((p === 'media' && d.mediaTypes?.length === 1 && d.mediaTypes[0] === 'audio') || p === 'display-capture'))));
-    s.setPermissionCheckHandler((_, p, from, d) => may.has(p) || (p === 'media' && d.mediaType !== 'video' && parse(from)?.origin === HOST)); s.setDisplayMediaRequestHandler(choose);
+    // The microphone, the camera and the screen are for calls on the site. Pages of other sites never get them.
+    s.setPermissionRequestHandler((_, p, done, d) => done(may.has(p) || (isSite(d.requestingUrl || '') && ((p === 'media' && d.mediaTypes?.length > 0 && d.mediaTypes.every(t => t === 'audio' || t === 'video')) || p === 'display-capture'))));
+    s.setPermissionCheckHandler((_, p, from, d) => may.has(p) || (p === 'media' && parse(from)?.origin === HOST)); s.setDisplayMediaRequestHandler(choose);
     try { mine = { ...mine, ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { /* the first start */ }
     try { tray = new Tray(process.platform === 'win32' ? path.join(__dirname, 'tray.ico') : path.join(__dirname, 'icon.png')); tray.setToolTip('Nexus Dev'); tray.on('click', show); menu(); } catch { tray = null; }
     setInterval(look, 5000);

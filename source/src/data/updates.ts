@@ -1,6 +1,7 @@
 // What the Update log shows, newest first. Every change that members notice gets an entry here in the same commit. Times are in UTC.
 export interface Update { at: string; title: string; items: string[] }
 export const UPDATES: Update[] = [
+  { at: '2026-12-25T18:54:00Z', title: 'Cameras, and screens in voice rooms', items: ['Turn on your camera in calls and groups, with a blur, a picture or your own picture behind you.', 'Share your screen in the public voice rooms. The others press Watch screen to see it.', 'The Windows app 1.4 can use the camera. It updates itself.'] },
   { at: '2026-12-25T18:45:00Z', title: 'New channels and team roles', items: ['Announcements, Update log and Bug reports, with a ticket form for bugs.', 'The owner can make members a Mod or an Admin. Only the team can use @everyone.', 'Reply to a message, react with an emoji, and see who is typing.', 'Links work in DMs and groups now. In the public chats they stay blocked.'] },
   { at: '2026-12-25T18:13:00Z', title: 'Voice rooms', items: ['Every chat has three voice rooms, with up to 25 people in each.', 'Right-click a shared screen to pop it out into its own window.', 'The sound of a shared screen can be muted, by you and by the person who shares.'] },
   { at: '2026-12-25T17:32:00Z', title: 'Better calls', items: ['The arrow next to Mute lets you choose your microphone and speaker.', 'A new ringtone.'] },

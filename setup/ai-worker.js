@@ -216,7 +216,7 @@ export class Live extends DurableObject {
 }
 // ---- Voice rooms, open to every member ----
 // People in an open room do not know each other. So voices go through here and not from device to device, and nobody can see the internet address of someone else. Nothing is recorded or kept.
-const TALK = /^(general|help|football|showcase)-[1-3]$/, SEATS = 25, FRAME = 724;
+const TALK = /^(general|help|football|showcase)-[1-3]$/, SEATS = 25, FRAME = 724, STAGE = 3;
 // Sound costs messages, and those are free up to a limit for the whole site. This is about 20 hours of talking a day, and leaves the rest for everything else.
 const DAY = 1200000, today = () => new Date().toISOString().slice(0, 10);
 async function voice(req, env, url) {
@@ -227,7 +227,7 @@ async function voice(req, env, url) {
 }
 export class Voice extends DurableObject {
   constructor(ctx, env) {
-    super(ctx, env); this.sql = ctx.storage.sql; this.busy = new Map(); this.said = ''; this.more = 0;
+    super(ctx, env); this.sql = ctx.storage.sql; this.busy = new Map(); this.said = ''; this.more = 0; this.flow = new Map(); this.asked = new Map();
     this.sql.exec('CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, json TEXT, at INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS out (uid TEXT PRIMARY KEY, until INTEGER) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS used (day TEXT PRIMARY KEY, n INTEGER) WITHOUT ROWID');
     this.used = this.sql.exec('SELECT n FROM used WHERE day = ?', today()).toArray()[0]?.n || 0; this.day = today(); ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -242,7 +242,7 @@ export class Voice extends DurableObject {
   }
   // Tells the people in the room who is there, and every open page which rooms have someone in them.
   async share(room) {
-    if (room) { const l = this.all(room), s = JSON.stringify({ t: 'in', list: l.map(w => { const a = w.deserializeAttachment(); return { no: a.no, uid: a.uid, name: a.name, role: a.role, mute: a.mute }; }) }); for (const w of l) try { w.send(s); } catch { /* it just closed */ } }
+    if (room) { const l = this.all(room), s = JSON.stringify({ t: 'in', list: l.map(w => { const a = w.deserializeAttachment(); return { no: a.no, uid: a.uid, name: a.name, role: a.role, mute: a.mute, show: a.show || undefined, seen: a.show ? l.filter(o => o.deserializeAttachment().watch === a.no).length : undefined }; }) }); for (const w of l) try { w.send(s); } catch { /* it just closed */ } }
     const rooms = {}; for (const w of this.all()) { const a = w.deserializeAttachment(); (rooms[a.room] ||= []).push([a.uid, a.name]); } const s = JSON.stringify(rooms); if (s === this.said) return; this.said = s; try { await this.env.LIVE.get(this.env.LIVE.idFromName('live')).voices(rooms); } catch { this.said = ''; }
   }
   async fetch(req) {
@@ -252,17 +252,47 @@ export class Voice extends DurableObject {
     const [page, mine] = Object.values(new WebSocketPair()); this.ctx.acceptWebSocket(mine, [who.room]); mine.serializeAttachment({ ...who, no, mute: true, at: Date.now() }); mine.send(JSON.stringify({ t: 'you', no })); await this.share(who.room);
     if (!await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(Date.now() + 30000); return new Response(null, { status: 101, webSocket: page });
   }
-  drop(ws, code) { const a = ws.deserializeAttachment(); if (a.gone) return; ws.serializeAttachment({ ...a, gone: true }); this.busy.delete(ws); try { ws.close(code, 'Out'); } catch { /* closed */ } this.ctx.waitUntil(this.share(a.room)); }
+  drop(ws, code) { const a = ws.deserializeAttachment(); if (a.gone) return; ws.serializeAttachment({ ...a, gone: true, show: null }); this.flow.delete(ws); if (a.show) this.unwatch(a); this.busy.delete(ws); try { ws.close(code, 'Out'); } catch { /* closed */ } this.ctx.waitUntil(this.share(a.room)); }
   webSocketMessage(ws, x) {
-    const a = ws.deserializeAttachment(); if (a.gone) return; const now = Date.now(), b = this.busy.get(ws) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = 0; b.at = now; } b.n++; this.busy.set(ws, b); if (b.n > 260) return this.drop(ws, 4001);
+    const a = ws.deserializeAttachment(); if (a.gone) return; const now = Date.now(), b = this.busy.get(ws) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = b.film = b.bytes = 0; b.at = now; } this.busy.set(ws, b); const film = typeof x !== 'string' && x.byteLength !== FRAME; if (film ? (b.film = (b.film || 0) + 1) > 900 : ++b.n > 300) return this.drop(ws, 4001);
+    // Every message counts for the limit of the day: sound, pictures, and what the viewers answer.
+    this.used++; if (++this.more >= 200) { this.more = 0; if (this.full()) { for (const w of this.all()) this.drop(w, 4005); return; } this.sql.exec('INSERT OR REPLACE INTO used VALUES (?, ?)', this.day, this.used); }
+    if (film) return this.film(ws, a, b, x);
     if (typeof x !== 'string') {
-      if (x.byteLength !== FRAME || a.mute) return; this.used++; if (++this.more >= 200) { this.more = 0; if (this.full()) { for (const w of this.all()) this.drop(w, 4005); return; } this.sql.exec('INSERT OR REPLACE INTO used VALUES (?, ?)', this.day, this.used); }
+      if (a.mute) return;
       const o = new Uint8Array(FRAME + 1); o[0] = a.no; o.set(new Uint8Array(x), 1); for (const w of this.ctx.getWebSockets(a.room)) if (w !== ws) try { w.send(o); } catch { /* it just closed */ } return;
     }
     const m = parse(x, 400); if (!m) return;
-    if (typeof m.mute === 'boolean' && m.mute !== a.mute) { ws.serializeAttachment({ ...a, mute: m.mute }); this.ctx.waitUntil(this.share(a.room)); }
+    if (typeof m.mute === 'boolean' && m.mute !== a.mute) { ws.serializeAttachment({ ...a, mute: m.mute }); this.ctx.waitUntil(this.share(a.room)); return; }
+    if (m.t === 'got') { const f = this.flow.get(ws); if (f && Number.isInteger(m.n)) f.got = Math.max(f.got, Math.min(m.n, f.sent)); return; }
+    if ('show' in m) {
+      const s = m.show, l = this.all(a.room); if (s === null) { if (!a.show) return; ws.serializeAttachment({ ...a, show: null }); this.unwatch(a); return this.ctx.waitUntil(this.share(a.room)); }
+      if (typeof s !== 'object' || !/^[\w.]{3,24}$/.test(s.codec)) return; if (!a.show && l.filter(w => w.deserializeAttachment().show).length >= STAGE) return ws.send(JSON.stringify({ t: 'stop', full: true }));
+      ws.serializeAttachment({ ...a, show: { codec: s.codec, sound: s.sound === true, hush: s.hush === true } }); return this.ctx.waitUntil(this.share(a.room));
+    }
+    if ('watch' in m) {
+      const no = Number.isInteger(m.watch) ? m.watch : null; if ((a.watch ?? null) === no) return; const who = no === null ? null : this.all(a.room).find(w => w.deserializeAttachment().no === no); if (no !== null && !who?.deserializeAttachment().show) return;
+      ws.serializeAttachment({ ...a, watch: no }); this.flow.delete(ws); if (who) this.key(who); return this.ctx.waitUntil(this.share(a.room));
+    }
+    // The team can end a shared screen, with the same limits as for taking someone out.
+    if (typeof m.end === 'string' && a.role !== 'member') { for (const w of this.all(a.room)) { const o = w.deserializeAttachment(); if (o.uid !== m.end || !o.show || (o.role !== 'member' && a.role !== 'owner')) continue; w.serializeAttachment({ ...o, show: null }); w.send(JSON.stringify({ t: 'stop' })); this.unwatch(o); this.ctx.waitUntil(this.share(a.room)); } return; }
     // The owner can take out anyone, admins and mods only members.
     if (a.role !== 'member' && typeof m.out === 'string' && m.out !== a.uid && !this.all().some(w => { const o = w.deserializeAttachment(); return o.uid === m.out && o.role !== 'member' && a.role !== 'owner'; })) { this.sql.exec('INSERT OR REPLACE INTO out VALUES (?, ?)', m.out, now + 600000); for (const w of this.all()) if (w.deserializeAttachment().uid === m.out) this.drop(w, 4004); }
+  }
+  // ---- Shared screens. The sharer's browser makes a small film of it, and only people who press Watch get it. ----
+  unwatch(a) { for (const w of this.ctx.getWebSockets(a.room)) { const o = w.deserializeAttachment(); if (o.watch === a.no) { w.serializeAttachment({ ...o, watch: null }); this.flow.delete(w); } } }
+  // Asks for a whole picture, at most once a second. Without one, nobody can start to watch.
+  key(ws) { const now = Date.now(); if (now - (this.asked.get(ws) || 0) < 1000) return; this.asked.set(ws, now); try { ws.send('{"t":"key"}'); } catch { /* it just closed */ } }
+  film(ws, a, b, x) {
+    const d = new Uint8Array(x), kind = d[0]; if (!a.show || d.length < 2 || kind < 1 || kind > 3 || d.length > 900000 || (kind === 3 && (d.length !== FRAME + 1 || !a.show.sound || a.show.hush))) return;
+    b.bytes = (b.bytes || 0) + d.length; const over = b.bytes > 7e6; let o, late = false;
+    for (const w of this.ctx.getWebSockets(a.room)) {
+      if (w === ws || w.deserializeAttachment().watch !== a.no) continue; let f = this.flow.get(w); if (!f) this.flow.set(w, f = { sent: 0, got: 0, wait: true });
+      // Slow internet: a viewer who falls behind misses some pictures, and goes on with the next whole one.
+      if (kind !== 3) { if (over || f.sent - f.got > 90) f.wait = true; if (f.wait) { if (over || f.sent - f.got > 30) continue; if (kind !== 1) { late = true; continue; } f.wait = false; } f.sent++; } else if (f.wait) continue;
+      if (!o) { o = new Uint8Array(d.length + 1); o[0] = a.no; o.set(d, 1); } try { w.send(o); } catch { /* it just closed */ }
+    }
+    if (late) this.key(ws);
   }
   webSocketClose(ws) { this.drop(ws, 1000); }
   webSocketError(ws) { this.drop(ws, 1011); }

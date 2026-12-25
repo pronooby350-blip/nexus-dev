@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { bridge } from './app';
 import { calling, pop } from './badge';
 import { me, Oops, send as write, type Friend, type Shared } from './cloud';
+import { camNow, closeCam, onCam } from './camera';
 import { groups } from './groups';
 import { onSignal, said, setInCall, signal, type Got } from './live';
 import { nameOf, picOf } from './people';
@@ -11,8 +12,8 @@ import { holdMusic, ring as tone, sfx } from './sound';
 export interface Place { chat: string; path: string; gid: string; title: string; people: { uid: string; name: string }[] }
 export const friendPlace = (f: Friend): Place => ({ chat: 'chat-' + f.id, path: `friends/${f.id}/messages`, gid: '', title: nameOf(f.uid, f.name), people: [{ uid: f.uid, name: nameOf(f.uid, f.name) }] });
 export const groupPlace = (g: Shared): Place => ({ chat: 'group-' + g.id, path: `collab/${g.id}/messages`, gid: g.id, title: g.title, people: g.members.filter(u => u !== me().uid).map(u => ({ uid: u, name: nameOf(u, g.names[u]) })) });
-export interface Peer { uid: string; name: string; cid: string; state: 'asked' | 'joining' | 'on'; mute: boolean; shaky: boolean; talking: boolean; screen: MediaStream | null; sound: boolean; hush: boolean; canControl: boolean; control: '' | 'asked' | 'on' }
-export interface Call { id: string; at: Place; from: string; fromCid: string; mine: boolean; step: 'calling' | 'incoming' | 'joining' | 'on'; since: number; mute: boolean; talking: boolean; sharing: boolean; sound: boolean; hush: boolean; controlled: string; quiet: boolean; peers: Peer[] }
+export interface Peer { uid: string; name: string; cid: string; state: 'asked' | 'joining' | 'on'; mute: boolean; shaky: boolean; talking: boolean; screen: MediaStream | null; cam: MediaStream | null; sound: boolean; hush: boolean; canControl: boolean; control: '' | 'asked' | 'on' }
+export interface Call { id: string; at: Place; from: string; fromCid: string; mine: boolean; step: 'calling' | 'incoming' | 'joining' | 'on'; since: number; mute: boolean; talking: boolean; sharing: boolean; cam: boolean; sound: boolean; hush: boolean; controlled: string; quiet: boolean; peers: Peer[] }
 let call: Call | null = null, note = ''; const subs = new Set<() => void>(), tell = () => subs.forEach(f => f()), set = (o: Partial<Call>) => { if (call) { call = { ...call, ...o }; tell(); } };
 const peer = (uid: string) => call?.peers.find(p => p.uid === uid), setPeer = (uid: string, o: Partial<Peer>) => set({ peers: call?.peers.map(p => p.uid === uid ? { ...p, ...o } : p) || [] });
 export const listen = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
@@ -45,7 +46,7 @@ class Out {
   play() { this.ctx?.resume().catch(() => { }); return this.el.play().catch(() => set({ quiet: true })); }
   end() { this.el.pause(); this.el.srcObject = null; this.ctx?.close().catch(() => { }); }
 }
-interface Link { pc: RTCPeerConnection; wire: RTCDataChannel | null; making: boolean; early: RTCIceCandidateInit[]; timer: number; voice?: Out; screen?: Out }
+interface Link { pc: RTCPeerConnection; wire: RTCDataChannel | null; making: boolean; early: RTCIceCandidateInit[]; timer: number; camId?: string; voice?: Out; screen?: Out }
 const links = new Map<string, Link>(); let mic: MediaStream | null = null, show: MediaStream | null = null, whole = false, waits: number[] = [], ear = 0, own: { ctx: AudioContext; an: AnalyserNode } | null = null;
 const later = (f: () => void, ms: number) => { waits.push(window.setTimeout(f, ms)); }, to = (uid: string, d: object, cid = '') => !!call && signal(uid, { ...d, id: call.id, g: call.at.gid }, cid), all = (d: object) => call?.at.people.map(p => to(p.uid, d)).some(Boolean);
 const chat = (uid: string, o: object) => { const w = links.get(uid)?.wire; if (w?.readyState === 'open') w.send(JSON.stringify(o)); };
@@ -75,13 +76,13 @@ export async function setAudio(o: Partial<Heard>) {
 function cut(uid: string) { const l = links.get(uid); if (!l) return; links.delete(uid); clearTimeout(l.timer); l.wire?.close(); l.pc.onconnectionstatechange = l.pc.onnegotiationneeded = l.pc.ontrack = l.pc.onicecandidate = null; l.pc.close(); l.voice?.end(); l.screen?.end(); if (call?.controlled === uid) endControl(); }
 function over(text = '', seconds?: number) {
   const c = call; if (!c) return; if (c.at.gid && c.step !== 'incoming') all({ k: 'bye' }); quiet(); waits.forEach(clearTimeout); waits = []; clearInterval(ear); own?.ctx.close().catch(() => { }); own = null; for (const u of [...links.keys()]) cut(u); bridge?.controlEnd(); if (show) bridge?.shareEnd();
-  stopTracks(mic); stopTracks(show); mic = show = null; whole = false; call = null; tell(); setInCall(!!guest); holdMusic(!!guest); if (c.step !== 'incoming') sfx('close', true); say(text); if (seconds !== undefined) log(c.at, c.id, seconds);
+  stopTracks(mic); stopTracks(show); closeCam(); mic = show = null; whole = false; call = null; tell(); setInCall(!!guest); holdMusic(!!guest); if (c.step !== 'incoming') sfx('close', true); say(text); if (seconds !== undefined) log(c.at, c.id, seconds);
 }
 const time = (c: Call) => c.since ? (Date.now() - c.since) / 1000 : c.mine ? -2 : undefined;
 // Someone is gone. Whoever is left alone ends the call and writes down how long it was.
 function away(uid: string, text: string) { const p = peer(uid); if (!call || !p) return; cut(uid); set({ peers: call.peers.filter(x => x !== p && x.uid !== uid) }); if (!call.peers.length) over(text, time(call)); else say(text); }
-const fresh = (at: Place, id: string, step: Call['step'], more: Partial<Call> = {}): Call => ({ id, at, from: '', fromCid: '', mine: false, step, since: 0, mute: false, talking: false, sharing: false, sound: false, hush: false, controlled: '', quiet: false, peers: [], ...more });
-const newPeer = (uid: string, cid: string, state: Peer['state']): Peer => ({ uid, name: call?.at.people.find(p => p.uid === uid)?.name || nameOf(uid) || 'Someone', cid, state, mute: false, shaky: false, talking: false, screen: null, sound: false, hush: false, canControl: false, control: '' });
+const fresh = (at: Place, id: string, step: Call['step'], more: Partial<Call> = {}): Call => ({ id, at, from: '', fromCid: '', mine: false, step, since: 0, mute: false, talking: false, sharing: false, cam: false, sound: false, hush: false, controlled: '', quiet: false, peers: [], ...more });
+const newPeer = (uid: string, cid: string, state: Peer['state']): Peer => ({ uid, name: call?.at.people.find(p => p.uid === uid)?.name || nameOf(uid) || 'Someone', cid, state, mute: false, shaky: false, talking: false, screen: null, cam: null, sound: false, hush: false, canControl: false, control: '' });
 const FAR = 'Your two networks could not connect. Try another Wi-Fi, or turn off a VPN.';
 
 // ---- Calls that go on in a group, also when this person is not in them ----
@@ -114,17 +115,18 @@ export function hangUp() {
 // ---- One connection for each other person ----
 // Only the side whose id comes first makes the first offer, so the two never start at the same moment. The other side adds its microphone when that offer is there.
 const first = (uid: string) => me().uid < uid;
-function fill(uid: string, l: Link) { mic!.getTracks().forEach(t => l.pc.addTrack(t, mic!)); if (show) addShow(l.pc); const w = l.wire = l.pc.createDataChannel('nexus', { negotiated: true, id: 0 }); w.onopen = () => hello(uid); w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hear(uid, m); }; }
+function fill(uid: string, l: Link) { mic!.getTracks().forEach(t => l.pc.addTrack(t, mic!)); if (show) addShow(l.pc); if (call?.cam) addCam(l.pc); const w = l.wire = l.pc.createDataChannel('nexus', { negotiated: true, id: 0 }); w.onopen = () => hello(uid); w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hear(uid, m); }; }
 function link(uid: string, cid: string) {
   quiet(); if (peer(uid)) setPeer(uid, { cid, state: 'joining' }); else set({ peers: [...call!.peers, newPeer(uid, cid, 'joining')] }); if (call!.step === 'calling') set({ step: 'joining' });
   const p = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }), l: Link = { pc: p, wire: null, making: false, early: [], timer: window.setTimeout(() => { to(uid, { k: 'bye' }, cid); away(uid, FAR); }, 30000) }; links.set(uid, l); const mine = () => links.get(uid) === l;
-  p.onnegotiationneeded = async () => { try { l.making = true; await p.setLocalDescription(); if (mine()) to(uid, { k: 'sdp', sdp: p.localDescription }, cid); } catch { /* the next try sends it */ } finally { l.making = false; } };
+  p.onnegotiationneeded = async () => { try { l.making = true; await p.setLocalDescription(); if (mine()) to(uid, { k: 'sdp', sdp: p.localDescription, cam: camId() }, cid); } catch { /* the next try sends it */ } finally { l.making = false; } };
   p.onicecandidate = e => { if (e.candidate) to(uid, { k: 'ice', ice: e.candidate }, cid); };
   p.ontrack = e => {
     const s = e.streams[0]; if (!s) return;
     // The microphone always comes first. Everything after it belongs to a shared screen.
     if (e.track.kind === 'audio' && (!l.voice || l.voice.stream.id === s.id)) { l.voice?.end(); l.voice = new Out(s, volumeOf(uid, 'voice')); l.voice.play(); return; }
     if (e.track.kind === 'audio') { l.screen?.end(); const o = l.screen = new Out(s, volumeOf(uid, 'screen')); o.play(); e.track.onended = () => { if (l.screen === o) { o.end(); l.screen = undefined; } }; return; }
+    if (l.camId && s.id === l.camId) { setPeer(uid, { cam: s }); s.onremovetrack = e.track.onended = () => { if (peer(uid)?.cam === s) setPeer(uid, { cam: null }); }; return; }
     setPeer(uid, { screen: s }); const gone = () => { if (peer(uid)?.screen === s) setPeer(uid, { screen: null, control: '', canControl: false }); if (l.screen?.stream.id === s.id) { l.screen.end(); l.screen = undefined; } }; s.onremovetrack = gone; e.track.onended = gone;
   };
   p.onconnectionstatechange = () => {
@@ -165,7 +167,7 @@ async function onNote({ uid, cid, d }: Got) {
   else if (d.k === 'sdp' && d.sdp) {
     if (!l) { if (d.sdp.type !== 'offer' || c.step === 'calling') return; link(uid, cid); } const x = links.get(uid)!, y = x.pc;
     if (d.sdp.type === 'offer' && (x.making || y.signalingState !== 'stable') && first(uid)) return;
-    try { await y.setRemoteDescription(d.sdp); if (links.get(uid) !== x) return; if (!x.wire) fill(uid, x); for (const i of x.early.splice(0)) await y.addIceCandidate(i).catch(() => { }); if (d.sdp.type === 'offer') { await y.setLocalDescription(); to(uid, { k: 'sdp', sdp: y.localDescription }, cid); } } catch { /* the timer of the connection ends one that stays broken */ }
+    x.camId = typeof d.cam === 'string' ? d.cam : ''; try { await y.setRemoteDescription(d.sdp); if (links.get(uid) !== x) return; if (!x.wire) fill(uid, x); for (const i of x.early.splice(0)) await y.addIceCandidate(i).catch(() => { }); if (d.sdp.type === 'offer') { await y.setLocalDescription(); to(uid, { k: 'sdp', sdp: y.localDescription, cam: camId() }, cid); } } catch { /* the timer of the connection ends one that stays broken */ }
   } else if (d.k === 'ice' && l && d.ice) { if (!l.pc.remoteDescription) l.early.push(d.ice); else l.pc.addIceCandidate(d.ice).catch(() => { }); }
 }
 onSignal(m => {
@@ -190,7 +192,7 @@ function hearLevels() {
 }
 
 // ---- What the pages tell each other during the call ----
-const hello = (uid?: string) => { const c = call; if (c) for (const u of uid ? [uid] : links.keys()) chat(u, { mute: c.mute, share: c.sharing, sound: c.sound, hush: c.hush, can: c.sharing && whole, s: c.since ? Math.round((Date.now() - c.since) / 1000) : 0 }); };
+const hello = (uid?: string) => { const c = call; if (c) for (const u of uid ? [uid] : links.keys()) chat(u, { mute: c.mute, cam: c.cam, share: c.sharing, sound: c.sound, hush: c.hush, can: c.sharing && whole, s: c.since ? Math.round((Date.now() - c.since) / 1000) : 0 }); };
 export function setMute(v: boolean) { mic?.getAudioTracks().forEach(t => { t.enabled = !v; }); set({ mute: v }); hello(); }
 // How sharp a shared screen may be, always with up to 60 pictures a second. It never gets sharper than the screen itself.
 export type Sharp = '1080' | '1440' | '2160'; const SHARP: Sharp[] = ['1080', '1440', '2160'], SKEY = 'nexus-dev-sharp'; let sharp: Sharp = '1440'; try { const v = localStorage.getItem(SKEY) as Sharp; if (SHARP.includes(v)) sharp = v; } catch { /* storage is off */ }
@@ -206,6 +208,14 @@ function addShow(pc: RTCPeerConnection) {
     try { const p = s.getParameters() as RTCRtpSendParameters & { degradationPreference?: string }; p.degradationPreference = 'maintain-resolution'; for (const e of p.encodings) { e.maxBitrate = bitsFor(width, height); e.maxFramerate = 60; } s.setParameters(p).catch(() => { }); } catch { /* the browser chooses */ }
   }
 }
+// ---- The camera ----
+const camId = () => call?.cam ? camNow()?.stream.id || '' : '';
+function addCam(pc: RTCPeerConnection) { const c = camNow(), t = c?.stream.getVideoTracks()[0]; if (!c || !t) return; const s = pc.addTrack(t, c.stream); try { const p = s.getParameters(); for (const e of p.encodings) e.maxBitrate = 1.8e6; s.setParameters(p).catch(() => { }); } catch { /* the browser chooses */ } camOut.set(pc, s); }
+const camOut = new WeakMap<RTCPeerConnection, RTCRtpSender>();
+export function startCam() { if (!call?.since || call.cam || !camNow()) return; set({ cam: true }); for (const l of links.values()) if (l.wire) addCam(l.pc); hello(); }
+export function stopCam() { if (call?.cam) { for (const l of links.values()) { const s = camOut.get(l.pc); if (s) { l.pc.removeTrack(s); camOut.delete(l.pc); } } set({ cam: false }); hello(); } closeCam(); }
+// Another camera or background goes to everyone without a new connection.
+onCam(t => { for (const l of links.values()) camOut.get(l.pc)?.replaceTrack(t).catch(() => { }); }, () => { stopCam(); say('Your camera stopped.'); });
 export const canShare = !!navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices;
 // With sound, the voices of the call itself are left out, or everyone would hear themselves again. A browser that cannot do that may share the sound of a tab only.
 export async function share(sound: boolean) {
@@ -231,7 +241,7 @@ export const control = (uid: string, e: object) => { const w = links.get(uid)?.w
 bridge?.on(e => { if (e.type === 'control-off' && call?.controlled) { const u = call.controlled; set({ controlled: '' }); chat(u, { grant: false }); } if (e.type === 'answer') answer(); if (e.type === 'decline' && call?.step === 'incoming') hangUp(); });
 function hear(uid: string, m: any) {
   const p = peer(uid); if (!call || !p || !m || typeof m !== 'object') return; if (m.in) { if (call.controlled === uid) bridge?.input(m.in); return; }
-  if ('share' in m) { setPeer(uid, { mute: !!m.mute, sound: !!m.share && !!m.sound, hush: !!m.hush, canControl: !!m.can && !!m.share, ...(m.share ? {} : { screen: null, control: '' }) }); const since = Date.now() - m.s * 1000; if (Number.isFinite(since) && m.s > 0 && m.s < 864000 && since < call.since - 1500) set({ since }); }
+  if ('share' in m) { setPeer(uid, { mute: !!m.mute, sound: !!m.share && !!m.sound, hush: !!m.hush, canControl: !!m.can && !!m.share, ...(m.cam ? {} : { cam: null }), ...(m.share ? {} : { screen: null, control: '' }) }); const since = Date.now() - m.s * 1000; if (Number.isFinite(since) && m.s > 0 && m.s < 864000 && since < call.since - 1500) set({ since }); }
   if (m.ask) letIn(uid); if (m.leave) { if (asking === uid) { asking = ''; bridge?.controlEnd(); } if (call.controlled === uid) endControl(); }
   if ('grant' in m) { if (m.grant) { if (p.control === 'asked') setPeer(uid, { control: 'on' }); else chat(uid, { leave: 1 }); } else if (p.control) { say(p.control === 'on' ? `${p.name} took the control back.` : `${p.name} said no to that.`); setPeer(uid, { control: '' }); } }
 }

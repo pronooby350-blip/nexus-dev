@@ -58,6 +58,10 @@ The app also runs beside the clock, shows friends the game or program in front (
 
 `source/src/pages/Dms.tsx` is the friends page, `Private.tsx` a chat with one friend or a group, `source/src/lib/live.ts` knows who is online, and `source/src/lib/call.ts` makes the calls. The class `Live` in `setup/ai-worker.js` passes notes between friends and members of the same group only, and counts unread messages (`source/src/lib/badge.ts` shows them). A group is a `collab` document with the line `--[[nexus-group]]` as its script (`source/src/lib/groups.ts`), so it needs no database rules of its own. The voice rooms beside each chat room (`source/src/lib/voice.ts`, `components/Voice.tsx`, sound code in `source/public/voice.js`) are for every member, up to 25 in each. There the sound goes through the class `Voice` in the worker, so strangers never see each other's internet address, and a daily limit in the worker keeps it inside the free plan. Announcements, Update log and Bug reports are channels where only the owner, admins and mods write (`NEWS` in `source/src/lib/cloud.ts`, `components/Channels.tsx`). The owner gives out the roles on the profile page of a member. **Every change that members notice gets an entry in `source/src/data/updates.ts` in the same commit**: that file is the update log. Tickets are in the collection `tickets`, and only the owner can read them. Reactions, "is typing" and @everyone go through the class `Live` (`source/src/lib/talk.ts`). When `setup/firestore.rules` changes in a way the site needs, raise the number in `match /version` there and in `freshRules`: the Chat page then shows the owner how to publish them.
 
+Cameras work in calls and groups only, not in the public voice rooms (`source/src/lib/camera.ts`, `source/src/components/Camera.tsx`). The background is changed on the device of the person with [MediaPipe](https://github.com/google-ai-edge/mediapipe) by Google and its selfie model, [Apache 2.0](source/public/vision/LICENSE), in `source/public/vision/`. It loads only when someone chooses a background.
+
+A screen in a voice room (`source/src/lib/stage.ts`, `film` in `setup/ai-worker.js`) goes through the Cloudflare worker, so members never see each other's internet address. Up to three people per room can share, in 1080p with 15 pictures a second or 720p with 30. Nothing is sent while nobody watches. It counts towards the same free daily limit as the voices.
+
 A call has up to five people, each connected to every other one. Voice and screen go directly between the two devices (WebRTC, with public STUN servers). A shared screen may be up to 4K and 60 pictures a second (`addShow` in `call.ts`). There is no relay server, so a few strict networks, such as some schools and mobile networks, cannot connect.
 
 ## Accounts, chat and the AI helper
@@ -85,6 +89,7 @@ The code is in `source/`. The built site is in the main folder, with a copy in `
     node scripts/check-data.mjs                     # links between lessons, systems and paths
     node scripts/check-practice.mjs                 # every task's answer passes, and tests of the interpreter
     node scripts/test-members.mjs                   # accounts, chat, friends, shared code and AI, on the Firebase emulators
+    node scripts/test-live.mjs                      # screens in voice rooms and cameras in calls, after the one above
     node scripts/check-luau.mjs                     # needs LUAU_LSP and LUAU_DEFS
 
 The Luau was checked against Roblox type definitions. It has not been played in Roblox Studio, so test each system in your own place. Animation and sound IDs of 0 are placeholders for yours.
