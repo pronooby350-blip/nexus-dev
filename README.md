@@ -44,6 +44,10 @@ The site opens only after signing up or logging in (`Gate` in `source/src/App.ts
 
 Tap a name or picture to open `#player-<uid>` (`source/src/pages/Player.tsx`): picture, tag, join date, About me and the last Showcase posts. The tag and date come from Firebase, the picture and About me from the worker.
 
+## Windows app
+
+`desktop/` is a small Electron window that opens the live site, so there is nothing to update when the site changes. GitHub builds, installs and checks it (`.github/workflows/desktop.yml`) and puts `Nexus-Dev-Setup.exe` on the Releases page. For a new version, raise `version` in `desktop/package.json` and push. People then install it again over the old one. `#app` is the download page.
+
 ## Learn Luau
 
 `#learn` holds the general Luau games. Their content is plain text in `source/src/learn/`: `quiz.txt`, `bugs.txt`, `order.txt`, `challenges.txt`, `builds.txt`, `cards.txt` and `sheet.txt`. The right quiz answer is never written down: it is what the code prints. Add new bugs, challenges and steps at the end, because saved progress uses their position. `node scripts/check-practice.mjs` runs everything.

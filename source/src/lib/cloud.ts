@@ -1,3 +1,4 @@
+import { inApp } from './app';
 import { useSyncExternalStore } from 'react';
 import { initializeApp } from 'firebase/app';
 import { applyActionCode, browserLocalPersistence, checkActionCode, confirmPasswordReset, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
@@ -81,10 +82,13 @@ export async function sendLink(p: Purpose, email: string) {
   keep(localStorage, slot(p, email), Date.now());
 }
 // Runs once, when someone comes back from the page of Firebase.
+export let elsewhere = '';
+export const goHere = () => { elsewhere = ''; put({}); };
 export async function comeBack() {
   const q = new URLSearchParams(location.search), done = q.get('done'), key = q.get('key'); if (!done) return;
   history.replaceState(null, '', location.pathname + (done === 'reset' ? '#account-login' : '#account'));
   const x = keep(localStorage, DEL); if (done === 'delete' && key && x?.hash && await hash(new TextEncoder().encode(key)) === x.hash) { keep(localStorage, DEL, { ...x, ok: true }); dispatchEvent(new Event('storage')); }
+  else if (done === 'delete' && !inApp && /^[\w-]{36}$/.test(key || '')) { elsewhere = 'nexusdev://delete?key=' + key; put({}); }
 }
 // The link can be opened in another tab or on a phone, so the first page keeps looking.
 export async function lookAgain() { if (!user || st.verified) return; await user.reload(); if (user?.emailVerified) { await user.getIdToken(true); put({ verified: true }); } }

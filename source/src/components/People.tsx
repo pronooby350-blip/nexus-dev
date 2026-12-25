@@ -1,3 +1,4 @@
+import { askFor } from './AskName';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUp, Ban, Code2, Crown, EllipsisVertical, Flag, Paperclip, Pencil, Trash2, UserPlus, X } from 'lucide-react';
 import { OWNER, TAGS } from '../data/tags';
@@ -27,7 +28,7 @@ const time = (n?: number) => n ? new Date(n).toLocaleString([], Date.now() - n >
 // Messages in a row from one person share one picture and name. After ten quiet minutes the name and time show again.
 const follows = (a?: Message, b?: Message) => !!a && !!b && a.uid === b.uid && a.tag === b.tag && (b.at || Date.now()) - (a.at || Date.now()) < 6e5;
 // Only the owner sees this. The person keeps the account, progress and friends.
-export function askName(uid: string, old: string, act: (f: () => Promise<any>, done?: string) => void) { const n = prompt(`New name for ${old}`, '')?.trim(); if (n) act(() => rename(uid, n), `${old} is now called ${n}.`); }
+export async function askName(uid: string, old: string, act: (f: () => Promise<any>, done?: string) => void) { const n = await askFor(`New name for ${old}`); if (n) act(() => rename(uid, n), `${old} is now called ${n}.`); }
 export function Chat({ path, className, hint, solo, files }: { files?: boolean; path: string; className?: string; hint: string; solo?: boolean }) {
   const m = useMe(), { get, set } = useStore(); const [list, setList] = useState<Message[]>(), [err, setErr] = useState(''), [note, setNote] = useState(''), [text, setText] = useState(''), [code, setCode] = useState<string | null>(null), [menu, setMenu] = useState(''), [busy, setBusy] = useState(false); const f = useFiles(setNote), pick = useRef<HTMLInputElement>(null), take = (l: FileList | null) => { const a = [...(l || [])]; if (files && ok && a.length) f.add(a); return files && a.length > 0; }; const empty = !text.trim() && !code?.trim() && !f.list.length; const log = useRef<HTMLDivElement>(null), near = useRef(true), ok = get('chat-ok', false);
   useEffect(() => { setList(undefined); setErr(''); near.current = true; let last = ''; let begun = false; return watchChat(path, l => { const x = l[l.length - 1]; if (begun && x && x.id !== last && x.uid !== me().uid) sfx('receive'); begun = true; last = x?.id || ''; setList(l); setErr(''); }, e => setErr(why(e))); }, [path]);
