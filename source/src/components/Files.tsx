@@ -26,6 +26,6 @@ function One({ f, from }: { f: Sent; from: string }) {
   const fail = () => { setBad(true); fetch(src, { method: 'HEAD' }).then(r => setGone(r.status === 404), () => { }); };
   return <figure className="min-w-0 max-w-[520px] border border-line2 bg-black">{bad ? <p className="p-3 text-dim">{gone ? 'This file is gone.' : `This browser cannot play ${f.name.split('.').pop()!.toUpperCase()} files. Download it instead.`}</p>
     : k === 'image' ? <a href={src} target="_blank" rel="noreferrer noopener" aria-label={`Open the picture ${f.name}`}><img src={src} alt={`${f.name}, from ${from}`} loading="lazy" onError={fail} className="max-h-[420px] min-h-[80px] w-full object-contain" /></a>
-    : k === 'video' ? <video src={src} controls playsInline preload="metadata" onError={fail} aria-label={`${f.name}, from ${from}`} className="max-h-[420px] w-full" /> : <Player src={src} name={f.name} onError={fail} />}
+    : k === 'video' ? <Player key="v" video src={src} name={f.name} label={`${f.name}, from ${from}`} onError={fail} /> : <Player src={src} name={f.name} onError={fail} />}
     {!gone && <figcaption className="flex items-center gap-2 border-t border-line pl-3 text-sm text-dim"><I size={16} className="shrink-0" /><span className="min-w-0 flex-1 truncate">{f.name}</span><span className="shrink-0">{sizeText(f.size)}</span><a href={urlOf(f.id, true)} className="btn-g w-11 shrink-0 !px-0" aria-label={`Download ${f.name}`}><Download size={17} /></a></figcaption>}</figure>;
 }
