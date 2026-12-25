@@ -1,0 +1,42 @@
+# Builds the Windows app, installs it, checks it, and puts the installer on the Releases page.
+# To send out a new version, raise "version" in desktop/package.json and push.
+name: Windows app
+on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/desktop.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults: { run: { working-directory: desktop, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm run build
+      - name: Install it like a member would, then check it
+        run: |
+          Start-Process dist/Nexus-Dev-Setup.exe -ArgumentList '/S' -Wait
+          $env:APP = "$env:LOCALAPPDATA\Programs\nexus-dev-app\Nexus Dev.exe"
+          if (!(Test-Path $env:APP)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter '*.exe' | ForEach-Object FullName; throw 'The app was not installed' }
+          npm test
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: app, path: desktop/dist/Nexus-Dev-Setup.exe, if-no-files-found: error }
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    env: { GH_TOKEN: '${{ github.token }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: app }
+      - run: |
+          tag="v$(node -p "require('./desktop/package.json').version")"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is out already. Raise the version to send out a new one."; exit 0; fi
+          gh release create "$tag" Nexus-Dev-Setup.exe --target "$GITHUB_SHA" --title "Nexus Dev $tag for Windows" --notes "Download Nexus-Dev-Setup.exe and open it. It is the same site, account and chat, in its own window. The app is not signed, so Windows can show a warning: More info, then Run anyway."
