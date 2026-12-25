@@ -1,7 +1,8 @@
-// The shared AI for Nexus Dev, and the files of the Showcase room, profile pictures and changed names. It runs on Cloudflare Workers.
+// The shared AI for Nexus Dev, and the files of the Showcase room, profile pictures and changed names, and who is online. It runs on Cloudflare Workers.
 // Free: add a Workers AI binding called AI, and the variable PROJECT (your Firebase project ID). No key and no bank card.
 // Better answers, but paid: also add the secret ANTHROPIC_API_KEY. Then Claude answers instead of the free model.
 // Only signed-in members can use it. setup/firestore.rules counts the questions.
+import { DurableObject } from 'cloudflare:workers';
 const FREE_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const SITE = 'https://pronooby350-blip.github.io';
 const RULES = `You are the AI helper of Nexus Dev, a site where people learn to make Roblox games. Many readers are teenagers, so keep everything suitable for age 13 and up.
@@ -93,6 +94,71 @@ async function people(req, env, url) {
   if (what) { let name; try { name = JSON.parse(new TextDecoder().decode(body)).name; } catch { /* refused below */ } if (!who.owner) return fail(403, 'Only the owner can do that.', head); if (uid === who.uid || typeof name !== 'string' || !/^[A-Za-z0-9_]{3,16}$/.test(name)) return fail(400, 'Use 3 to 16 letters, numbers or _ for the name.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body: JSON.stringify({ name }) })); }
   const b = new Uint8Array(body); if (uid || b[0] !== 0xff || b[1] !== 0xd8 || b[2] !== 0xff) return fail(415, 'That is not a picture.', head); return store.fetch(new Request(url, { method: 'POST', headers: h, body }));
 }
+// ---- Who is online, and calls between friends ----
+// Every open page keeps one line (a WebSocket) to one small room. Only people who are friends on both sides see or reach each other.
+// Voice and screen go straight from friend to friend. This only passes on the notes they need to find each other, and keeps none of them.
+async function live(req, env, url) {
+  const head = cors(env), json = o => new Response(JSON.stringify(o), { headers: { ...head, 'content-type': 'application/json', 'cache-control': 'no-store' } }); if (!env.LIVE) return fail(503, 'Calls are not switched on yet.', head); const room = env.LIVE.get(env.LIVE.idFromName('live'));
+  if (req.method === 'GET') return url.pathname === '/live' && req.headers.get('upgrade') === 'websocket' && req.headers.get('origin') === head['access-control-allow-origin'] ? room.fetch(req) : fail(404, 'Not found', head);
+  if (req.method !== 'POST' || !['/live/ticket', '/live/friends'].includes(url.pathname)) return fail(404, 'Not found', head);
+  const who = await whoIs(req, env, head); if (who instanceof Response) return who;
+  const r = await fetch(`${env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${env.PROJECT}/databases/(default)/documents:runQuery`, { method: 'POST', headers: { authorization: req.headers.get('authorization'), 'content-type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'friends' }], where: { fieldFilter: { field: { fieldPath: 'users' }, op: 'ARRAY_CONTAINS', value: { stringValue: who.uid } } }, limit: 500 } }) });
+  if (!r.ok) return fail(r.status === 429 ? 429 : 502, 'Your friends could not be loaded. Try again.', head);
+  const pals = (await r.json()).filter(x => x.document).map(x => { const f = x.document.fields; return [f.users.arrayValue.values.map(v => v.stringValue).find(u => u !== who.uid), f.state.stringValue === 'ok' ? 'ok' : f.from.stringValue === who.uid ? 'sent' : 'got']; });
+  return json(await room.enter(who.uid, pals, url.pathname === '/live/ticket'));
+}
+const parse = (s, most) => { try { return typeof s === 'string' && s.length <= most ? JSON.parse(s) : null; } catch { return null; } };
+export class Live extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env); this.sql = ctx.storage.sql; this.busy = new Map();
+    this.sql.exec('CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, uid TEXT, at INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pals (uid TEXT, other TEXT, state TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS notes (uid TEXT, other TEXT, text TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID');
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+  // Both lists have to say it, so whoever ends a friendship is out of reach at once.
+  friends(uid) { return this.sql.exec("SELECT a.other FROM pals a JOIN pals b ON b.uid = a.other AND b.other = a.uid WHERE a.uid = ? AND a.state = 'ok' AND b.state = 'ok'", uid).toArray().map(x => x.other); }
+  // A page that was closed roughly stops sending its ping.
+  alive(ws) { const a = ws.deserializeAttachment(); return ws.readyState === 1 && Date.now() - Math.max(a.at, this.ctx.getWebSocketAutoResponseTimestamp(ws)?.getTime() || 0) < 75000; }
+  lines(uid) { return this.ctx.getWebSockets(uid).filter(w => this.alive(w)); }
+  seen(uid) {
+    const all = this.lines(uid).map(w => w.deserializeAttachment()).filter(a => a.show); if (!all.length) return null;
+    return { s: all.some(a => a.s === 'on') ? 'on' : 'idle', app: all.find(a => a.app)?.app || null, call: all.some(a => a.call) };
+  }
+  tell(uid, o) { const s = JSON.stringify(o); for (const w of this.lines(uid)) try { w.send(s); } catch { /* it just closed */ } }
+  spread(uid, to = this.friends(uid)) { const v = this.seen(uid); for (const f of to) this.tell(f, { t: 'who', uid, v }); }
+  hello(uid) { return { t: 'hi', who: Object.fromEntries(this.friends(uid).map(f => [f, this.seen(f)])), notes: Object.fromEntries(this.sql.exec('SELECT uid, text FROM notes WHERE other = ?', uid).toArray().map(x => [x.uid, x.text])) }; }
+  enter(uid, pals, ticket) {
+    const before = this.friends(uid); this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pals WHERE uid = ?', uid); for (const [o, s] of pals) this.sql.exec('INSERT OR REPLACE INTO pals VALUES (?, ?, ?)', uid, o, s); });
+    // Notes belong to open requests only.
+    const open = new Set(pals.filter(p => p[1] !== 'ok').map(p => p[0])); for (const n of this.sql.exec('SELECT uid, other FROM notes WHERE uid = ? OR other = ?', uid, uid).toArray()) if (!open.has(n.uid === uid ? n.other : n.uid)) this.sql.exec('DELETE FROM notes WHERE uid = ? AND other = ?', n.uid, n.other);
+    const now = this.friends(uid); this.tell(uid, this.hello(uid)); this.spread(uid, now.filter(f => !before.includes(f))); for (const f of before.filter(f => !now.includes(f))) this.tell(f, { t: 'who', uid, v: null });
+    if (!ticket) return {}; const id = crypto.randomUUID(); this.sql.exec('DELETE FROM tickets WHERE at < ?', Date.now() - 60000); this.sql.exec('INSERT INTO tickets VALUES (?, ?, ?)', id, uid, Date.now()); return { ticket: id };
+  }
+  async fetch(req) {
+    const id = new URL(req.url).searchParams.get('ticket') || '', k = this.sql.exec('SELECT uid FROM tickets WHERE id = ? AND at > ?', id, Date.now() - 60000).toArray()[0]; if (!k) return new Response('Log in first.', { status: 401 }); this.sql.exec('DELETE FROM tickets WHERE id = ?', id);
+    const old = this.ctx.getWebSockets(k.uid); if (old.length >= 8) old[0].close(4000, 'Too many pages');
+    const [page, mine] = Object.values(new WebSocketPair()), cid = crypto.randomUUID().slice(0, 8); this.ctx.acceptWebSocket(mine, [k.uid]); mine.serializeAttachment({ uid: k.uid, cid, at: Date.now(), show: false, s: 'on', app: null, call: false });
+    mine.send(JSON.stringify({ ...this.hello(k.uid), cid })); if (!await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(Date.now() + 60000); return new Response(null, { status: 101, webSocket: page });
+  }
+  webSocketMessage(ws, text) {
+    const a = ws.deserializeAttachment(), now = Date.now(), b = this.busy.get(a.cid) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = 0; b.at = now; } b.n++; this.busy.set(a.cid, b); if (b.n > 250) return ws.close(4001, 'Too much at once');
+    const m = parse(text, 60000); if (!m) return;
+    if (m.t === 'me') {
+      const was = JSON.stringify(this.seen(a.uid)), app = m.app && typeof m.app.name === 'string' ? { name: m.app.name.replace(/[\p{C}<>]/gu, '').slice(0, 40), game: !!m.app.game, at: Number.isFinite(m.app.at) ? m.app.at : now } : null;
+      ws.serializeAttachment({ ...a, show: !!m.show, s: m.s === 'idle' ? 'idle' : 'on', app: app?.name ? app : null, call: !!m.call }); if (JSON.stringify(this.seen(a.uid)) !== was) this.spread(a.uid);
+    } else if (m.t === 'note' && typeof m.to === 'string' && typeof m.text === 'string') {
+      if (!this.sql.exec("SELECT 1 FROM pals WHERE uid = ? AND other = ? AND state = 'sent'", a.uid, m.to).toArray().length) return;
+      this.sql.exec('INSERT OR REPLACE INTO notes VALUES (?, ?, ?)', a.uid, m.to, m.text.slice(0, 120)); this.tell(m.to, { t: 'note', uid: a.uid, text: m.text.slice(0, 120) });
+    } else if (m.t === 'to' && typeof m.to === 'string' && m.d && typeof m.d === 'object') {
+      if (m.to !== a.uid && !this.friends(a.uid).includes(m.to)) return ws.send(JSON.stringify({ t: 'gone', to: m.to, id: m.d.id }));
+      const to = this.lines(m.to).filter(w => w !== ws && (!m.cid || w.deserializeAttachment().cid === m.cid)), s = JSON.stringify({ t: 'from', uid: a.uid, cid: a.cid, d: m.d }); for (const w of to) try { w.send(s); } catch { /* it just closed */ }
+      if (!to.length && m.to !== a.uid) ws.send(JSON.stringify({ t: 'gone', to: m.to, id: m.d.id }));
+    }
+  }
+  left(ws) { const a = ws.deserializeAttachment(); this.busy.delete(a.cid); this.spread(a.uid); for (const f of a.call ? this.friends(a.uid) : []) this.tell(f, { t: 'left', uid: a.uid, cid: a.cid }); }
+  webSocketClose(ws) { try { ws.close(); } catch { /* closed */ } this.left(ws); }
+  webSocketError(ws) { this.left(ws); }
+  async alarm() { const all = this.ctx.getWebSockets(); for (const w of all) if (!this.alive(w)) { try { w.close(4002, 'Gone quiet'); } catch { /* closed */ } this.left(w); } if (all.length) await this.ctx.storage.setAlarm(Date.now() + 60000); }
+}
 export class Files {
   constructor(ctx, env) {
     this.env = env; this.sql = ctx.storage.sql; this.ctx = ctx;
@@ -160,7 +226,7 @@ export default {
   async fetch(req, env) {
     const head = { 'access-control-allow-origin': env.SITE || SITE, vary: 'origin' };
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...head, 'access-control-allow-methods': 'POST, DELETE', 'access-control-allow-headers': req.headers.get('access-control-request-headers') || '', 'access-control-max-age': '86400' } });
-    const url = new URL(req.url); if (url.pathname.startsWith('/files/')) return files(req, env, url); if (/^\/people(\/|$)/.test(url.pathname)) return people(req, env, url);
+    const url = new URL(req.url); if (url.pathname.startsWith('/files/')) return files(req, env, url); if (/^\/people(\/|$)/.test(url.pathname)) return people(req, env, url); if (/^\/live(\/|$)/.test(url.pathname)) return live(req, env, url);
     if (req.method !== 'POST' || url.pathname !== '/v1/messages') return fail(404, 'Not found', head);
     if (+(req.headers.get('content-length') || 0) > 6e6) return fail(413, 'The pictures are too big.', head);
     let q, uid; const token = (req.headers.get('authorization') || '').replace(/^Bearer /, '');

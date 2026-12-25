@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Nexus Dev</title><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https://nexu-ai.pronooby350.workers.dev; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;font:600 15px "Segoe UI",sans-serif;color:#fff;user-select:none}
+#c{position:absolute;left:0;top:0;display:none;align-items:center;gap:8px;padding-left:20px;padding-top:16px;will-change:transform}
+#c svg{position:absolute;left:0;top:0}
+#p{display:grid;place-items:center;width:40px;height:40px;border:2px solid #ffc53d;background:#000;overflow:hidden;font-size:18px}#p img{width:100%;height:100%;object-fit:cover}
+#n{background:#000;border:2px solid #ffc53d;padding:4px 8px}
+#b{display:none;height:100%;align-items:center;gap:12px;background:#000;border:2px solid #ffc53d;padding:0 8px 0 14px}#b span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#b a{background:#ffc53d;color:#000;text-decoration:none;padding:8px 14px}
+</style>
+<div id="c"><svg width="22" height="30" viewBox="0 0 22 30"><path d="M2 2v22l6-5 4 9 4-2-4-8h8z" fill="#ffc53d" stroke="#000" stroke-width="2"/></svg><span id="p"></span><span id="n"></span></div>
+<div id="b"><span id="t"></span><a href="https://stop.invalid/">Stop (Ctrl+Alt+X)</a></div>
+<script>
+const q = new URLSearchParams(location.search), name = q.get('name') || 'A friend', $ = i => document.getElementById(i);
+if (q.has('bar')) { $('b').style.display = 'flex'; $('t').textContent = name + ' controls this computer'; }
+else { $('n').textContent = name; $('p').textContent = name[0].toUpperCase(); if (q.get('pic')) { const i = new Image(); i.onload = () => $('p').replaceChildren(i); i.src = q.get('pic'); } }
+function at(x, y) { $('c').style.display = 'flex'; $('c').style.transform = `translate(${x * innerWidth}px,${y * innerHeight}px)`; }
+</script></html>
