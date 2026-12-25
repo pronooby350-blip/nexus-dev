@@ -34,7 +34,7 @@ The stops and their text are in `source/src/data/tour.ts`, and new members are a
 
 ## Sound
 
-The background music is `source/public/music.mp3`. Button, message and answer sounds are from the [Oculus Audio Pack 01](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/) by Oculus VR, LLC, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), in `source/public/sfx` (see `LICENSE.txt` there; the credit has to stay), played by `source/src/lib/sound.ts`. Browsers block music until the first tap, so the site opens with a "Tap to enter" screen (`source/src/components/Door.tsx`) unless the browser allows music at once or the music is off. Both can be turned off on the account page, and the music also at the top of every page.
+The background music is `source/public/music.mp3`. Button, message and answer sounds are from the [Oculus Audio Pack 01](https://developers.meta.com/vr/downloads/package/oculus-audio-pack-1/) by Oculus VR, LLC, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), in `source/public/sfx` (see `LICENSE.txt` there; the credit has to stay), played by `source/src/lib/sound.ts`. Browsers block music until the first tap, so the site opens with a "Tap to enter" screen (`source/src/components/Door.tsx`) unless the browser allows music at once or the music is off. Members can use their own MP3 on the account page: `source/src/lib/song.ts` keeps it in the browser (IndexedDB) and never uploads it. Both can be turned off on the account page, and the music also at the top of every page.
 
 ## Accounts only
 

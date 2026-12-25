@@ -1,23 +1,30 @@
 import { useSyncExternalStore } from 'react';
+import { dropSong, readSong, saveSong } from './song';
 // Background music and small sounds for the whole site. The sounds are free recordings from the Oculus Audio Pack, see public/sfx/LICENSE.txt.
 // The choices belong to the device, not the account: a phone in class and a computer at home can differ.
-const KEY = 'nexus-dev-sound'; let on = { music: true, sfx: true }; try { on = { ...on, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* storage is off */ }
+const KEY = 'nexus-dev-sound'; let on = { music: true, sfx: true, song: '' }; try { on = { ...on, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* storage is off */ }
 const subs = new Set<() => void>(); export const useSound = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => on);
 
 let ctx: AudioContext | undefined, music: HTMLAudioElement | undefined, gain: GainNode | undefined, loud = .2, touched = false, stop = 0;
+// Empty while a member's own song is being read.
+const OURS = './music.mp3'; let src = on.song ? '' : OURS;
 const context = () => { try { ctx ||= new AudioContext(); if (ctx.state !== 'running') ctx.resume().catch(() => { }); } catch { /* no sound here */ } return ctx; };
 // Someone's video or sound is playing, so the background music waits.
 const busy = () => [...document.querySelectorAll<HTMLMediaElement>('video, audio')].some(m => !m.paused && !m.muted);
 function play() {
-  if (busy() || !touched || !on.music || document.hidden) return; const c = context(); if (!c) return; clearTimeout(stop);
+  if (busy() || !touched || !on.music || document.hidden) return; const c = context(); if (!c || !src) return; clearTimeout(stop);
   // iPhones ignore volume on an audio element, so the music gets its volume from a gain node.
-  if (!music) { music = new Audio('./music.mp3'); music.loop = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(music).connect(gain); gain.connect(c.destination); }
+  if (!music) { music = new Audio(src); music.loop = true; gain = c.createGain(); gain.gain.value = 0; c.createMediaElementSource(music).connect(gain); gain.connect(c.destination); }
   if (music.paused) music.play().catch(() => { /* starts with the next tap */ }); gain!.gain.setTargetAtTime(loud, c.currentTime, .3);
 }
 export const musicLevel = (v = .2) => { loud = v; play(); };
 export const restartMusic = () => { if (music) music.currentTime = 0; };
+const keep = (o: Partial<typeof on>) => { on = { ...on, ...o }; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch { /* storage is off */ } subs.forEach(f => f()); };
+function change(to: string) { const old = src; src = to; if (music) { music.pause(); music.src = to; } if (old.startsWith('blob:')) URL.revokeObjectURL(old); }
+export async function setSong(f: File) { const u = await saveSong(f); change(u); keep({ song: f.name.replace(/\.[^.]+$/, '').slice(0, 80) || 'My song', music: true }); play(); }
+export async function ourSong() { await dropSong(); change(OURS); keep({ song: '' }); play(); }
 export function setSound(k: 'music' | 'sfx', v: boolean) {
-  on = { ...on, [k]: v }; try { localStorage.setItem(KEY, JSON.stringify(on)); } catch { /* storage is off */ } subs.forEach(f => f());
+  keep({ [k]: v });
   if (k === 'sfx') { if (v) sfx('pass'); } else if (v) play(); else if (music && ctx) { gain!.gain.setTargetAtTime(0, ctx.currentTime, .1); stop = window.setTimeout(() => music?.pause(), 500); }
 }
 
@@ -45,7 +52,8 @@ function knock() {
 export function startSound() {
   // Load the small files early, so that the first tap already has its sound.
   if (on.sfx) setTimeout(() => (Object.keys(SOUNDS) as Name[]).forEach(n => file(n).catch(() => { })), 800);
-  const first = () => { if (!touched && on.sfx) { const c = context(); if (c) (Object.keys(SOUNDS) as Name[]).forEach(n => sound(n, c).catch(() => { })); } touched = true; play(); }; knock();
+  const first = () => { if (!touched && on.sfx) { const c = context(); if (c) (Object.keys(SOUNDS) as Name[]).forEach(n => sound(n, c).catch(() => { })); } touched = true; play(); };
+  if (src) knock(); else readSong().catch(() => '').then(u => { if (src) return; if (!u) keep({ song: '' }); src = u || OURS; if (touched) play(); else knock(); });
   for (const e of ['pointerup', 'keydown', 'click']) addEventListener(e, first, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) music?.pause(); else play(); });
   document.addEventListener('play', () => music?.pause(), true); for (const e of ['pause', 'ended']) document.addEventListener(e, () => setTimeout(play, 400), true);
