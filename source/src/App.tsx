@@ -2,7 +2,8 @@ import { AppBar, AskApp } from './components/AskApp';
 import { GetApp, OpenApp } from './pages/GetApp';
 import { GroupPage } from './pages/Private';
 import { Count, useTotal } from './components/Status';
-import { AskActivity, Dms } from './pages/Dms';
+import { DoingNote } from './components/Doing';
+import { Dms } from './pages/Dms';
 import { TvHost } from './components/Watch';
 import { CallBar } from './components/Call';
 import { RoomPopOuts, VoiceBar } from './components/Voice';
@@ -70,6 +71,6 @@ function Site() {
     <main id="main"><Guard key={now}><motion.div initial={{ y: 10 }} animate={{ y: 0 }} transition={{ duration: .3, ease: 'easeOut' }}><View r={now} search={() => setS(true)} /></motion.div></Guard></main>
     <nav aria-label="Main" className={cx('fixed inset-x-0 bottom-0 z-30 border-t border-line bg-ink pb-[env(safe-area-inset-bottom)] md:hidden', typing && 'hidden')}><div className="grid h-[68px] grid-cols-6">{NAV.filter(n => n[0] !== 'library').map(([id, t, I]) => <a key={id} href={'#' + id} style={tint(id)} aria-current={cur === id ? 'page' : undefined} className={cx('relative flex flex-col items-center justify-center gap-1 text-[13px] transition active:scale-95', cur === id ? 'text-el' : 'text-mute')}>{cur === id && <motion.span layoutId="tab" className="absolute top-0 h-0.5 w-9 rounded-full bg-el" />}{id === 'chat' && <Count n={fresh} className="absolute left-1/2 top-1.5 ml-1.5" />}<I size={21} strokeWidth={cur === id ? 2.3 : 1.8} />{id === 'academy' ? 'Learn' : t}</a>)}</div></nav>
     {help && <Helper route={r} wide={wide} open={open} hide={typing} setOpen={o => wide ? set('helper', o) : setUp(o)} />}
-    <Tour member={!!me.uid && !!me.profile} /><AskActivity /><AskApp member={!!me.uid && !!me.profile} route={r} />
+    <Tour member={!!me.uid && !!me.profile} /><DoingNote member={!!me.uid && !!me.profile} uid={me.uid} /><AskApp member={!!me.uid && !!me.profile} route={r} />
     {s && <SearchBox close={() => setS(false)} />}</div></MotionConfig>;
 }

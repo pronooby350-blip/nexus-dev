@@ -109,11 +109,13 @@ async function live(req, env, url) {
   const who = await whoIs(req, env, head); if (who instanceof Response) return who;
   // The friends and groups of this person, read with their own sign-in.
   const mine = (from, field, more) => fetch(`${env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${env.PROJECT}/databases/(default)/documents:runQuery`, { method: 'POST', headers: { authorization: req.headers.get('authorization'), 'content-type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: from }], where: { fieldFilter: { field: { fieldPath: field }, op: 'ARRAY_CONTAINS', value: { stringValue: who.uid } } }, limit: 500, ...more } }) });
-  const [r, g] = await Promise.all([mine('friends', 'users'), mine('collab', 'members', { select: { fields: [{ fieldPath: 'members' }] } })]);
-  if (!r.ok || !g.ok) return fail(r.status === 429 || g.status === 429 ? 429 : 502, 'Your friends could not be loaded. Try again.', head);
+  const hidden = fetch(`${env.FIRESTORE || 'https://firestore.googleapis.com'}/v1/projects/${env.PROJECT}/databases/(default)/documents/blocks/${who.uid}:runQuery`, { method: 'POST', headers: { authorization: req.headers.get('authorization'), 'content-type': 'application/json' }, body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'people' }], limit: 500 } }) });
+  const [r, g, h] = await Promise.all([mine('friends', 'users'), mine('collab', 'members', { select: { fields: [{ fieldPath: 'members' }] } }), hidden]);
+  if (!r.ok || !g.ok || !h.ok) return fail([r, g, h].some(x => x.status === 429) ? 429 : 502, 'Your friends could not be loaded. Try again.', head);
   const pals = (await r.json()).filter(x => x.document).map(x => { const f = x.document.fields; return [f.users.arrayValue.values.map(v => v.stringValue).find(u => u !== who.uid), f.state.stringValue === 'ok' ? 'ok' : f.from.stringValue === who.uid ? 'sent' : 'got']; });
   const groups = (await g.json()).filter(x => x.document).map(x => [x.document.name.split('/').pop(), x.document.fields.members.arrayValue.values.map(v => v.stringValue).filter(u => u !== who.uid)]);
-  return json(await room.enter(who, pals, groups, url.pathname === '/live/ticket'));
+  const blocked = (await h.json()).filter(x => x.document).map(x => x.document.name.split('/').pop());
+  return json(await room.enter(who, pals, groups, blocked, url.pathname === '/live/ticket'));
 }
 const ROOMS = ['general', 'help', 'football', 'showcase', 'announcements', 'updates', 'bugs'].map(r => 'chat-' + r);
 // The faces for a reaction. The same list is in source/src/lib/talk.ts.
@@ -167,7 +169,7 @@ export class Live extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.sql = ctx.storage.sql; this.tv = new Tv(this.sql, env); this.busy = new Map();
     this.sql.exec('CREATE TABLE IF NOT EXISTS tickets (id TEXT PRIMARY KEY, uid TEXT, at INTEGER)'); this.sql.exec('CREATE TABLE IF NOT EXISTS pals (uid TEXT, other TEXT, state TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS notes (uid TEXT, other TEXT, text TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS mates (uid TEXT, gid TEXT, other TEXT, PRIMARY KEY (uid, gid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS unread (uid TEXT, chat TEXT, n INTEGER, who TEXT, at INTEGER, PRIMARY KEY (uid, chat)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS known (uid TEXT PRIMARY KEY) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS voices (id INTEGER PRIMARY KEY, json TEXT)'); this.sql.exec('CREATE TABLE IF NOT EXISTS roles (uid TEXT PRIMARY KEY, role TEXT) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS marks (chat TEXT, msg TEXT, uid TEXT, face TEXT, at INTEGER, PRIMARY KEY (chat, msg, uid, face)) WITHOUT ROWID'); this.called = 0;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS hides (uid TEXT, other TEXT, PRIMARY KEY (uid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS mates (uid TEXT, gid TEXT, other TEXT, PRIMARY KEY (uid, gid, other)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS unread (uid TEXT, chat TEXT, n INTEGER, who TEXT, at INTEGER, PRIMARY KEY (uid, chat)) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS known (uid TEXT PRIMARY KEY) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS voices (id INTEGER PRIMARY KEY, json TEXT)'); this.sql.exec('CREATE TABLE IF NOT EXISTS roles (uid TEXT PRIMARY KEY, role TEXT) WITHOUT ROWID'); this.sql.exec('CREATE TABLE IF NOT EXISTS marks (chat TEXT, msg TEXT, uid TEXT, face TEXT, at INTEGER, PRIMARY KEY (chat, msg, uid, face)) WITHOUT ROWID'); this.called = 0;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
   // Both lists have to say it, so whoever ends a friendship is out of reach at once.
@@ -184,12 +186,21 @@ export class Live extends DurableObject {
   lines(uid) { return this.ctx.getWebSockets(uid).filter(w => this.alive(w)); }
   seen(uid) {
     const all = this.lines(uid).map(w => w.deserializeAttachment()).filter(a => a.show); if (!all.length) return null;
-    return { s: all.some(a => a.s === 'on') ? 'on' : 'idle', app: all.find(a => a.app)?.app || null, call: all.some(a => a.call) };
+    return { s: all.some(a => a.s === 'on') ? 'on' : 'idle', app: all.find(a => a.app)?.app || null, call: all.some(a => a.call), pc: all.some(a => a.pc) };
   }
+  // What every member may see on a profile. The game or app and a call are not in it when this person switched that off.
+  open(uid) {
+    const all = this.lines(uid).map(w => w.deserializeAttachment()).filter(a => a.show); if (!all.length) return null;
+    return { s: all.some(a => a.s === 'on') ? 'on' : 'idle', app: all.find(a => a.pub && a.app)?.app || null, call: all.some(a => a.pub && a.call), pc: all.some(a => a.pc) };
+  }
+  // Someone who was blocked sees the other one offline.
+  openTo(uid, to) { return this.sql.exec('SELECT 1 FROM hides WHERE uid = ? AND other = ?', uid, to).toArray().length ? null : this.open(uid); }
+  // For the pages that show the profile of this person right now, and for the list of the owner.
+  shows(uid) { for (const w of this.ctx.getWebSockets()) { const a = w.deserializeAttachment(); if (a.look === uid || a.look === '*') try { w.send(JSON.stringify({ t: 'seen', v: { [uid]: this.openTo(uid, a.uid) } })); } catch { /* it just closed */ } } }
   tell(uid, o) { const s = JSON.stringify(o); for (const w of this.lines(uid)) try { w.send(s); } catch { /* it just closed */ } }
-  // How many members are online right now. Only the number is shown to everyone, never the names.
+  // How many members are online right now. The rooms show only the number.
   crowd() { const n = new Set(this.ctx.getWebSockets().filter(w => this.alive(w)).map(w => w.deserializeAttachment()).filter(a => a.show).map(a => a.uid)).size; if (n === this.n) return; this.n = n; this.toAll({ t: 'crowd', n }); }
-  spread(uid, to = this.friends(uid)) { this.crowd(); const v = this.seen(uid); for (const f of to) this.tell(f, { t: 'who', uid, v }); }
+  spread(uid, to = this.friends(uid)) { this.crowd(); this.shows(uid); const v = this.seen(uid); for (const f of to) this.tell(f, { t: 'who', uid, v }); }
   // Who is in which voice room. The class Voice says it, and every open page hears it.
   inside() { return JSON.parse(this.sql.exec('SELECT json FROM voices').toArray()[0]?.json || '{}'); }
   voices(rooms) { const s = JSON.stringify(rooms); this.sql.exec('INSERT OR REPLACE INTO voices VALUES (1, ?)', s); for (const w of this.ctx.getWebSockets()) try { w.send(`{"t":"voices","rooms":${s}}`); } catch { /* it just closed */ } }
@@ -203,9 +214,9 @@ export class Live extends DurableObject {
   toAll(o, but) { const s = JSON.stringify(o); for (const w of this.ctx.getWebSockets()) if (w !== but) try { w.send(s); } catch { /* it just closed */ } }
   role(uid) { return this.sql.exec('SELECT role FROM roles WHERE uid = ?', uid).toArray()[0]?.role || 'member'; }
   marks(chat, msg) { return this.sql.exec('SELECT msg, face, uid FROM marks WHERE chat = ?' + (msg ? ' AND msg = ?' : ' ORDER BY at DESC LIMIT 1500'), ...(msg ? [chat, msg] : [chat])).toArray(); }
-  enter({ uid, role }, pals, groups, ticket) {
+  enter({ uid, role }, pals, groups, blocked, ticket) {
     if (role === 'member') this.sql.exec('DELETE FROM roles WHERE uid = ?', uid); else this.sql.exec('INSERT OR REPLACE INTO roles VALUES (?, ?)', uid, role);
-    const before = this.friends(uid); this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM pals WHERE uid = ?', uid); for (const [o, s] of pals) this.sql.exec('INSERT OR REPLACE INTO pals VALUES (?, ?, ?)', uid, o, s);
+    const before = this.friends(uid); this.ctx.storage.transactionSync(() => { this.sql.exec('DELETE FROM hides WHERE uid = ?', uid); for (const o of blocked) this.sql.exec('INSERT OR REPLACE INTO hides VALUES (?, ?)', uid, o); this.sql.exec('DELETE FROM pals WHERE uid = ?', uid); for (const [o, s] of pals) this.sql.exec('INSERT OR REPLACE INTO pals VALUES (?, ?, ?)', uid, o, s);
       this.sql.exec('INSERT OR IGNORE INTO known VALUES (?)', uid); this.sql.exec('DELETE FROM mates WHERE uid = ?', uid); for (const [g, l] of groups) for (const o of l) this.sql.exec('INSERT OR REPLACE INTO mates VALUES (?, ?, ?)', uid, g, o); });
     // A chat that is over has nothing left to read.
     const has = new Set([...ROOMS, ...pals.filter(p => p[1] === 'ok').map(p => 'chat-' + [uid, p[0]].sort().join('_')), ...groups.map(g => 'group-' + g[0])]); for (const { chat } of this.sql.exec('SELECT chat FROM unread WHERE uid = ?', uid).toArray()) if (!has.has(chat)) this.sql.exec('DELETE FROM unread WHERE uid = ? AND chat = ?', uid, chat);
@@ -217,15 +228,19 @@ export class Live extends DurableObject {
   async fetch(req) {
     const id = new URL(req.url).searchParams.get('ticket') || '', k = this.sql.exec('SELECT uid FROM tickets WHERE id = ? AND at > ?', id, Date.now() - 60000).toArray()[0]; if (!k) return new Response('Log in first.', { status: 401 }); this.sql.exec('DELETE FROM tickets WHERE id = ?', id);
     const old = this.ctx.getWebSockets(k.uid); if (old.length >= 8) old[0].close(4000, 'Too many pages');
-    const [page, mine] = Object.values(new WebSocketPair()), cid = crypto.randomUUID().slice(0, 8); this.ctx.acceptWebSocket(mine, [k.uid]); mine.serializeAttachment({ uid: k.uid, cid, at: Date.now(), show: false, s: 'on', app: null, call: false });
+    const [page, mine] = Object.values(new WebSocketPair()), cid = crypto.randomUUID().slice(0, 8); this.ctx.acceptWebSocket(mine, [k.uid]); mine.serializeAttachment({ uid: k.uid, cid, at: Date.now(), show: false, s: 'on', app: null, call: false, pub: false, pc: false, look: '' });
     mine.send(JSON.stringify({ ...this.hello(k.uid), cid })); if (!await this.ctx.storage.getAlarm()) await this.ctx.storage.setAlarm(Date.now() + 60000); return new Response(null, { status: 101, webSocket: page });
   }
   webSocketMessage(ws, text) {
     const a = ws.deserializeAttachment(), now = Date.now(), b = this.busy.get(a.cid) || { n: 0, at: now }; if (now - b.at > 10000) { b.n = b.dm = b.up = b.typed = b.face = 0; b.at = now; } b.n++; this.busy.set(a.cid, b); if (b.n > 250) return ws.close(4001, 'Too much at once');
     const m = parse(text, 60000); if (!m) return;
     if (m.t === 'me') {
-      const was = JSON.stringify(this.seen(a.uid)), app = m.app && typeof m.app.name === 'string' ? { name: m.app.name.replace(/[\p{C}<>]/gu, '').slice(0, 40), game: !!m.app.game, at: Number.isFinite(m.app.at) ? m.app.at : now } : null;
-      ws.serializeAttachment({ ...a, show: !!m.show, s: m.s === 'idle' ? 'idle' : 'on', app: app?.name ? app : null, call: !!m.call }); if (JSON.stringify(this.seen(a.uid)) !== was) this.spread(a.uid);
+      const both = () => JSON.stringify([this.seen(a.uid), this.open(a.uid)]), was = both(), app = m.app && typeof m.app.name === 'string' ? { name: m.app.name.replace(/[\p{C}<>]/gu, '').slice(0, 40), game: !!m.app.game, at: Number.isFinite(m.app.at) ? m.app.at : now } : null;
+      ws.serializeAttachment({ ...a, show: !!m.show, s: m.s === 'idle' ? 'idle' : 'on', app: app?.name ? app : null, call: !!m.call, pub: m.pub === true, pc: m.pc === true }); if (both() !== was) this.spread(a.uid);
+    } else if (m.t === 'look' && typeof m.uid === 'string' && m.uid.length <= 128) {
+      // Someone opened a profile. All at once ("*") is only for the owner.
+      const all = m.uid === '*'; if (all && this.role(a.uid) !== 'owner') return; ws.serializeAttachment({ ...a, look: m.uid }); if (!m.uid) return;
+      const ids = all ? [...new Set(this.ctx.getWebSockets().map(w => w.deserializeAttachment().uid))] : [m.uid]; ws.send(JSON.stringify({ t: 'seen', v: Object.fromEntries(ids.map(u => [u, this.openTo(u, a.uid)])) }));
     } else if (m.t === 'note' && typeof m.to === 'string' && typeof m.text === 'string') {
       if (!this.sql.exec("SELECT 1 FROM pals WHERE uid = ? AND other = ? AND state = 'sent'", a.uid, m.to).toArray().length) return;
       this.sql.exec('INSERT OR REPLACE INTO notes VALUES (?, ?, ?)', a.uid, m.to, m.text.slice(0, 120)); this.tell(m.to, { t: 'note', uid: a.uid, text: m.text.slice(0, 120) });

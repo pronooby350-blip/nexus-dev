@@ -1,0 +1,16 @@
+import { useEffect, useState } from 'react';
+import { bridge, canApp, getApp } from '../lib/app';
+import { setActivity, setPublic, setShow, setTold, useLive } from '../lib/live';
+import { get, sync, useStore } from '../lib/store';
+import { useTouring } from './Tour';
+// What others see of someone: online, the game or app, and a call. It is on for everyone, and each person can switch it off.
+export const Switch = ({ on, set, title, text }: { on: boolean; set: (v: boolean) => void; title: string; text: string }) => <label className="flex min-h-[52px] cursor-pointer items-center gap-3 py-2"><input type="checkbox" className="h-6 w-6 shrink-0 accent-white" checked={on} onChange={e => set(e.target.checked)} /><span><span className="block">{title}</span><span className="block text-sm text-dim">{text}</span></span></label>;
+export function StatusSwitches() { const l = useLive(); return <><Switch on={l.show} set={setShow} title="Show when I am online" text="Every member can see it on your profile. When this is off, you look offline to everyone. Friends can still call you." />{bridge ? <Switch on={!!l.activity} set={setActivity} title="Show the app or game I am using" text="Only its name, never what is inside the window." /> : <p className="py-2 text-sm text-dim">The Windows app can also show friends which game or app you are using.{canApp && <> <button className="min-h-[36px] underline" onClick={getApp}>Download it</button></>}</p>}{l.show && <Switch on={l.pub !== false} set={setPublic} title="Show everyone what I am doing" text={bridge ? 'Every member sees your game or app, and whether you are in a call. When this is off, only friends do.' : 'Every member sees whether you are in a call. When this is off, only friends do.'} />}</>; }
+// It starts together with this note, never before it, so everyone knows what others see. Who said no to showing games stays off.
+export function DoingNote({ member, uid }: { member: boolean; uid: string }) {
+  const l = useLive(), touring = useTouring(), [open, setOpen] = useState(false); useStore(); const fresh = !!bridge && l.activity === null;
+  const need = member && l.on && l.loaded && l.show && !touring && sync === 'synced' && !!get('toured', false) && (!l.told || fresh);
+  useEffect(() => { setOpen(false); }, [uid]); useEffect(() => { if (!need) return; setOpen(true); if (l.pub === null) setPublic(true); if (fresh) setActivity(true); }, [need]);
+  if (!open || !member || touring) return null; const done = () => { setOpen(false); setTold(); };
+  return <div role="dialog" aria-labelledby="doing" className="fixed inset-x-3 bottom-[84px] z-40 mx-auto max-w-[460px] border-2 border-el bg-ink p-4 md:bottom-4"><h2 id="doing" className="text-xl">Your profile shows what you are doing</h2><p className="mt-1 text-dim">Every member can see when you are online{bridge && l.activity ? ', which game or app you are using, such as "Playing Roblox",' : ''} and when you are in a call.{bridge && l.activity && ' Only its name, never what is inside.'} You can switch this off on your profile.</p><div className="mt-3 grid grid-cols-2 gap-2"><a className="btn-s" href={'#player-' + uid} onClick={done}>Open my profile</a><button className="btn-p" onClick={done}>OK</button></div></div>;
+}
