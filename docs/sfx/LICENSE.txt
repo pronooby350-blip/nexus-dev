@@ -6,4 +6,4 @@ Name here = name in the pack
 tap = UIClick_WoodConfirm_OS_01, page = UIClick_WoodBack_OS_01, close = UIClick_WoodClose_OS_01, switch = MECHSwtch_SwitchSmallOn_OS_02, send = SWSH_Swoosh_OS_06, receive = UIAlert_Notification_OS_03,
 pass = UIMisc_Powerup_OS_02, fail = UIAlert_WoodError_OS_01, nope = MUSCStngr_BanjoHumorous_OS_01, hello = MUSCStngr_LevelUpMallet_OS_01, shatter = GLASBrk_WindowPaneSmallBreak_OS_01 and GLASBrk_GlassBottleBreak_OS_01
 
-ring (the sound of a call) is not part of that pack and not under that licence. It is the first 24 seconds of "[Emote RNG OST] Requiem" by Daniel Marian Nicula, chosen and supplied by the owner of this site. All rights stay with the artist: do not reuse it without their permission.
+ring (the sound of a call) is not part of that pack and not under that licence. It is cut from "Messenger call sound effect || Non copyright." uploaded by Shamima Easmin, chosen and supplied by the owner of this site. The rights stay with whoever made it.
