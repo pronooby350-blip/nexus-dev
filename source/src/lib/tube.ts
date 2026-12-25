@@ -3,8 +3,9 @@ import { clock } from './ticks';
 export interface Plan { k: string; v: string; play: boolean; at: number; t: number }
 // len: seconds, 0 while unknown. self: this person paused it. stuck: the browser wants a tap first. gap: seconds behind the clock.
 export interface View { len: number; self: boolean; stuck: boolean; err: number; live: boolean; gap: number }
-let api: Promise<any> | null = null;
-const load = () => api ||= new Promise((ok, no) => { const w = window as any; if (w.YT?.Player) return ok(w.YT); const s = document.createElement('script'), was = w.onYouTubeIframeAPIReady; w.onYouTubeIframeAPIReady = () => { was?.(); ok(w.YT); }; s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { s.remove(); api = null; no(new Error('blocked')); }; document.head.append(s); });
+// The code of YouTube listens in the window where its player is, so each window loads its own.
+const apis = new WeakMap<Window, Promise<any>>();
+const load = (win: Window) => { const had = apis.get(win); if (had) return had; const p = new Promise<any>((ok, no) => { const w = win as any, document = win.document; if (w.YT?.Player) return ok(w.YT); const s = document.createElement('script'), was = w.onYouTubeIframeAPIReady; w.onYouTubeIframeAPIReady = () => { was?.(); ok(w.YT); }; s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { s.remove(); apis.delete(win); no(new Error('blocked')); }; document.head.append(s); }); apis.set(win, p); return p; };
 export const placeAt = (p: Plan, now: number) => p.at + (p.play ? Math.max(0, now - p.t) / 1000 : 0);
 const FRESH: View = { len: 0, self: false, stuck: false, err: 0, live: false, gap: 0 };
 export class Tube {
@@ -12,8 +13,8 @@ export class Tube {
   private seekAt = 0; private jumps = 0; private lag = .4; private oursAt = 0; private triedAt = 0; private since = 0; private gaps: number[] = []; private level = .6; private quiet = false; private heard = -1; private held = false;
   // now: the time of the server. end: the video is over, or cannot be shown here.
   constructor(box: HTMLElement, private now: () => number, private on: (v: View) => void, private end: (k: string, bad?: boolean) => void) {
-    const el = document.createElement('div'); box.replaceChildren(el);
-    load().then(YT => { if (this.gone) return; const p = new YT.Player(el, { host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', playerVars: { autoplay: 1, playsinline: 1, rel: 0, disablekb: 1, iv_load_policy: 3, controls: document.fullscreenEnabled ? 0 : 1, origin: location.origin }, events: { onReady: () => { if (this.gone) return; this.p = p; const f = box.querySelector('iframe'); if (f) f.title = 'YouTube video'; this.stop = clock(200, () => this.tick()); this.tick(); }, onStateChange: (e: any) => this.state(e.data), onError: (e: any) => this.fail(+e.data || 5) } }); }, () => this.fail(-1));
+    const document = box.ownerDocument, el = document.createElement('div'); box.replaceChildren(el);
+    load(document.defaultView!).then(YT => { if (this.gone) return; const p = new YT.Player(el, { host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%', playerVars: { autoplay: 1, playsinline: 1, rel: 0, disablekb: 1, iv_load_policy: 3, controls: document.fullscreenEnabled ? 0 : 1, origin: location.origin }, events: { onReady: () => { if (this.gone) return; this.p = p; const f = box.querySelector('iframe'); if (f) f.title = 'YouTube video'; this.stop = clock(200, () => this.tick()); this.tick(); }, onStateChange: (e: any) => this.state(e.data), onError: (e: any) => this.fail(+e.data || 5) } }); }, () => this.fail(-1));
   }
   set(plan: Plan) { this.plan = plan; this.tick(); }
   volume(v: number) { this.level = v; this.loud(); }

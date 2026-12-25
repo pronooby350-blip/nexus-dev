@@ -3,7 +3,7 @@ import { ChevronDown, Eye, LogOut, MonitorUp, MonitorX, Phone, Volume2, VolumeX 
 import { why, me } from '../lib/cloud';
 import { useLive } from '../lib/live';
 import { usePeople } from '../lib/people';
-import { endShow, joinRoom, leaveRoom, muteRoom, roomSend, roomsOf, SEATS, takeOut, useBusy, useVoice, wakeRoom, type Room, type Talker } from '../lib/voice';
+import { endShow, joinRoom, leaveRoom, muteRoom, roomsOf, SEATS, takeOut, useBusy, useVoice, wakeRoom, type Room, type Talker } from '../lib/voice';
 import { Face, Leave, MicRow, Mute, PopOuts, Screen, Volume } from './Call';
 import { canStage, canWatch, endStage, hushStage, LOOKS, myShow, startStage, unwatch, watch, watching, type Look } from '../lib/stage';
 import { Pic } from './Pic';
@@ -31,7 +31,7 @@ export function VoicePanel({ chat }: { chat: string }) {
     {on && !v.people.length && <p className="mt-3 text-dim">Nobody else is here yet. Others see that you are in this room.</p>}
     {seat && on1 && <Screen key={seat.uid + seat.stream.id} room p={shown(on1)} stream={seat.stream}><button className="btn-s text-sm" onClick={() => unwatch()}><MonitorX size={16} />Stop watching</button>{mayEnd(v.team, on1.role) && <button className="btn-g text-sm !text-bad" onClick={() => { if (confirm(`Stop the screen of ${on1.name}?`)) endShow(on1.uid); }}>End it for everyone</button>}</Screen>}
     {show && <Mine s={show.stream} sound={show.show.sound} hush={show.show.hush} n={v.seen} />}{pick && !show && <Choose close={() => setPick(false)} />}
-    <WatchTogether place={v.room.id} live={on} how={roomSend} team={v.team !== 'member'} />
+    <WatchTogether />
     <MicRow muted={v.mute} setMuted={muteRoom} leave={() => leaveRoom()} what="voice room" onOpen={() => setPick(false)} off={pick}>{canStage && <button className={cx('btn-s !px-2', show && '!border-warn !text-warn')} disabled={!on} aria-expanded={pick} onClick={() => show ? endStage() : setPick(!pick)}>{show ? <MonitorX size={18} className="shrink-0" /> : <MonitorUp size={18} className="shrink-0" />}<span className="whitespace-nowrap">{show ? 'Stop' : 'Share'}<span className="sr-only sm:not-sr-only">{show ? ' sharing' : ' screen'}</span></span></button>}</MicRow><p className="mt-3 text-sm text-dim">Every member can join and listen. Never share personal details here. Open someone's name to block or report them.</p></section>;
 }
 const mayEnd = (mine: string, theirs = 'member') => mine === 'owner' || (mine !== 'member' && theirs === 'member');
