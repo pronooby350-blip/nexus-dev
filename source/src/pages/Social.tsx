@@ -1,7 +1,7 @@
 import { usePeople } from '../lib/people';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronRight, Hash, Phone, MessageCircle, LogOut, Play, Trash2, UserPlus, Users } from 'lucide-react';
-import { drop, invite, newShared, removeShared, ROOMS, saveShared, useMe, watchOne, watchShared, why, type Friend, type Shared } from '../lib/cloud';
+import { ArrowLeft, ChevronRight, Hash, MessageCircle, LogOut, Play, Trash2, UserPlus, Users } from 'lucide-react';
+import { drop, invite, newShared, removeShared, ROOMS, saveShared, useMe, watchOne, watchShared, why, type Shared } from '../lib/cloud';
 import { merge3 } from '../lib/merge';
 import { run, type Report } from '../lib/vm/run';
 import { setFocus } from '../lib/focus';
@@ -9,27 +9,22 @@ import { Chat, Members } from '../components/People';
 import { Editor } from '../components/Editor';
 import { Output } from '../components/TaskBox';
 import { CopyButton, cx, Page, Section } from '../components/ui';
-import { Dot, status } from './Dms';
-import { CallPanel } from '../components/Call';
-import { startCall, useCall } from '../lib/call';
-import { useLive } from '../lib/live';
-import { Pic } from '../components/Pic';
+import { FriendChat } from './Private';
+import { isGroup } from '../lib/groups';
+import { Count, isPrivate, useTotal, useUnread } from '../components/Status';
 
-// The top of the chat with one friend: who it is, what they are doing, and the call button.
-function Top({ f, name }: { f: Friend; name: string }) {
-  const v = useLive().who[f.uid], c = useCall(), [note, setNote] = useState('');
-  return <><div className="flex items-center gap-2 py-2"><a href="#dms" className="btn-g -ml-3 w-11 !px-0" aria-label="All DMs"><ArrowLeft size={20} /></a><a href={'#player-' + f.uid} className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3"><span className="relative shrink-0"><Pic uid={f.uid} name={name} /><Dot v={v} /></span><span className="min-w-0"><h1 className="truncate text-xl font-semibold leading-6">{name}</h1><span className="block truncate text-sm text-dim">{status(v)}</span></span></a>{!c && <button className="btn-p" aria-label={`Call ${name}`} onClick={() => { setNote(''); startCall(f).catch(e => setNote(why(e))); }}><Phone size={18} />Call</button>}</div>{note && <p role="alert" className="pb-2 text-warn">{note}</p>}<CallPanel id={f.id} /></>;
-}
+const RoomCount = ({ id }: { id: string }) => <Count n={useUnread('chat-' + id)} />;
 export function ChatPage({ id }: { id: string }) { return <Page className="!max-w-[1100px]">{id ? null : <><h1 className="mt-4 text-[32px] font-semibold leading-tight">Chat</h1><p className="mt-1 text-dim">Talk with other Roblox coders, or with your friends.</p></>}<Members what="Chatting"><Rooms id={id} /></Members></Page>; }
 function Rooms({ id }: { id: string }) {
-  const c = useCall(), here = c?.f.id === id, m = useMe(), who = usePeople(), room = ROOMS.find(r => r.id === id), f = m.friends.find(x => x.id === id && x.state === 'ok'), asks = m.friends.filter(x => x.state === 'asked' && !x.mine).length;
-  if (id) return <div className={cx('flex flex-col', !here && 'h-[calc(100dvh-64px-72px-env(safe-area-inset-bottom)-24px)] min-h-[360px] md:h-[calc(100dvh-110px)]')}>{f ? <Top f={f} name={who(f.uid, f.name)} /> : <div className="flex items-center gap-2 py-2"><a href="#chat" className="btn-g -ml-3 w-11 !px-0" aria-label="All chats"><ArrowLeft size={20} /></a><h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{room?.name || 'Chat'}</h1></div>}{room || f ? <Chat key={id} files={id === 'showcase'} className={here ? 'h-[56dvh] min-h-[320px]' : 'min-h-0 flex-1'} path={room ? `rooms/${id}/messages` : `friends/${id}/messages`} solo={!room} hint={room ? `Nobody has written here yet. ${room.text}` : `Say hello to ${who(f!.uid, f!.name)}.`} /> : <p className="text-dim">You are not friends with this person, so there is no chat.</p>}</div>;
-  return <><div className="card mt-6 divide-y divide-line"><a href="#dms" className="flex min-h-[68px] items-center gap-3 px-4 py-2 transition hover:bg-white/[.05]"><MessageCircle size={20} className="text-el" /><span className="min-w-0 flex-1"><span className="block text-[17px]">DMs</span><span className="text-sm text-dim">Your friends: chat, call and share your screen.</span></span>{asks > 0 && <span className="bg-bad px-1.5 text-sm text-black">{asks} new</span>}<ChevronRight size={17} className="text-mute" /></a>{ROOMS.map(r => <a key={r.id} href={'#chat-' + r.id} className="flex min-h-[68px] items-center gap-3 px-4 py-2 transition hover:bg-white/[.05]"><Hash size={20} className="text-el" /><span className="min-w-0 flex-1"><span className="block text-[17px]">{r.name}</span><span className="text-sm text-dim">{r.text}</span></span><ChevronRight size={17} className="text-mute" /></a>)}</div>
+  const m = useMe(), dms = useTotal(isPrivate), room = ROOMS.find(r => r.id === id), f = m.friends.find(x => x.id === id && x.state === 'ok'), asks = m.friends.filter(x => x.state === 'asked' && !x.mine).length;
+  if (f) return <FriendChat key={id} f={f} />;
+  if (id) return <div className="flex h-[calc(100dvh-64px-72px-env(safe-area-inset-bottom)-24px)] min-h-[360px] flex-col md:h-[calc(100dvh-110px)]"><div className="flex items-center gap-2 py-2"><a href="#chat" className="btn-g -ml-3 w-11 !px-0" aria-label="All chats"><ArrowLeft size={20} /></a><h1 className="min-w-0 flex-1 truncate text-xl font-semibold">{room?.name || 'Chat'}</h1></div>{room ? <Chat key={id} chat={'chat-' + id} files={id === 'showcase'} className="min-h-0 flex-1" path={`rooms/${id}/messages`} hint={`Nobody has written here yet. ${room.text}`} /> : <p className="text-dim">You are not friends with this person, so there is no chat.</p>}</div>;
+  return <><div className="card mt-6 divide-y divide-line"><a href="#dms" className="flex min-h-[68px] items-center gap-3 px-4 py-2 transition hover:bg-white/[.05]"><MessageCircle size={20} className="text-el" /><span className="min-w-0 flex-1"><span className="block text-[17px]">DMs</span><span className="text-sm text-dim">Your friends and groups: chat, call and share your screen.</span></span><Count n={dms} />{asks > 0 && <span className="bg-bad px-1.5 text-sm text-black">{asks} request{asks > 1 && 's'}</span>}<ChevronRight size={17} className="text-mute" /></a>{ROOMS.map(r => <a key={r.id} href={'#chat-' + r.id} className="flex min-h-[68px] items-center gap-3 px-4 py-2 transition hover:bg-white/[.05]"><Hash size={20} className="text-el" /><span className="min-w-0 flex-1"><span className="block text-[17px]">{r.name}</span><span className="text-sm text-dim">{r.text}</span></span><RoomCount id={r.id} /><ChevronRight size={17} className="text-mute" /></a>)}</div>
     <Section title="Code together" sub="Open one script with up to four friends and write it at the same time."><a href="#team" className="btn-p"><Users size={18} />Shared scripts</a></Section></>;
 }
 export function Team({ id }: { id: string }) { return <Page className="!max-w-[1100px]">{!id && <><h1 className="mt-4 text-[32px] font-semibold leading-tight">Code together</h1><p className="mt-1 text-dim">Make a script, add friends and write it at the same time.</p></>}<Members what="Coding together">{id ? <Together id={id} /> : <Scripts />}</Members></Page>; }
 function Scripts() {
-  const m = useMe(), who = usePeople(), [list, setList] = useState<Shared[]>(), [err, setErr] = useState(''), [title, setTitle] = useState(''), [busy, setBusy] = useState(false); useEffect(() => watchShared(setList, e => setErr(why(e))), [m.uid]);
+  const m = useMe(), who = usePeople(), [list, setList] = useState<Shared[]>(), [err, setErr] = useState(''), [title, setTitle] = useState(''), [busy, setBusy] = useState(false); useEffect(() => watchShared(l => setList(l.filter(s => !isGroup(s))), e => setErr(why(e))), [m.uid]);
   return <><form className="mt-5 flex gap-2" onSubmit={async e => { e.preventDefault(); if (!title.trim() || busy) return; setBusy(true); try { location.hash = 'team-' + await newShared(title); } catch (x) { setErr(why(x)); } setBusy(false); }}><label htmlFor="t-name" className="sr-only">Name of the script</label><input id="t-name" className="field" maxLength={60} placeholder="Name of the script" value={title} onChange={e => setTitle(e.target.value)} /><button className="btn-p" disabled={!title.trim() || busy}>Create</button></form>{err && <p role="alert" className="mt-3 text-bad">{err}</p>}
     {!list ? !err && <p className="mt-6 text-dim">Loading…</p> : list.length ? <div className="card mt-6 divide-y divide-line">{list.map(s => <a key={s.id} href={'#team-' + s.id} className="flex min-h-[64px] items-center gap-3 px-4 py-2 hover:bg-white/[.05]"><span className="min-w-0 flex-1"><span className="block truncate text-[17px]">{s.title}</span><span className="text-sm text-dim">{Object.entries(s.names).map(([u, n]) => who(u, n)).join(', ')}</span></span><ChevronRight size={17} className="text-mute" /></a>)}</div> : <p className="mt-6 text-dim">No shared scripts yet.</p>}</>;
 }

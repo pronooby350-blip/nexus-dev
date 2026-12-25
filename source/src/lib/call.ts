@@ -1,13 +1,20 @@
 import { useSyncExternalStore } from 'react';
 import { bridge } from './app';
-import { me, Oops, send as write, type Friend } from './cloud';
-import { onSignal, setInCall, signal, type Got } from './live';
+import { calling, pop } from './badge';
+import { me, Oops, send as write, type Friend, type Shared } from './cloud';
+import { groups } from './groups';
+import { onSignal, said, setInCall, signal, type Got } from './live';
 import { nameOf, picOf } from './people';
-import { holdMusic, sfx } from './sound';
-// Voice calls, screen sharing and remote control between two friends. Sound and picture go straight between the two devices.
-type Step = 'calling' | 'incoming' | 'joining' | 'on';
-export interface Call { id: string; f: Friend; name: string; cid: string; mine: boolean; step: Step; since: number; mute: boolean; theirMute: boolean; sharing: boolean; screen: MediaStream | null; shaky: boolean; canControl: boolean; control: '' | 'asked' | 'on'; asks: boolean; controlled: boolean; quiet: boolean }
+import { holdMusic, ring as tone, sfx } from './sound';
+// Voice calls, screen sharing and remote control, for two friends or a group of up to five. Sound and picture go straight from device to device.
+// Where a call belongs: the private chat with a friend, or a group.
+export interface Place { chat: string; path: string; gid: string; title: string; people: { uid: string; name: string }[] }
+export const friendPlace = (f: Friend): Place => ({ chat: 'chat-' + f.id, path: `friends/${f.id}/messages`, gid: '', title: nameOf(f.uid, f.name), people: [{ uid: f.uid, name: nameOf(f.uid, f.name) }] });
+export const groupPlace = (g: Shared): Place => ({ chat: 'group-' + g.id, path: `collab/${g.id}/messages`, gid: g.id, title: g.title, people: g.members.filter(u => u !== me().uid).map(u => ({ uid: u, name: nameOf(u, g.names[u]) })) });
+export interface Peer { uid: string; name: string; cid: string; state: 'asked' | 'joining' | 'on'; mute: boolean; shaky: boolean; talking: boolean; screen: MediaStream | null; sound: boolean; canControl: boolean; control: '' | 'asked' | 'on' }
+export interface Call { id: string; at: Place; from: string; fromCid: string; mine: boolean; step: 'calling' | 'incoming' | 'joining' | 'on'; since: number; mute: boolean; talking: boolean; sharing: boolean; sound: boolean; controlled: string; quiet: boolean; peers: Peer[] }
 let call: Call | null = null, note = ''; const subs = new Set<() => void>(), tell = () => subs.forEach(f => f()), set = (o: Partial<Call>) => { if (call) { call = { ...call, ...o }; tell(); } };
+const peer = (uid: string) => call?.peers.find(p => p.uid === uid), setPeer = (uid: string, o: Partial<Peer>) => set({ peers: call?.peers.map(p => p.uid === uid ? { ...p, ...o } : p) || [] });
 const listen = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export const useCall = () => useSyncExternalStore(listen, () => call), useCallNote = () => useSyncExternalStore(listen, () => note);
 let noteTimer = 0; const say = (t: string) => { note = t; tell(); clearTimeout(noteTimer); if (t) noteTimer = window.setTimeout(() => { note = ''; tell(); }, 7000); }; export const clearCallNote = () => say('');
@@ -16,111 +23,174 @@ let noteTimer = 0; const say = (t: string) => { note = t; tell(); clearTimeout(n
 const MARK = '--[[nexus-call '; export interface Log { id: string; s: number }
 export const readLog = (code = ''): Log | null => { if (!code.startsWith(MARK)) return null; try { const x = JSON.parse(code.slice(MARK.length, -2)); return /^[\w-]{8,40}$/.test(x.id) && Number.isFinite(x.s) ? { id: x.id, s: Math.max(-2, Math.min(864000, Math.round(x.s))) } : null; } catch { return null; } };
 export const long = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = String(Math.floor(s % 60)).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${x}` : `${m}:${x}`; };
-// s: seconds, or -1 when it starts, or -2 when nobody answered.
+// s: seconds, or -1 when it starts, or -2 when nobody answered. Only a missed call leaves a mark for the others.
 let line: Promise<unknown> = Promise.resolve();
-const log = (f: Friend, id: string, s: number) => { line = line.then(async () => { for (let i = 0; i < 4; i++) { try { return await write(`friends/${f.id}/messages`, s === -1 ? 'Started a call' : s === -2 ? 'Missed call' : `Call ended after ${long(s)}`, `${MARK}${JSON.stringify({ id, s })}]]`); } catch { await new Promise(r => setTimeout(r, 2300)); } } }); };
+const log = (at: Place, id: string, s: number) => { line = line.then(async () => { for (let i = 0; i < 4; i++) { try { await write(at.path, s === -1 ? 'Started a call' : s === -2 ? 'Missed call' : `Call ended after ${long(s)}`, `${MARK}${JSON.stringify({ id, s })}]]`); if (s === -2) said(at.chat); return; } catch { await new Promise(r => setTimeout(r, 2300)); } } }); };
 
-let pc: RTCPeerConnection | null = null, mic: MediaStream | null = null, show: MediaStream | null = null, wire: RTCDataChannel | null = null, making = false, ignore = false, early: RTCIceCandidateInit[] = [], waits: number[] = [], bell = 0, voice: HTMLAudioElement | null = null, title = '';
-const later = (f: () => void, ms: number) => { waits.push(window.setTimeout(f, ms)); }, to = (d: object) => call && signal(call.f.uid, { ...d, id: call.id }, call.cid);
-const chat = (o: object) => { if (wire?.readyState === 'open') wire.send(JSON.stringify(o)); };
-function ring(loud: boolean) { clearInterval(bell); const f = () => sfx('hello', loud); f(); bell = window.setInterval(f, 2600); }
-function quiet() { clearInterval(bell); bridge?.ringEnd(); if (title) { document.title = title; title = ''; } }
+// ---- Sound of the others, each with its own volume ----
+const KEY = 'nexus-dev-volume'; let vols: Record<string, number> = {}; try { vols = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* storage is off */ }
+export const volumeOf = (uid: string, what: 'voice' | 'screen') => vols[what + uid] ?? 1;
+export const useVolume = (uid: string, what: 'voice' | 'screen') => useSyncExternalStore(listen, () => volumeOf(uid, what));
+export function setVolume(uid: string, what: 'voice' | 'screen', v: number) { vols = { ...vols, [what + uid]: v }; try { localStorage.setItem(KEY, JSON.stringify(vols)); } catch { /* storage is off */ } links.get(uid)?.[what]?.level(v); tell(); }
+class Out {
+  el = new Audio(); gain?: GainNode; ctx?: AudioContext;
+  constructor(public stream: MediaStream, v: number) { this.el.srcObject = stream; this.level(v); }
+  // An iPhone ignores the volume of an audio element, so there the sound goes through a gain node.
+  level(v: number) { this.el.volume = v; if (Math.abs(this.el.volume - v) > .01 && !this.ctx) try { this.ctx = new AudioContext(); this.gain = this.ctx.createGain(); this.ctx.createMediaStreamSource(this.stream).connect(this.gain).connect(this.ctx.destination); } catch { this.ctx = undefined; } if (this.gain) this.gain.gain.value = v; this.el.muted = !!this.gain || v === 0; }
+  play() { this.ctx?.resume().catch(() => { }); return this.el.play().catch(() => set({ quiet: true })); }
+  end() { this.el.pause(); this.el.srcObject = null; this.ctx?.close().catch(() => { }); }
+}
+interface Link { pc: RTCPeerConnection; wire: RTCDataChannel | null; making: boolean; early: RTCIceCandidateInit[]; timer: number; voice?: Out; screen?: Out }
+const links = new Map<string, Link>(); let mic: MediaStream | null = null, show: MediaStream | null = null, whole = false, waits: number[] = [], ear = 0, own: { ctx: AudioContext; an: AnalyserNode } | null = null;
+const later = (f: () => void, ms: number) => { waits.push(window.setTimeout(f, ms)); }, to = (uid: string, d: object, cid = '') => !!call && signal(uid, { ...d, id: call.id, g: call.at.gid }, cid), all = (d: object) => call?.at.people.map(p => to(p.uid, d)).some(Boolean);
+const chat = (uid: string, o: object) => { const w = links.get(uid)?.wire; if (w?.readyState === 'open') w.send(JSON.stringify(o)); };
+const stopTracks = (s: MediaStream | null) => s?.getTracks().forEach(t => { t.onended = null; t.stop(); });
+function quiet() { tone(0); bridge?.ringEnd(); calling(''); }
 async function listenMic() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Oops('This browser cannot make calls.');
   try { return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); } catch (e: any) { throw new Oops(e?.name === 'NotFoundError' ? 'No microphone was found.' : 'The microphone is blocked. Allow it for this site and try again.'); }
 }
+function cut(uid: string) { const l = links.get(uid); if (!l) return; links.delete(uid); clearTimeout(l.timer); l.wire?.close(); l.pc.onconnectionstatechange = l.pc.onnegotiationneeded = l.pc.ontrack = l.pc.onicecandidate = null; l.pc.close(); l.voice?.end(); l.screen?.end(); if (call?.controlled === uid) endControl(); }
 function over(text = '', seconds?: number) {
-  const c = call; if (!c) return; quiet(); waits.forEach(clearTimeout); waits = []; bridge?.controlEnd(); if (show) bridge?.shareEnd();
-  for (const s of [mic, show]) s?.getTracks().forEach(t => { t.onended = null; t.stop(); }); wire?.close(); if (pc) { pc.onconnectionstatechange = pc.onnegotiationneeded = pc.ontrack = pc.onicecandidate = null; pc.close(); } if (voice) { voice.pause(); voice.srcObject = null; }
-  pc = mic = show = wire = voice = null; early = []; making = ignore = false; call = null; tell(); setInCall(false); holdMusic(false); if (c.step !== 'incoming') sfx('close', true); say(text); if (seconds !== undefined) log(c.f, c.id, seconds);
+  const c = call; if (!c) return; if (c.at.gid && c.step !== 'incoming') all({ k: 'bye' }); quiet(); waits.forEach(clearTimeout); waits = []; clearInterval(ear); own?.ctx.close().catch(() => { }); own = null; for (const u of [...links.keys()]) cut(u); bridge?.controlEnd(); if (show) bridge?.shareEnd();
+  stopTracks(mic); stopTracks(show); mic = show = null; whole = false; call = null; tell(); setInCall(false); holdMusic(false); if (c.step !== 'incoming') sfx('close', true); say(text); if (seconds !== undefined) log(c.at, c.id, seconds);
 }
-const time = (c: Call) => c.since ? (Date.now() - c.since) / 1000 : -2;
-const fresh = (f: Friend, id: string, cid: string, mine: boolean, step: Step): Call => ({ id, f, name: nameOf(f.uid, f.name), cid, mine, step, since: 0, mute: false, theirMute: false, sharing: false, screen: null, shaky: false, canControl: false, control: '', asks: false, controlled: false, quiet: false });
-const blockSound = () => { voice ||= new Audio(); voice.autoplay = true; };
-
-export async function startCall(f: Friend) {
-  if (call) throw new Oops('You are in a call already.'); say(''); blockSound(); holdMusic(true); call = fresh(f, crypto.randomUUID(), '', true, 'calling'); tell(); const id = call.id;
-  try { const m = await listenMic(); if (call?.id !== id) return m.getTracks().forEach(t => t.stop()); mic = m; } catch (e) { if (call?.id === id) over(e instanceof Oops ? e.message : 'The call did not start.'); return; }
-  if (!signal(f.uid, { k: 'ring', id })) return over('No connection to the call server. Try again in a moment.');
-  setInCall(true); ring(false); log(f, id, -1); later(() => over(`${call!.name} did not answer.`, -2), 40000);
-}
-export async function answer() {
-  const c = call; if (c?.step !== 'incoming') return; quiet(); blockSound(); holdMusic(true); set({ step: 'joining' });
-  try { const m = await listenMic(); if (call?.id !== c.id) return m.getTracks().forEach(t => t.stop()); mic = m; } catch (e) { if (call?.id !== c.id) return; to({ k: 'bye' }); signal(me().uid, { k: 'taken', id: c.id }); return over(e instanceof Oops ? e.message : 'The call did not start.'); }
-  signal(me().uid, { k: 'taken', id: c.id }); setInCall(true); connect(); to({ k: 'yes' }); later(() => { if (call && !call.since) { to({ k: 'bye' }); over(FAR); } }, 30000);
-}
+const time = (c: Call) => c.since ? (Date.now() - c.since) / 1000 : c.mine ? -2 : undefined;
+// Someone is gone. Whoever is left alone ends the call and writes down how long it was.
+function away(uid: string, text: string) { const p = peer(uid); if (!call || !p) return; cut(uid); set({ peers: call.peers.filter(x => x !== p && x.uid !== uid) }); if (!call.peers.length) over(text, time(call)); else say(text); }
+const fresh = (at: Place, id: string, step: Call['step'], more: Partial<Call> = {}): Call => ({ id, at, from: '', fromCid: '', mine: false, step, since: 0, mute: false, talking: false, sharing: false, sound: false, controlled: '', quiet: false, peers: [], ...more });
+const newPeer = (uid: string, cid: string, state: Peer['state']): Peer => ({ uid, name: call?.at.people.find(p => p.uid === uid)?.name || nameOf(uid) || 'Someone', cid, state, mute: false, shaky: false, talking: false, screen: null, sound: false, canControl: false, control: '' });
 const FAR = 'Your two networks could not connect. Try another Wi-Fi, or turn off a VPN.';
+
+// ---- Calls that go on in a group, also when this person is not in them ----
+export interface Going { id: string; uids: string[] }
+let going: Record<string, Going> = {}; export const useGoing = (gid: string) => useSyncExternalStore(listen, () => going[gid]);
+function there(gid: string, id: string, uid: string, yes: boolean) { if (!gid) return; const g = going[gid]; if (!yes && g?.id !== id) return; const uids = [...new Set([...(g?.id === id ? g.uids : []), uid])].filter(u => yes || u !== uid); going = { ...going }; if (uids.length) going[gid] = { id, uids }; else delete going[gid]; tell(); }
+export const askGoing = (at: Place) => at.people.forEach(p => signal(p.uid, { k: 'any', id: '', g: at.gid }));
+
+// ---- Start, answer, leave ----
+async function ready(id: string) {
+  holdMusic(true);
+  try { const m = await listenMic(); if (call?.id !== id) { stopTracks(m); return false; } mic = m; } catch (e) { if (call?.id === id) { if (!call.mine && call.from) { all({ k: 'bye' }); signal(me().uid, { k: 'taken', id }); } over(e instanceof Oops ? e.message : 'The call did not start.'); } return false; }
+  setInCall(true); hearLevels(); return true;
+}
+export async function startCall(at: Place) {
+  if (call) throw new Oops('You are in a call already.'); if (!at.people.length) throw new Oops('Nobody else is in this group yet.'); say(''); call = fresh(at, crypto.randomUUID(), 'calling', { mine: true }); set({ peers: at.people.map(p => newPeer(p.uid, '', 'asked')) }); const id = call.id;
+  if (!await ready(id)) return; if (!all({ k: 'ring' })) return over('No connection to the call server. Try again in a moment.');
+  tone(.12); log(at, id, -1); later(() => { const c = call!; const left = c.peers.filter(p => p.state !== 'asked'); if (left.length) set({ peers: left }); else over(at.gid ? 'Nobody answered.' : `${at.title} did not answer.`, time(c)); }, 40000);
+}
+async function enter() {
+  const c = call!; if (!await ready(c.id)) return; signal(me().uid, { k: 'taken', id: c.id }); all({ k: 'yes' }); later(() => { if (call && !call.since) { all({ k: 'bye' }); over(FAR); } }, 30000);
+}
+export async function answer() { if (call?.step !== 'incoming') return; quiet(); waits.forEach(clearTimeout); waits = []; set({ step: 'joining' }); location.hash = call.at.chat; await enter(); }
+export async function join(at: Place) { const g = going[at.gid]; if (call) throw new Oops('You are in a call already.'); if (!g) return startCall(at); say(''); call = fresh(at, g.id, 'joining'); tell(); await enter(); }
 export function hangUp() {
-  const c = call; if (!c) return; if (c.cid) to({ k: 'bye' }); else signal(c.f.uid, { k: 'bye', id: c.id }); if (c.step === 'incoming') signal(me().uid, { k: 'taken', id: c.id });
-  // Whoever started the call writes how long it was. The other one tells them with "bye".
-  over('', c.mine ? time(c) : undefined);
+  const c = call; if (!c) return; if (!c.at.gid || c.step === 'incoming') all({ k: 'bye' }); if (c.step === 'incoming') signal(me().uid, { k: 'taken', id: c.id }); const left = c.peers.filter(p => p.state !== 'asked');
+  if (c.at.gid) for (const p of left) there(c.at.gid, c.id, p.uid, true); over('', left.length || c.step === 'incoming' ? undefined : time(c));
 }
-// Whoever called makes the first offer. The other side adds its microphone when that offer is there, so the two never start at the same moment.
-function fill(p: RTCPeerConnection) { mic!.getTracks().forEach(t => p.addTrack(t, mic!)); wire = p.createDataChannel('nexus', { negotiated: true, id: 0 }); wire.onopen = () => { hello(); }; wire.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hear(m); }; }
-function connect() {
-  const c = call!, p = pc = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }); if (c.mine) fill(p);
-  p.onnegotiationneeded = async () => { try { making = true; await p.setLocalDescription(); to({ k: 'sdp', sdp: p.localDescription }); } catch { /* the next try sends it */ } finally { making = false; } };
-  p.onicecandidate = e => { if (e.candidate) to({ k: 'ice', ice: e.candidate }); };
-  p.ontrack = e => { if (e.track.kind === 'audio') { voice!.srcObject = e.streams[0]; voice!.play().catch(() => set({ quiet: true })); } else { const s = e.streams[0]; set({ screen: s }); const gone = () => { if (call?.screen === s) set({ screen: null, control: '', canControl: false }); }; s.onremovetrack = gone; e.track.onended = gone; } };
-  p.onconnectionstatechange = () => {
-    if (pc !== p) return; const s = p.connectionState;
-    if (s === 'connected') { set({ shaky: false, step: 'on', since: call!.since || Date.now() }); waits.forEach(clearTimeout); waits = []; }
-    else if (s === 'failed' && !c.since && !call?.since) { to({ k: 'bye' }); over(FAR, call!.mine ? -2 : undefined); }
-    else if (s === 'disconnected' || s === 'failed') { set({ shaky: true }); if (s === 'failed') p.restartIce(); if (!waits.length) later(() => { if (call && p.connectionState !== 'connected') over('The connection was lost.', call.mine ? time(call) : undefined); }, 20000); }
+
+// ---- One connection for each other person ----
+// Only the side whose id comes first makes the first offer, so the two never start at the same moment. The other side adds its microphone when that offer is there.
+const first = (uid: string) => me().uid < uid;
+function fill(uid: string, l: Link) { mic!.getTracks().forEach(t => l.pc.addTrack(t, mic!)); if (show) for (const t of show.getTracks()) l.pc.addTrack(t, show); const w = l.wire = l.pc.createDataChannel('nexus', { negotiated: true, id: 0 }); w.onopen = () => hello(uid); w.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch { return; } hear(uid, m); }; }
+function link(uid: string, cid: string) {
+  quiet(); if (peer(uid)) setPeer(uid, { cid, state: 'joining' }); else set({ peers: [...call!.peers, newPeer(uid, cid, 'joining')] }); if (call!.step === 'calling') set({ step: 'joining' });
+  const p = new RTCPeerConnection({ iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] }), l: Link = { pc: p, wire: null, making: false, early: [], timer: window.setTimeout(() => { to(uid, { k: 'bye' }, cid); away(uid, FAR); }, 30000) }; links.set(uid, l); const mine = () => links.get(uid) === l;
+  p.onnegotiationneeded = async () => { try { l.making = true; await p.setLocalDescription(); if (mine()) to(uid, { k: 'sdp', sdp: p.localDescription }, cid); } catch { /* the next try sends it */ } finally { l.making = false; } };
+  p.onicecandidate = e => { if (e.candidate) to(uid, { k: 'ice', ice: e.candidate }, cid); };
+  p.ontrack = e => {
+    const s = e.streams[0]; if (!s) return;
+    // The microphone always comes first. Everything after it belongs to a shared screen.
+    if (e.track.kind === 'audio' && (!l.voice || l.voice.stream.id === s.id)) { l.voice?.end(); l.voice = new Out(s, volumeOf(uid, 'voice')); l.voice.play(); return; }
+    if (e.track.kind === 'audio') { l.screen?.end(); const o = l.screen = new Out(s, volumeOf(uid, 'screen')); o.play(); e.track.onended = () => { if (l.screen === o) { o.end(); l.screen = undefined; } }; return; }
+    setPeer(uid, { screen: s }); const gone = () => { if (peer(uid)?.screen === s) setPeer(uid, { screen: null, control: '', canControl: false }); if (l.screen?.stream.id === s.id) { l.screen.end(); l.screen = undefined; } }; s.onremovetrack = gone; e.track.onended = gone;
   };
+  p.onconnectionstatechange = () => {
+    if (!mine()) return; const s = p.connectionState, was = peer(uid)?.state === 'on';
+    if (s === 'connected') { clearTimeout(l.timer); l.timer = 0; setPeer(uid, { state: 'on', shaky: false }); if (!call!.since) { set({ step: 'on', since: Date.now() }); } }
+    else if (s === 'failed' && !was) { to(uid, { k: 'bye' }, cid); away(uid, FAR); }
+    else if (s === 'disconnected' || s === 'failed') { setPeer(uid, { shaky: true }); if (s === 'failed') p.restartIce(); l.timer ||= window.setTimeout(() => { if (mine() && p.connectionState !== 'connected') away(uid, `The connection to ${peer(uid)?.name} was lost.`); }, 20000); }
+  };
+  if (first(uid)) fill(uid, l);
 }
-export const unmuteVoice = () => voice?.play().then(() => set({ quiet: false }), () => { });
+export const unmuteVoice = () => { set({ quiet: false }); for (const l of links.values()) { l.voice?.play(); l.screen?.play(); } };
+// The place a note is about: only friends and members of the same group count, and nobody who is blocked.
+function placeOf(uid: string, gid: unknown): Place | null {
+  if (me().blocked.some(b => b.uid === uid)) return null; if (gid) { const g = groups().find(x => x.id === gid); return g?.members.includes(uid) ? groupPlace(g) : null; }
+  const f = me().friends.find(x => x.uid === uid && x.state === 'ok'); return f ? friendPlace(f) : null;
+}
 async function onNote({ uid, cid, d }: Got) {
   if (!d || typeof d.id !== 'string' || d.id.length > 40) return;
   if (uid === me().uid) { if (d.k === 'taken' && call?.id === d.id && call?.step === 'incoming') over(); return; }
-  const f = me().friends.find(x => x.uid === uid && x.state === 'ok'); if (!f) return;
+  const at = placeOf(uid, d.g); if (!at) return; const name = at.people.find(p => p.uid === uid)?.name || 'Someone';
+  if (d.k === 'any') { if (at.gid && call?.at.gid === at.gid && call.step !== 'incoming') signal(uid, { k: 'live', id: call.id, g: at.gid }, cid); return; }
+  if (d.k === 'live' || d.k === 'ring' || d.k === 'yes') there(at.gid, d.id, uid, true); if (d.k === 'bye') there(at.gid, d.id, uid, false);
   if (d.k === 'ring') {
+    if (call?.id === d.id) return; let again: MediaStream | null = null;
     // Two friends who call each other at the same moment: the smaller id wins, and the other call is answered.
-    if (call?.step === 'calling' && call.f.uid === uid && !call.cid) { if (call.id < d.id) return; const m = mic; mic = null; over('', -2); mic = m; }
-    else if (call) { signal(uid, { k: 'busy', id: d.id }, cid); return; }
-    say(''); call = fresh(f, d.id, cid, false, 'incoming'); tell(); if (mic) { mic.getTracks().forEach(t => t.stop()); mic = null; return void answer(); }
-    ring(true); bridge?.ring(call.name); title = document.title; document.title = `${call.name} is calling`; later(() => { if (call?.step === 'incoming') over(`You missed a call from ${call.name}.`); }, 45000); return;
+    if (call?.step === 'calling' && call.at.chat === at.chat && !links.size) { if (call.id < d.id) return; again = mic; mic = null; over(); stopTracks(again); }
+    else if (call) { signal(uid, { k: 'busy', id: d.id, g: at.gid }, cid); return; }
+    say(''); call = fresh(at, d.id, 'incoming', { from: uid, fromCid: cid }); tell(); if (again) return void answer();
+    holdMusic(true); tone(.5); calling(name); bridge?.ring(name, picOf(uid), at.gid ? at.title : ''); if (!bridge) pop(`${name} is calling you`, at.gid ? `In ${at.title}` : 'Open Nexus Dev to answer.', at.chat); later(() => { if (call?.step === 'incoming') over(`You missed a call from ${name}.`); }, 45000); return;
   }
-  if (!call || call.id !== d.id || call.f.uid !== uid || (call.cid && call.cid !== cid)) return;
-  if (d.k === 'yes' && call.step === 'calling' && !call.cid) { quiet(); waits.forEach(clearTimeout); waits = []; set({ cid, step: 'joining' }); connect(); later(() => { if (call && !call.since) { to({ k: 'bye' }); over(FAR, -2); } }, 30000); }
-  else if (d.k === 'bye') { const c = call; over(c.step === 'calling' ? `${c.name} said no.` : c.step === 'incoming' ? `You missed a call from ${c.name}.` : `${c.name} left the call.`, c.mine ? time(c) : undefined); }
-  else if (d.k === 'busy' && call.step === 'calling') over(`${call.name} is in another call.`, -2);
-  else if (d.k === 'sdp' && pc && d.sdp) {
-    const p = pc, polite = !call.mine, clash = d.sdp.type === 'offer' && (making || p.signalingState !== 'stable'); ignore = !polite && clash; if (ignore) return;
-    try { await p.setRemoteDescription(d.sdp); if (pc !== p) return; if (!wire) fill(p); for (const x of early.splice(0)) await p.addIceCandidate(x).catch(() => { }); if (d.sdp.type === 'offer') { await p.setLocalDescription(); to({ k: 'sdp', sdp: p.localDescription }); } } catch { /* the connection watch above ends a call that stays broken */ }
-  } else if (d.k === 'ice' && pc && d.ice) { if (!pc.remoteDescription) early.push(d.ice); else pc.addIceCandidate(d.ice).catch(() => { }); }
+  if (!call || call.id !== d.id) return; const c = call, l = links.get(uid), p = peer(uid);
+  if (c.step === 'incoming') { if (d.k === 'bye' && (c.at.gid ? !going[c.at.gid] : true)) over(`You missed a call from ${name}.`); return; }
+  if (p?.cid && p.cid !== cid && d.k !== 'yes') return;
+  if (d.k === 'yes') { if (l && p?.cid === cid) return; if (l) cut(uid); link(uid, cid); if (!first(uid)) to(uid, { k: 'here' }, cid); }
+  else if (d.k === 'here') { if (!l) link(uid, cid); }
+  else if (d.k === 'bye') away(uid, p?.state === 'asked' ? `${name} said no.` : `${name} left the call.`);
+  else if (d.k === 'busy') { if (p?.state === 'asked') away(uid, `${name} is in another call.`); }
+  else if (d.k === 'sdp' && d.sdp) {
+    if (!l) { if (d.sdp.type !== 'offer' || c.step === 'calling') return; link(uid, cid); } const x = links.get(uid)!, y = x.pc;
+    if (d.sdp.type === 'offer' && (x.making || y.signalingState !== 'stable') && first(uid)) return;
+    try { await y.setRemoteDescription(d.sdp); if (links.get(uid) !== x) return; if (!x.wire) fill(uid, x); for (const i of x.early.splice(0)) await y.addIceCandidate(i).catch(() => { }); if (d.sdp.type === 'offer') { await y.setLocalDescription(); to(uid, { k: 'sdp', sdp: y.localDescription }, cid); } } catch { /* the timer of the connection ends one that stays broken */ }
+  } else if (d.k === 'ice' && l && d.ice) { if (!l.pc.remoteDescription) l.early.push(d.ice); else l.pc.addIceCandidate(d.ice).catch(() => { }); }
 }
 onSignal(m => {
   if (m.t === 'from') return void onNote(m);
-  if (m.t === 'gone') { if (call?.id === m.id && !call.since && call.step === 'calling') over(`${call.name} is not online right now.`, -2); return; }
+  if (m.t === 'gone') { if (call?.id !== m.id) return; if (peer(m.to)?.state === 'asked') away(m.to, `${peer(m.to)!.name} is not online right now.`); else if (call.step === 'joining' && !call.at.gid && !links.size) over('The call is over already.'); return; }
+  for (const g of Object.keys(going)) there(g, going[g].id, m.uid, false);
+  if (call?.step === 'incoming' && call.fromCid === m.cid && !(call.at.gid && going[call.at.gid])) return over(`You missed a call from ${nameOf(m.uid) || call.at.title}.`);
   // The other page was closed. A connection that still works goes on.
-  if (call && m.uid === call.f.uid && m.cid === call.cid) later(() => { if (call && pc?.connectionState !== 'connected') over(`${call.name} left the call.`, call.since ? time(call) : call.mine ? -2 : undefined); }, 3000);
+  if (peer(m.uid)?.cid === m.cid) later(() => { if (peer(m.uid)?.cid === m.cid && links.get(m.uid)?.pc.connectionState !== 'connected') away(m.uid, `${peer(m.uid)!.name} left the call.`); }, 3000);
 });
 addEventListener('pagehide', () => { if (call) hangUp(); });
+// Who is talking right now, for the green frame around a picture.
+function hearLevels() {
+  try { const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 512; ctx.createMediaStreamSource(mic!).connect(an); own = { ctx, an }; } catch { own = null; } const buf = new Uint8Array(512), last: Record<string, number> = {}; clearInterval(ear);
+  ear = window.setInterval(() => {
+    if (!call) return; const now = Date.now(), on = (id: string, loud: boolean) => { if (loud) last[id] = now; return now - (last[id] || 0) < 500; }; let mine = false; if (own) { own.an.getByteTimeDomainData(buf); mine = buf.some(x => Math.abs(x - 128) > 6); } const talking = on('me', mine && !call.mute); if (talking !== call.talking) set({ talking });
+    for (const [uid, l] of links) { const t = l.voice?.stream.getAudioTracks()[0], r = t && l.pc.getReceivers().find(x => x.track === t), v = on(uid, (r?.getSynchronizationSources?.()[0]?.audioLevel || 0) > .015); if (peer(uid) && v !== peer(uid)!.talking) setPeer(uid, { talking: v }); }
+  }, 200);
+}
 
-// ---- What the two pages tell each other during the call ----
-const hello = () => chat({ mute: !!call?.mute, share: !!call?.sharing, can: !!call?.sharing && whole });
-let whole = false;
+// ---- What the pages tell each other during the call ----
+const hello = (uid?: string) => { const c = call; if (c) for (const u of uid ? [uid] : links.keys()) chat(u, { mute: c.mute, share: c.sharing, sound: c.sound, can: c.sharing && whole, s: c.since ? Math.round((Date.now() - c.since) / 1000) : 0 }); };
 export function setMute(v: boolean) { mic?.getAudioTracks().forEach(t => { t.enabled = !v; }); set({ mute: v }); hello(); }
 export const canShare = !!navigator.mediaDevices && 'getDisplayMedia' in navigator.mediaDevices;
-export async function share() {
-  if (!pc || !call || call.sharing) return; let s: MediaStream; const id = call.id;
-  try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 60 } }, audio: false }); } catch { return; }
-  if (call?.id !== id || !pc) return s.getTracks().forEach(t => t.stop()); show = s; const t = s.getVideoTracks()[0]; t.contentHint = 'detail'; t.onended = stopShare; whole = !!bridge?.canControl && await bridge.shared() === 'screen'; pc.addTrack(t, s); set({ sharing: true }); hello();
+// With sound, the voices of the call itself are left out, or everyone would hear themselves again. A browser that cannot do that may share the sound of a tab only.
+export async function share(sound: boolean) {
+  if (!call || call.sharing) return; let s: MediaStream; const id = call.id, clean = !!(navigator.mediaDevices.getSupportedConstraints() as any).restrictOwnAudio;
+  try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 30, max: 60 } }, audio: sound ? { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false, systemAudio: sound && clean ? 'include' : 'exclude' } as DisplayMediaStreamOptions); } catch { return; }
+  if (call?.id !== id) return stopTracks(s); show = s; const t = s.getVideoTracks()[0]; t.contentHint = 'detail'; t.onended = stopShare; whole = !!bridge?.canControl && await bridge.shared() === 'screen'; if (call?.id !== id || show !== s) return;
+  for (const l of links.values()) if (l.wire) for (const x of s.getTracks()) l.pc.addTrack(x, s); const has = s.getAudioTracks().length > 0; set({ sharing: true, sound: has }); hello(); if (sound && !has) say('Your screen is shared without sound. In a browser, share a tab and switch on its sound in the window where you choose.');
 }
-export function stopShare() { if (!show) return; endControl(); const t = show.getTracks()[0]; const s = pc?.getSenders().find(x => x.track === t); if (s) pc!.removeTrack(s); t.onended = null; t.stop(); show = null; whole = false; bridge?.shareEnd(); set({ sharing: false }); hello(); }
+export function stopShare() { if (!show) return; endControl(); const mine = show.getTracks(); for (const l of links.values()) for (const s of l.pc.getSenders()) if (s.track && mine.includes(s.track)) l.pc.removeTrack(s); stopTracks(show); show = null; whole = false; bridge?.shareEnd(); set({ sharing: false, sound: false }); hello(); }
 export const myScreen = () => show;
-// Control: the friend asks, and the app asks the owner of the computer in a window of its own. The site alone cannot allow it.
-export const askControl = () => { set({ control: 'asked' }); chat({ ask: 1 }); };
-export const leaveControl = () => { set({ control: '' }); chat({ leave: 1 }); };
-export async function allowControl(yes: boolean) { set({ asks: false }); const id = call?.id; if (!yes || !call || !bridge || !whole) return chat({ grant: false }); const ok = await bridge.control(call.name, picOf(call.f.uid)); if (call?.id !== id) return bridge.controlEnd(); if (ok && show) { set({ controlled: true }); chat({ grant: true }); } else { bridge.controlEnd(); chat({ grant: false }); } }
-export function endControl() { if (!call?.controlled) return; bridge?.controlEnd(); set({ controlled: false }); chat({ grant: false }); }
-export const control = (e: object) => { if (call?.control === 'on' && (wire?.bufferedAmount || 0) < 60000) chat({ in: e }); };
-bridge?.on(e => { if (e.type === 'control-off' && call?.controlled) { set({ controlled: false }); chat({ grant: false }); } });
-function hear(m: any) {
-  if (!call || !m || typeof m !== 'object') return;
-  if (m.in) { if (call.controlled) bridge?.input(m.in); return; }
-  if ('share' in m) set({ theirMute: !!m.mute, canControl: !!m.can && !!m.share, ...(m.share ? {} : { screen: null, control: '' }) });
-  if (m.ask && whole && !call.controlled) { set({ asks: true }); sfx('hello', true); } if (m.leave) { set({ asks: false }); endControl(); }
-  if ('grant' in m) { if (m.grant) { if (call.control === 'asked') set({ control: 'on' }); else chat({ leave: 1 }); } else if (call.control) { say(call.control === 'on' ? `${call.name} took the control back.` : `${call.name} said no to that.`); set({ control: '' }); } }
+// Control: the friend asks, and the app asks the owner of the computer in a box of its own, over every other window. The site alone cannot allow it.
+export const askControl = (uid: string) => { setPeer(uid, { control: 'asked' }); chat(uid, { ask: 1 }); };
+export const leaveControl = (uid: string) => { if (!peer(uid)?.control) return; setPeer(uid, { control: '' }); chat(uid, { leave: 1 }); };
+let asking = '';
+async function letIn(uid: string) {
+  const p = peer(uid), id = call?.id; if (!p || !bridge || !whole || asking || call!.controlled) return chat(uid, { grant: false }); asking = uid; const ok = await bridge.control(p.name, picOf(uid)).catch(() => false); const still = asking === uid; asking = '';
+  if (ok && still && show && call?.id === id && peer(uid)) { set({ controlled: uid }); chat(uid, { grant: true }); } else { if (ok) bridge.controlEnd(); chat(uid, { grant: false }); }
+}
+export function endControl() { const u = call?.controlled; if (!u) return; set({ controlled: '' }); bridge?.controlEnd(); chat(u, { grant: false }); }
+export const control = (uid: string, e: object) => { const w = links.get(uid)?.wire; if (peer(uid)?.control === 'on' && (w?.bufferedAmount || 0) < 60000) chat(uid, { in: e }); };
+bridge?.on(e => { if (e.type === 'control-off' && call?.controlled) { const u = call.controlled; set({ controlled: '' }); chat(u, { grant: false }); } if (e.type === 'answer') answer(); if (e.type === 'decline' && call?.step === 'incoming') hangUp(); });
+function hear(uid: string, m: any) {
+  const p = peer(uid); if (!call || !p || !m || typeof m !== 'object') return; if (m.in) { if (call.controlled === uid) bridge?.input(m.in); return; }
+  if ('share' in m) { setPeer(uid, { mute: !!m.mute, sound: !!m.share && !!m.sound, canControl: !!m.can && !!m.share, ...(m.share ? {} : { screen: null, control: '' }) }); const since = Date.now() - m.s * 1000; if (Number.isFinite(since) && m.s > 0 && m.s < 864000 && since < call.since - 1500) set({ since }); }
+  if (m.ask) letIn(uid); if (m.leave) { if (asking === uid) { asking = ''; bridge?.controlEnd(); } if (call.controlled === uid) endControl(); }
+  if ('grant' in m) { if (m.grant) { if (p.control === 'asked') setPeer(uid, { control: 'on' }); else chat(uid, { leave: 1 }); } else if (p.control) { say(p.control === 'on' ? `${p.name} took the control back.` : `${p.name} said no to that.`); setPeer(uid, { control: '' }); } }
 }

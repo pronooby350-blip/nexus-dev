@@ -46,17 +46,17 @@ Tap a name or picture to open `#player-<uid>` (`source/src/pages/Player.tsx`): p
 
 ## Windows app
 
-`desktop/` is a small Electron window that opens the live site, so there is nothing to update when the site changes. GitHub builds, installs and checks it (`.github/workflows/desktop.yml`) and puts `Nexus-Dev-Setup.exe` on the Releases page. For a new version, raise `version` in `desktop/package.json` and push. People then install it again over the old one. `#app` is the download page.
+`desktop/` is a small Electron window that opens the live site, so there is nothing to update when the site changes. GitHub builds, installs and checks it (`.github/workflows/desktop.yml`) and puts `Nexus-Dev-Setup.exe` on the Releases page. For a new version, raise `version` in `desktop/package.json` and push. From 1.2.0 on, installed apps find the new release and update themselves (`electron-updater`, with `latest.yml` on the release). `#app` is the download page.
 
 ## Learn Luau
 
 `#learn` holds the general Luau games. Their content is plain text in `source/src/learn/`: `quiz.txt`, `bugs.txt`, `order.txt`, `challenges.txt`, `builds.txt`, `cards.txt` and `sheet.txt`. The right quiz answer is never written down: it is what the code prints. Add new bugs, challenges and steps at the end, because saved progress uses their position. `node scripts/check-practice.mjs` runs everything.
 
-The app also runs beside the clock, shows friends the game or program in front (only names from the list in `desktop/windows.js` and Steam games, only after a yes), and lets a friend control the computer during a call (`desktop/main.js`: a shared whole screen, a yes in a window of the app, Ctrl+Alt+X to stop). The site reaches these through `desktop/preload.js`.
+The app also runs beside the clock, shows friends the game or program in front (only names from the list in `desktop/windows.js` and Steam games, only after a yes), and lets a friend control the computer during a call (`desktop/main.js`: a shared whole screen, a yes in the small box, Ctrl+Alt+X to stop). `desktop/box.html` is the small box over other programs for calls and control, and `desktop/badge/` has the red icons for new messages. The site reaches these through `desktop/preload.js`.
 
 ## DMs and calls
 
-`source/src/pages/Dms.tsx` is the friends page, `source/src/lib/live.ts` knows who is online, and `source/src/lib/call.ts` makes the calls. The class `Live` in `setup/ai-worker.js` passes notes between friends only. Voice and screen go directly between the two devices (WebRTC, with public STUN servers). There is no relay server, so a few strict networks, such as some schools and mobile networks, cannot connect.
+`source/src/pages/Dms.tsx` is the friends page, `Private.tsx` a chat with one friend or a group, `source/src/lib/live.ts` knows who is online, and `source/src/lib/call.ts` makes the calls. The class `Live` in `setup/ai-worker.js` passes notes between friends and members of the same group only, and counts unread messages (`source/src/lib/badge.ts` shows them). A group is a `collab` document with the line `--[[nexus-group]]` as its script (`source/src/lib/groups.ts`), so it needs no database rules of its own. A call has up to five people, each connected to every other one. Voice and screen go directly between the two devices (WebRTC, with public STUN servers). There is no relay server, so a few strict networks, such as some schools and mobile networks, cannot connect.
 
 ## Accounts, chat and the AI helper
 

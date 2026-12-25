@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { inApp } from './app';
 import { dropSong, readSong, saveSong } from './song';
 // Background music and small sounds for the whole site. The sounds are free recordings from the Oculus Audio Pack, see public/sfx/LICENSE.txt.
 // The choices belong to the device, not the account: a phone in class and a computer at home can differ.
@@ -36,9 +37,17 @@ const file = (n: Name) => files[n] ||= fetch(`./sfx/${n}.mp3`).then(r => { if (!
 const sound = (n: Name, c: AudioContext) => ready[n] ||= file(n).then(b => c.decodeAudioData(b)).catch(e => { delete ready[n]; delete files[n]; throw e; });
 // A call has to be heard, also when another window is in front.
 export function sfx(n: Name, always = false) {
-  if (!touched || (!always && (!on.sfx || document.hidden))) return; const c = context(); if (!c) return; const asked = Date.now();
+  if ((!touched && !(always && inApp)) || (!always && (!on.sfx || document.hidden))) return; const c = context(); if (!c) return; const asked = Date.now();
   // A sound that comes late is worse than none.
   sound(n, c).then(b => { if (Date.now() - asked > 600) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = SOUNDS[n]; s.connect(g).connect(c.destination); s.start(); }).catch(() => { /* never in the way of the page */ });
+}
+
+// The ringtone goes round until the call is answered.
+let bell: Promise<AudioBuffer> | undefined, ringing = 0, tone: AudioBufferSourceNode | undefined;
+export function ring(v: number) {
+  const id = ++ringing; try { tone?.stop(); } catch { /* it was over */ } tone = undefined; const c = v && (touched || inApp) ? context() : undefined; if (!c) return;
+  bell ||= fetch('./sfx/ring.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => c.decodeAudioData(b)).catch(e => { bell = undefined; throw e; });
+  bell.then(b => { if (id !== ringing) return; const s = tone = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = v; s.connect(g).connect(c.destination); s.start(); }).catch(() => { /* the box on the screen still shows it */ });
 }
 
 // The first screen stays until the music may play, see components/Door.tsx.

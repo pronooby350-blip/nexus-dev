@@ -153,6 +153,7 @@ export async function addFriend(name: string, uid = '') {
   const them = (await getDoc(doc(db, 'users', o))).data()!, users = [id, o].sort();
   try { await setDoc(doc(db, 'friends', users.join('_')), { users, names: { [id]: st.profile!.name, [o]: them.name }, from: id, state: 'asked', at: serverTimestamp() }); } catch (e: any) { throw e?.code === 'permission-denied' ? new Oops('You cannot send a request to this person.') : e; }
 }
+export const findUid = async (name: string) => { const n = await getDoc(doc(db, 'names', name.toLowerCase())); return n.exists() ? n.data().uid as string : ''; };
 export const accept = (f: Friend) => updateDoc(doc(db, 'friends', f.id), { state: 'ok' });
 export const unfriend = (f: Friend) => deleteDoc(doc(db, 'friends', f.id));
 export async function block(uid: string, name: string) { await setDoc(doc(db, 'blocks', st.uid, 'people', uid), { name }); const f = st.friends.find(x => x.uid === uid); if (f) await unfriend(f); }
