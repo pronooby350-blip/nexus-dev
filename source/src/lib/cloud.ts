@@ -119,7 +119,7 @@ export async function removeAccount(pass: string, first: () => Promise<void>) {
   await deleteUser(u); keep(localStorage, DEL, null);
 }
 
-export const ROOMS = [{ id: 'general', name: 'General', text: 'Say hello and talk about making games.' }, { id: 'help', name: 'Help me', text: 'Stuck on a script? Ask here.' }, { id: 'football', name: 'Football games', text: 'Balls, skills, goalkeepers and matches.' }, { id: 'showcase', name: 'Showcase', text: 'Show what you built, with pictures, videos and sounds.' }];
+export const ROOMS = [{ id: 'general', name: 'General', text: 'Say hello and talk about making games.', voice: ['The Locker Room', 'Halftime Talk', 'Late Night Coding'] }, { id: 'help', name: 'Help me', text: 'Stuck on a script? Ask here.', voice: ['Help Desk', 'Bug Hunt', 'Study Hall'] }, { id: 'football', name: 'Football games', text: 'Balls, skills, goalkeepers and matches.', voice: ['Penalty Box', 'Training Ground', 'Match Day'] }, { id: 'showcase', name: 'Showcase', text: 'Show what you built, with pictures, videos and sounds.', voice: ['Center Stage', 'Show and Tell', 'Feedback Corner'] }];
 const msg = (d: any): Message => { const v = d.data({ serverTimestamps: 'estimate' }); return { ...v, id: d.id, path: d.ref.path, at: v.at?.toMillis?.() }; };
 export const watchChat = (path: string, on: (m: Message[]) => void, no: (e: any) => void) => onSnapshot(query(collection(db, path), orderBy('at', 'desc'), limit(60)), s => on(s.docs.map(msg).reverse()), no);
 let last = 0;

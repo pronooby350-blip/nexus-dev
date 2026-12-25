@@ -9,8 +9,8 @@ const BASE = (import.meta.env.VITE_AI || BACKEND.ai) + '/live', KEY = 'nexus-dev
 export interface Seen { s: 'on' | 'idle'; app: Activity | null; call: boolean }
 // What someone has not read yet, by the address of the chat: how many, and who wrote last.
 export interface Unread { n: number; who: string; at: number }
-interface State { unread: Record<string, Unread>; mine: Seen | null;  on: boolean; who: Record<string, Seen | null>; notes: Record<string, string>; show: boolean; activity: boolean | null }
-let st: State = { unread: {}, mine: null, on: false, who: {}, notes: {}, show: true, activity: null }; try { st.show = localStorage.getItem(KEY) !== 'hide'; } catch { /* storage is off */ }
+interface State { unread: Record<string, Unread>; mine: Seen | null;  on: boolean; who: Record<string, Seen | null>; notes: Record<string, string>; show: boolean; activity: boolean | null; voices: Record<string, [string, string][]> }
+let st: State = { unread: {}, mine: null, on: false, who: {}, notes: {}, show: true, activity: null, voices: {} }; try { st.show = localStorage.getItem(KEY) !== 'hide'; } catch { /* storage is off */ }
 const subs = new Set<() => void>(), put = (o: Partial<State>) => { st = { ...st, ...o }; subs.forEach(f => f()); };
 export const useLive = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => st);
 export interface Got { uid: string; cid: string; d: any }
@@ -34,7 +34,7 @@ export function setShow(v: boolean) { put({ show: v }); try { localStorage.setIt
 export async function setActivity(v: boolean) { await bridge?.setActivity(v); put({ activity: v }); tellMe(); }
 const post = async (what: string) => { const r = await fetch(`${BASE}/${what}`, { method: 'POST', headers: { authorization: 'Bearer ' + await idToken() } }); if (!r.ok) throw r.status; return r.json(); };
 const list = () => [...me().friends.map(f => f.uid + f.state), ...shared().map(s => s.id + s.members.length + s.members)].sort().join();
-function close() { clearTimeout(timer); clearInterval(beat); const w = ws; ws = null; if (w) { w.onclose = w.onmessage = null; w.close(); } if (st.on || Object.keys(st.who).length) put({ on: false, who: {}, notes: {}, unread: {} }); }
+function close() { clearTimeout(timer); clearInterval(beat); const w = ws; ws = null; if (w) { w.onclose = w.onmessage = null; w.close(); } if (st.on || Object.keys(st.who).length) put({ on: false, who: {}, notes: {}, unread: {}, voices: {} }); }
 function again() { clearTimeout(timer); timer = window.setTimeout(open, Math.min(60000, 2000 * 2 ** tries++) * (.7 + Math.random() * .6)); }
 async function open() {
   const uid = forUid; if (!uid) return; clearTimeout(timer);
@@ -44,7 +44,7 @@ async function open() {
     w.onclose = () => { if (ws !== w) return; clearInterval(beat); ws = null; put({ on: false, who: {} }); again(); };
     w.onmessage = e => {
       heard = Date.now(); if (e.data === 'pong') return; tries = 0; const m = JSON.parse(e.data);
-      if (m.t === 'hi') put({ who: m.who, notes: m.notes, unread: m.unread || {} }); else if (m.t === 'new') { put({ unread: { ...st.unread, [m.chat]: m.v } }); news.forEach(f => f(m.chat, m.v)); } else if (m.t === 'read') { const unread = { ...st.unread }; delete unread[m.chat]; put({ unread }); } else if (m.t === 'who') put({ who: { ...st.who, [m.uid]: m.v } }); else if (m.t === 'note') put({ notes: { ...st.notes, [m.uid]: m.text } }); else ears.forEach(f => f(m));
+      if (m.t === 'hi') put({ who: m.who, notes: m.notes, unread: m.unread || {}, voices: m.voices || {} }); else if (m.t === 'voices') put({ voices: m.rooms }); else if (m.t === 'new') { put({ unread: { ...st.unread, [m.chat]: m.v } }); news.forEach(f => f(m.chat, m.v)); } else if (m.t === 'read') { const unread = { ...st.unread }; delete unread[m.chat]; put({ unread }); } else if (m.t === 'who') put({ who: { ...st.who, [m.uid]: m.v } }); else if (m.t === 'note') put({ notes: { ...st.notes, [m.uid]: m.text } }); else ears.forEach(f => f(m));
     };
   } catch { if (uid === forUid) again(); }
 }

@@ -111,7 +111,9 @@ function open(hidden = false) {
   // Only the site opens in the window. Every other page opens in the normal browser, and files are saved.
   const leave = (e, u) => { if (isSite(u)) return; e.preventDefault(); if (isDownload(u)) w.downloadURL(u); else outside(u); };
   w.on('will-navigate', e => { if (e.url.startsWith('file:') && w.getURL().startsWith('file:')) return; leave(e, e.url); }); w.on('will-redirect', e => { if (e.isMainFrame) leave(e, e.url); });
-  w.setWindowOpenHandler(({ url }) => { if (isDownload(url)) w.downloadURL(url); else outside(url); return { action: 'deny' }; });
+  // One kind of new window is allowed: an empty one, in which the site shows the shared screen of a friend. It gets no functions of the app.
+  w.setWindowOpenHandler(({ url, frameName }) => { if (url === 'about:blank' && /^nexus-screen-\w{1,128}$/.test(frameName) && isSite(w.getURL())) return { action: 'allow', overrideBrowserWindowOptions: small({ width: 960, height: 600, minWidth: 320, minHeight: 220, autoHideMenuBar: true, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, backgroundThrottling: false, preload: undefined, additionalArguments: [] } }) }; if (isDownload(url)) w.downloadURL(url); else outside(url); return { action: 'deny' }; });
+  w.on('did-create-window', c => { c.removeMenu(); c.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); c.webContents.on('will-navigate', e => e.preventDefault()); });
   w.on('did-fail-load', (_, code, text, url, main) => { if (main && code !== -3 && !url.startsWith('file:')) win?.loadFile('offline.html'); });
   win.on('app-command', (_, c) => { const h = w.navigationHistory; if (c === 'browser-backward' && h.canGoBack()) h.goBack(); if (c === 'browser-forward' && h.canGoForward()) h.goForward(); });
   win.loadURL(start); start = SITE;
