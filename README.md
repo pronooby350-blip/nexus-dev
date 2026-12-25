@@ -46,7 +46,7 @@ Tap a name or picture to open `#player-<uid>` (`source/src/pages/Player.tsx`): p
 
 ## Windows app
 
-`desktop/` is a small Electron window that opens the live site, so there is nothing to update when the site changes. GitHub builds, installs and checks it (`.github/workflows/desktop.yml`) and puts `Nexus-Dev-Setup.exe` on the Releases page. For a new version, raise `version` in `desktop/package.json` and push. From 1.2.0 on, installed apps find the new release and update themselves (`electron-updater`, with `latest.yml` on the release). `#app` is the download page.
+`desktop/` is a small Electron window that opens the live site, so there is nothing to update when the site changes. GitHub builds, installs and checks it (`.github/workflows/desktop.yml`) and puts `Nexus-Dev-Setup.exe` on the Releases page. For a new version, raise `version` in `desktop/package.json` and push. From 1.2.0 on, installed apps find the new release and update themselves (`electron-updater`, with `latest.yml` on the release): when they start (`begin` in `desktop/main.js`), and once an hour while they run, with a line in the site to relaunch. `desktop/update.mjs` checks this on Windows. `#app` is the download page.
 
 ## Learn Luau
 

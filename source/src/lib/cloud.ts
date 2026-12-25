@@ -2,7 +2,7 @@ import { inApp } from './app';
 import { useSyncExternalStore } from 'react';
 import { initializeApp } from 'firebase/app';
 import { applyActionCode, browserLocalPersistence, checkActionCode, confirmPasswordReset, connectAuthEmulator, indexedDBLocalPersistence, initializeAuth, createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, onAuthStateChanged, reauthenticateWithCredential, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User } from 'firebase/auth';
-import { addDoc, Bytes, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
+import { addDoc, Bytes, collection, connectFirestoreEmulator, deleteDoc, deleteField, doc, getCountFromServer, getDoc, getDocs, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter, updateDoc, where, writeBatch, type Firestore } from 'firebase/firestore';
 import { BACKEND } from '../data/backend';
 import { attachCloud, detachCloud } from './store';
 import { merge3 } from './merge';
@@ -142,6 +142,10 @@ export const postsOf = async (uid: string) => (await getDocs(query(collection(db
 export const reportPlayer = (uid: string, name: string, text: string) => setDoc(doc(db, 'reports', `${st.uid}_${uid}`), { by: st.uid, who: uid, name, text, where: 'users/' + uid, at: serverTimestamp() }).catch(e => { if (e?.code !== 'permission-denied') throw e; });
 export const ban = (uid: string, name: string) => setDoc(doc(db, 'bans', uid), { name, at: serverTimestamp() });
 export const unban = (uid: string) => deleteDoc(doc(db, 'bans', uid));
+// Everyone who signed up, newest first. The rules of the database give this list to the owner only.
+export interface User1 { uid: string; name: string; tag: string; role: string; joined?: number }
+export const usersPage = async (after?: unknown) => { const all = collection(db, 'users'), s = await getDocs(query(all, orderBy('joined', 'desc'), ...(after ? [startAfter(after)] : []), limit(200))); return { list: s.docs.map(d => { const v = d.data(); return { uid: d.id, name: v.name, tag: v.tag, role: v.role, joined: v.joined?.toMillis?.() } as User1; }), next: s.size === 200 ? s.docs[199] as unknown : null, count: after ? 0 : (await getCountFromServer(all)).data().count }; };
+export const banned = async () => (await getDocs(collection(db, 'bans'))).docs.map(d => d.id);
 export const ownerLists = async () => { const [r, b] = await Promise.all([getDocs(query(collection(db, 'reports'), orderBy('at', 'desc'), limit(50))), getDocs(collection(db, 'bans'))]); return { reports: r.docs.map(d => ({ id: d.id, ...d.data() }) as any), bans: b.docs.map(d => ({ uid: d.id, name: d.data().name })) }; };
 export const closeReport = (id: string) => deleteDoc(doc(db, 'reports', id)); export const removeAt = (path: string) => deleteDoc(doc(db, path));
 

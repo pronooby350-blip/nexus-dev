@@ -29,7 +29,7 @@ jobs:
         run: |
           npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=9.9.9' '-c.directories.output=next'
           if ($LASTEXITCODE) { exit 1 }
-          $home2 = "$env:LOCALAPPDATA\Programs\nexus-dev-app"; $env:APP = "$home2\Nexus Dev.exe"; $env:WANT = '9.9.9'
+          $home2 = "$env:LOCALAPPDATA\Programs\nexus-dev-app"; $env:APP = "$home2\Nexus Dev.exe"; $env:WANT = '9.9.9'; $env:FEED = 'http://127.0.0.1:8123/latest.yml'
           Set-Content "$home2\resources\app-update.yml" "provider: generic`nurl: http://127.0.0.1:8123/`nupdaterCacheDirName: nexus-dev-app-updater"
           $web = Start-Process python -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','next' -PassThru
           node update.mjs

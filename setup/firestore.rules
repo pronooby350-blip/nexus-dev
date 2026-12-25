@@ -28,6 +28,8 @@ service cloud.firestore {
     }
     match /users/{uid} {
       allow get: if request.auth != null;
+      // The list of everyone who signed up is only for the owner.
+      allow list: if owner();
       allow create: if request.auth != null && uid == me() && request.auth.token.email_verified == true
         && request.resource.data.keys().hasOnly(['name', 'tag', 'role', 'joined']) && request.resource.data.keys().hasAll(['name', 'tag', 'role', 'joined'])
         && request.resource.data.name.matches('^[A-Za-z0-9_]{3,16}$') && request.resource.data.tag in tags() && request.resource.data.joined == request.time

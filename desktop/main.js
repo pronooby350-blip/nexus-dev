@@ -44,7 +44,9 @@ function notify(title, body, chat) {
 // ---- New versions come from the releases of the project on GitHub. They are installed when the app closes, or at once with Restart ----
 function renew() { if (!fresh) return; leaving = true; autoUpdater.quitAndInstall(true, true); }
 const look4 = () => autoUpdater.checkForUpdates();
-function watchUpdates() { autoUpdater.logger = null; autoUpdater.on('error', () => { /* tries again later */ }); autoUpdater.on('update-downloaded', () => { fresh = true; menu(); tell({ type: 'update' }); }); setInterval(() => { if (!fresh) look4().catch(() => { }); }, 3600e3); }
+// Written down in update.log beside app.json, new at each start, so a failed update can be explained.
+function note(...a) { try { fs.appendFileSync(path.join(app.getPath('userData'), 'update.log'), `${new Date().toISOString()} ${a.join(' ')}\n`.slice(0, 2000)); } catch { /* not important */ } }
+function watchUpdates() { try { fs.rmSync(path.join(app.getPath('userData'), 'update.log'), { force: true }); } catch { /* not important */ } autoUpdater.logger = { info: note, warn: note, error: note, debug: () => { } }; autoUpdater.on('error', () => { /* tries again later */ }); autoUpdater.on('update-downloaded', () => { fresh = true; menu(); tell({ type: 'update' }); }); setInterval(() => { if (!fresh) look4().catch(() => { }); }, 3600e3); }
 // Every start looks for a new version first, in a small window, and installs it before the site opens. Without internet, or when it takes too long, the app just opens.
 let first = null;
 async function begin(hidden) {
@@ -52,14 +54,14 @@ async function begin(hidden) {
   if (!hidden) { const w = first = new BrowserWindow(small({ width: 300, height: 320, frame: false, resizable: false, maximizable: false, fullscreenable: false, show: false })); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => { e.preventDefault(); if (e.url === 'https://start.invalid/skip') go(); }); w.once('ready-to-show', () => { if (!w.isDestroyed()) w.show(); }); w.on('closed', () => { first = null; }); w.loadFile('start.html').catch(() => { }); }
   const say = (t, n = -1) => first?.webContents.executeJavaScript(`say(${JSON.stringify(t)},${n})`).catch(() => { }), step = p => { moved = Date.now(); if (!over) say(`Downloading the update… ${Math.round(p.percent)}%`, Math.round(p.percent)); };
   const clock = setInterval(() => { if (Date.now() - moved > (found ? 20000 : 7000)) go(); }, 500), end = () => { over = true; clearInterval(clock); autoUpdater.off('download-progress', step); };
-  function go() { if (over) return; end(); open(hidden); const shut = () => { if (first && !first.isDestroyed()) first.destroy(); }; win.once('ready-to-show', shut); setTimeout(shut, 8000); }
+  function go() { if (over) return; note('open the site'); end(); open(hidden); const shut = () => { if (first && !first.isDestroyed()) first.destroy(); }; win.once('ready-to-show', shut); setTimeout(shut, 8000); }
   autoUpdater.on('download-progress', step);
   try {
     const r = await look4(), v = r?.updateInfo?.version; if (over) return; if (!r?.isUpdateAvailable || mine.tried === v) return go();
     found = true; moved = Date.now(); say('Downloading the update…', 0); await r.downloadPromise; if (over) return; end();
     // Tried once for each version, so an update that does not work cannot keep the app closed.
     keep({ tried: v, quiet: hidden }); say('Installing… it opens again by itself.'); setTimeout(() => { fresh = true; renew(); }, 700);
-  } catch { go(); }
+  } catch (e) { note('start', e); go(); }
 }
 // ---- Sharing the screen ----
 let shared = null, picking = null;
