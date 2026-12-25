@@ -1,0 +1,24 @@
+# Checks the player for watching together against the real YouTube.
+name: YouTube player
+on:
+  push:
+    branches: [main, youtube-check]
+    paths: ['source/src/lib/tube.ts', 'source/scripts/check-youtube.mjs', 'source/scripts/tube.html', '.github/workflows/youtube.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: source } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: npm i --no-save playwright@1
+      - run: CHANNEL=chrome HEADED=1 xvfb-run -a node scripts/check-youtube.mjs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: youtube, path: source/youtube.png, if-no-files-found: ignore }
