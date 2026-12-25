@@ -11,6 +11,7 @@ let at = -1; const subs = new Set<() => void>();
 const put = (n: number) => { at = n; subs.forEach(f => f()); };
 const useAt = () => useSyncExternalStore(f => { subs.add(f); return () => { subs.delete(f); }; }, () => at);
 
+export const useTouring = () => useAt() >= 0;
 const big = (s: Stop) => !s.find && !s.section;
 export function startTour() { restartMusic(); put(0); }
 export function TourButton({ className }: { className?: string }) { return <button className={cx('btn-s', className)} onClick={startTour}><CirclePlay size={19} />Take the tour</button>; }
@@ -20,7 +21,7 @@ function target(s: Stop) {
   if (s.section) return [...document.querySelectorAll('main h2')].find(h => h.textContent === s.section)?.closest('section') || null;
   for (const f of s.find || []) { const e = [...document.querySelectorAll(f)].find(seen); if (e) return e; } return null;
 }
-const trap = (e: React.KeyboardEvent) => { if (e.key !== 'Tab') return; const b = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled)')], n = b.indexOf(document.activeElement as HTMLElement); e.preventDefault(); b[(n + (e.shiftKey ? -1 : 1) + b.length) % b.length]?.focus(); };
+export const trap = (e: React.KeyboardEvent) => { if (e.key !== 'Tab') return; const b = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled)')], n = b.indexOf(document.activeElement as HTMLElement); e.preventDefault(); b[(n + (e.shiftKey ? -1 : 1) + b.length) % b.length]?.focus(); };
 export function Tour({ member }: { member: boolean }) {
   const i = useAt(); useStore(); const [ask, setAsk] = useState(false);
   // Wait for the account copy first: someone who took the tour on another device is not new.

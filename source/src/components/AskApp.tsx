@@ -1,0 +1,30 @@
+import { useEffect, useRef, useState } from 'react';
+import { Download } from 'lucide-react';
+import { canApp, getApp } from '../lib/app';
+import { sfx } from '../lib/sound';
+import { get, sync, useStore } from '../lib/store';
+import { trap, useTouring } from './Tour';
+import { cx } from './ui';
+// Asks once on every Windows computer. Each "no" gets another question, and [text, true] is the answer that downloads the app.
+const ASK: { title: string; text?: string; say: [string, boolean][] }[] = [
+  { title: "Looks like you're on a device compatible with the desktop app!", text: 'Would you like to download the app?', say: [['No bleh I hate this website >:(', false], ['Why not! :>', true]] },
+  { title: 'Sure?', say: [['YES BLEH NOW GO!', false], ['I changed my mind gimmeh file', true]] },
+  { title: 'Are you mindlessly clicking no?', say: [['No nvm give me file', true], ['Yes go', false]] },
+  { title: "Yep, you're banned (jk)", say: [['Gimmeh', true], ["Still don't want it", false]] },
+  { title: 'You can change your mind by clicking "Download the desktop app", top middle!', say: [['K', false]] },
+];
+const KEY = 'nexus-dev-app-asked'; let asked = false; try { asked = !!localStorage.getItem(KEY); } catch { /* storage is off */ }
+export function AskApp({ member, route }: { member: boolean; route: string }) {
+  useStore(); const touring = useTouring(), [n, setN] = useState(asked ? -1 : 0);
+  // New members answer the question about the tour first.
+  const free = !touring && (!member || (sync === 'synced' && !!get('toured', false))) && (n > 0 || route !== 'app');
+  if (!canApp || n < 0 || !free) return null; const end = () => { asked = true; try { localStorage.setItem(KEY, '1'); } catch { /* storage is off */ } setN(-1); };
+  return <Ask key={n} n={n} end={end} pick={yes => { if (yes) { end(); getApp(); } else if (n + 1 < ASK.length) setN(n + 1); else end(); }} />;
+}
+function Ask({ n, end, pick }: { n: number; end: () => void; pick: (yes: boolean) => void }) {
+  const a = ASK[n], last = n === ASK.length - 1, main = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (!n) sfx('hello'); if (last) scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior }); main.current?.focus({ preventScroll: true }); const o = document.body.style.overflow; document.body.style.overflow = 'hidden'; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') end(); }; addEventListener('keydown', k); return () => { document.body.style.overflow = o; removeEventListener('keydown', k); }; }, []);
+  return <div role="dialog" aria-modal="true" aria-labelledby="ask-app" onKeyDown={trap} className={cx('fixed inset-0 z-50 grid place-items-center overflow-y-auto p-4', last ? 'bg-ink/60' : 'bg-ink/90')}><div className="w-full max-w-[480px] border-2 border-el bg-ink p-5 text-center"><h2 id="ask-app" className="text-2xl leading-snug text-el">{a.title}</h2>{a.text && <p className="mt-2 text-lg">{a.text}</p>}
+    <div className="mt-5 grid gap-3">{a.say.map(([t, yes]) => <button key={t} ref={yes || last ? main : undefined} data-sfx={yes || last ? 'pass' : 'nope'} className={cx('w-full !min-h-[52px] text-lg', yes || last ? 'btn-p' : 'btn-s')} onClick={() => pick(yes)}>{t}</button>)}</div></div></div>;
+}
+export const AppBar = () => canApp ? <div className="border-b border-line bg-ink text-center"><button className="inline-flex min-h-[40px] items-center gap-2 px-4 text-[15px] text-el hover:underline" onClick={getApp}><Download size={16} />Download the desktop app</button></div> : null;

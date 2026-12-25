@@ -1,8 +1,7 @@
 import { ArrowLeft, Download, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { Page, Section } from '../components/ui';
-import { inApp } from '../lib/app';
-const FILE = 'https://github.com/pronooby350-blip/nexus-dev/releases/latest/download/Nexus-Dev-Setup.exe';
+import { FILE, inApp } from '../lib/app';
 export const GetApp = () => <Page className="!max-w-[760px]"><h1 className="mt-6 text-[34px] font-semibold leading-tight">Nexus Dev for Windows</h1><p className="mt-2 max-w-[62ch] text-dim">The same site in its own window. You log in with the same account, and your progress, friends and chats are all there.</p>
   {inApp ? <p className="card mt-5 p-4 text-ok">You are using the app right now.</p> : <a className="btn-p mt-5 !min-h-[50px]" href={FILE}><Download size={18} />Download the app</a>}
   <Section title="How to install it"><ol className="list-decimal space-y-2 pl-5"><li>Open the file you downloaded, Nexus-Dev-Setup.exe.</li><li>Windows may say it protected your PC. That is because the app is new and has no paid certificate. Press More info, then Run anyway.</li><li>The app opens by itself, and it is in your Start menu from now on.</li></ol></Section>
