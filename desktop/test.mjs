@@ -1,7 +1,7 @@
 // Opens the app and checks it against the live site. APP is the installed program; without it, the source is used.
 import { _electron } from 'playwright-core'; import { spawn } from 'child_process';
 let bad = 0; const ok = (n, c, x = '') => { console.log(c ? 'ok  ' : 'FAIL', n, c ? '' : x); if (!c) bad++; };
-const exe = process.env.APP, args = [...(exe ? [] : ['.']), ...(process.env.ARGS || '').split(' ').filter(Boolean)], a = await _electron.launch({ ...(exe && { executablePath: exe }), args, timeout: 60000 }), p = await a.firstWindow(); p.setDefaultTimeout(30000);
+const exe = process.env.APP, args = [...(exe ? [] : ['.']), ...(process.env.ARGS || '').split(' ').filter(Boolean)], a = await _electron.launch({ ...(exe && { executablePath: exe }), args, timeout: 60000 }), p = await (async () => { for (let i = 0; i < 150; i++) { const w = a.windows().find(w => w.url().startsWith('https://pronooby350-blip.github.io/')); if (w) return w; await new Promise(r => setTimeout(r, 200)); } throw Error('The site did not open'); })(); p.setDefaultTimeout(30000);
 await a.evaluate(({ shell }) => { globalThis.went = []; shell.openExternal = async u => { globalThis.went.push(u); }; }); const went = () => a.evaluate(() => globalThis.went);
 await p.waitForFunction(() => !document.getElementById('boot')); const site = 'https://pronooby350-blip.github.io/nexus-dev/';
 ok('the live site opens', p.url().startsWith(site), p.url()); ok('the site knows it is the app', await p.evaluate(() => /NexusDevApp\/\d/.test(navigator.userAgent))); ok('the page cannot reach the computer', await p.evaluate(() => typeof require === 'undefined' && typeof process === 'undefined'));

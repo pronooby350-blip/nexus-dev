@@ -1,7 +1,7 @@
 {
   "name": "nexus-dev-app",
   "productName": "Nexus Dev",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Nexus Dev for Windows",
   "author": "sul",
@@ -18,6 +18,7 @@
       "preload.js",
       "windows.js",
       "control.html",
+      "start.html",
       "box.html",
       "badge/*.png",
       "picker.html",

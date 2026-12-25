@@ -8,7 +8,7 @@ const isDownload = u => { const x = parse(u); return !!x && x.origin === FILES &
 const outside = u => { if (parse(u)?.protocol === 'https:') shell.openExternal(u); };
 // nexusdev://delete?key=… comes from the page that the email about deleting an account opens. Only the key is used, and the site checks it.
 const linkIn = args => { const x = parse(args.find(a => a.startsWith('nexusdev://')) || ''), key = x?.searchParams.get('key') || ''; return /^[\w-]{36}$/.test(key) ? `${SITE}?done=delete&key=${key}` : ''; };
-const show = () => { if (!win) return open(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
+const show = () => { if (!win) return first ? first.show() : open(); if (win.isMinimized()) win.restore(); win.show(); win.focus(); };
 // ---- What the app remembers on this computer ----
 const file = () => path.join(app.getPath('userData'), 'app.json'); let mine = { activity: null, told: false };
 const keep = o => { mine = { ...mine, ...o }; try { fs.writeFileSync(file(), JSON.stringify(mine)); } catch { /* asks again next time */ } menu(); };
@@ -43,7 +43,24 @@ function notify(title, body, chat) {
 }
 // ---- New versions come from the releases of the project on GitHub. They are installed when the app closes, or at once with Restart ----
 function renew() { if (!fresh) return; leaving = true; autoUpdater.quitAndInstall(true, true); }
-function watchUpdates() { if (!app.isPackaged) return; autoUpdater.logger = null; autoUpdater.on('error', () => { /* tries again later */ }); autoUpdater.on('update-downloaded', () => { fresh = true; menu(); tell({ type: 'update' }); }); const f = () => { if (!fresh) autoUpdater.checkForUpdates().catch(() => { }); }; setTimeout(f, 15000); setInterval(f, 4 * 3600e3); }
+const look4 = () => autoUpdater.checkForUpdates();
+function watchUpdates() { autoUpdater.logger = null; autoUpdater.on('error', () => { /* tries again later */ }); autoUpdater.on('update-downloaded', () => { fresh = true; menu(); tell({ type: 'update' }); }); setInterval(() => { if (!fresh) look4().catch(() => { }); }, 3600e3); }
+// Every start looks for a new version first, in a small window, and installs it before the site opens. Without internet, or when it takes too long, the app just opens.
+let first = null;
+async function begin(hidden) {
+  if (!app.isPackaged) return open(hidden); watchUpdates(); let over = false, found = false, moved = Date.now();
+  if (!hidden) { const w = first = new BrowserWindow(small({ width: 300, height: 320, frame: false, resizable: false, maximizable: false, fullscreenable: false, show: false })); w.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); w.webContents.on('will-navigate', e => { e.preventDefault(); if (e.url === 'https://start.invalid/skip') go(); }); w.once('ready-to-show', () => { if (!w.isDestroyed()) w.show(); }); w.on('closed', () => { first = null; }); w.loadFile('start.html').catch(() => { }); }
+  const say = (t, n = -1) => first?.webContents.executeJavaScript(`say(${JSON.stringify(t)},${n})`).catch(() => { }), step = p => { moved = Date.now(); if (!over) say(`Downloading the update… ${Math.round(p.percent)}%`, Math.round(p.percent)); };
+  const clock = setInterval(() => { if (Date.now() - moved > (found ? 20000 : 7000)) go(); }, 500), end = () => { over = true; clearInterval(clock); autoUpdater.off('download-progress', step); };
+  function go() { if (over) return; end(); open(hidden); const shut = () => { if (first && !first.isDestroyed()) first.destroy(); }; win.once('ready-to-show', shut); setTimeout(shut, 8000); }
+  autoUpdater.on('download-progress', step);
+  try {
+    const r = await look4(), v = r?.updateInfo?.version; if (over) return; if (!r?.isUpdateAvailable || mine.tried === v) return go();
+    found = true; moved = Date.now(); say('Downloading the update…', 0); await r.downloadPromise; if (over) return; end();
+    // Tried once for each version, so an update that does not work cannot keep the app closed.
+    keep({ tried: v, quiet: hidden }); say('Installing… it opens again by itself.'); setTimeout(() => { fresh = true; renew(); }, 700);
+  } catch { go(); }
+}
 // ---- Sharing the screen ----
 let shared = null, picking = null;
 const small = more => ({ backgroundColor: BLACK, title: 'Nexus Dev', icon: path.join(__dirname, 'icon.png'), webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }, ...more });
@@ -100,7 +117,7 @@ function open(hidden = false) {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.setAppUserModelId('io.github.pronooby350.nexusdev'); app.userAgentFallback += ` NexusDevApp/${app.getVersion()}`; if (app.isPackaged) app.setAsDefaultProtocolClient('nexusdev'); start = linkIn(process.argv) || SITE;
-  app.on('second-instance', (_, args) => { const to = linkIn(args); if (!win) { start = to || SITE; return open(); } show(); if (to) win.loadURL(to); });
+  app.on('second-instance', (_, args) => { const to = linkIn(args); if (!win) { start = to || SITE; return first ? first.show() : open(); } show(); if (to) win.loadURL(to); });
   app.whenReady().then(() => {
     const may = new Set(['clipboard-sanitized-write', 'fullscreen']); const s = session.defaultSession;
     // The microphone and the screen are for calls on the site. The camera is never allowed.
@@ -108,9 +125,9 @@ else {
     s.setPermissionCheckHandler((_, p, from, d) => may.has(p) || (p === 'media' && d.mediaType !== 'video' && parse(from)?.origin === HOST)); s.setDisplayMediaRequestHandler(choose);
     try { mine = { ...mine, ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { /* the first start */ }
     try { tray = new Tray(process.platform === 'win32' ? path.join(__dirname, 'tray.ico') : path.join(__dirname, 'icon.png')); tray.setToolTip('Nexus Dev'); tray.on('click', show); menu(); } catch { tray = null; }
-    setInterval(look, 5000); watchUpdates();
+    setInterval(look, 5000);
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ label: 'Page', submenu: [{ label: 'Back', accelerator: 'Alt+Left', click: () => { const h = win?.webContents.navigationHistory; if (h?.canGoBack()) h.goBack(); } }, { label: 'Reload', accelerator: 'F5', click: () => { if (!win) return; if (isSite(win.webContents.getURL())) win.webContents.reload(); else win.loadURL(SITE); } }, { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomIn', accelerator: 'CommandOrControl+=', visible: false }, { role: 'zoomOut' }, { role: 'resetZoom' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'quit' }] }, { role: 'editMenu' }]));
-    open(process.argv.includes(HIDDEN) && !!tray);
+    const quiet = mine.quiet === true; if (quiet) keep({ quiet: false }); begin((quiet || process.argv.includes(HIDDEN)) && !!tray);
   });
   app.on('before-quit', () => { leaving = true; endControl(); });
   app.on('window-all-closed', () => app.quit());

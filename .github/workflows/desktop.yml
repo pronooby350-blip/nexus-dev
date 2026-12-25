@@ -25,6 +25,15 @@ jobs:
           if (!(Test-Path $env:APP)) { Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter '*.exe' | ForEach-Object FullName; throw 'The app was not installed' }
           npm test
           if ($LASTEXITCODE) { exit 1 }
+      - name: Build a pretend next version, and let the installed app update itself to it
+        run: |
+          npx electron-builder --win --x64 --publish never '-c.extraMetadata.version=9.9.9' '-c.directories.output=next'
+          if ($LASTEXITCODE) { exit 1 }
+          $home2 = "$env:LOCALAPPDATA\Programs\nexus-dev-app"; $env:APP = "$home2\Nexus Dev.exe"; $env:WANT = '9.9.9'
+          Set-Content "$home2\resources\app-update.yml" "provider: generic`nurl: http://127.0.0.1:8123/`nupdaterCacheDirName: nexus-dev-app-updater"
+          $web = Start-Process python -ArgumentList '-m','http.server','8123','--bind','127.0.0.1','--directory','next' -PassThru
+          node update.mjs
+          if ($LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@v4
         with: { name: app, path: "desktop/dist/Nexus-Dev-Setup.exe\ndesktop/dist/latest.yml\ndesktop/dist/*.blockmap", if-no-files-found: error }
   release:
@@ -41,3 +50,25 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is out already. Raise the version to send out a new one."; exit 0; fi
           grep -q "^version: ${tag#v}$" latest.yml
           gh release create "$tag" Nexus-Dev-Setup.exe latest.yml *.blockmap --target "$GITHUB_SHA" --title "Nexus Dev $tag for Windows" --notes "Download Nexus-Dev-Setup.exe and open it. It is the same site, account and chat, in its own window. From 1.2.0 on, the app updates itself. The app is not signed, so Windows can show a warning: More info, then Run anyway."
+
+  # The version before this one, installed like a member has it, has to find the new release by itself.
+  update:
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env: { GH_TOKEN: '${{ github.token }}' }
+    defaults: { run: { working-directory: desktop, shell: pwsh } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts
+      - run: |
+          $env:WANT = node -p "require('./package.json').version"
+          $old = gh release list --exclude-drafts --limit 10 --json tagName --jq '.[].tagName' | Where-Object { $_ -ne "v$env:WANT" -and [version]$_.Substring(1) -ge [version]'1.2.0' } | Select-Object -First 1
+          if (!$old) { exit 0 }
+          gh release download $old --pattern Nexus-Dev-Setup.exe --dir old
+          Start-Process old/Nexus-Dev-Setup.exe -ArgumentList '/S' -Wait
+          $env:APP = "$env:LOCALAPPDATA\Programs\nexus-dev-app\Nexus Dev.exe"
+          node update.mjs
+          if ($LASTEXITCODE) { exit 1 }
