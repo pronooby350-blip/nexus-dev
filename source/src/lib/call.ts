@@ -71,7 +71,6 @@ function connect() {
 }
 export const unmuteVoice = () => voice?.play().then(() => set({ quiet: false }), () => { });
 async function onNote({ uid, cid, d }: Got) {
-  ((window as any).LOG ||= []).push('in ' + d?.k + ' ' + (d?.sdp?.type || '') + ' ' + call?.step + ' ' + pc?.signalingState + ' ' + pc?.connectionState);
   if (!d || typeof d.id !== 'string' || d.id.length > 40) return;
   if (uid === me().uid) { if (d.k === 'taken' && call?.id === d.id && call?.step === 'incoming') over(); return; }
   const f = me().friends.find(x => x.uid === uid && x.state === 'ok'); if (!f) return;
@@ -88,7 +87,7 @@ async function onNote({ uid, cid, d }: Got) {
   else if (d.k === 'busy' && call.step === 'calling') over(`${call.name} is in another call.`, -2);
   else if (d.k === 'sdp' && pc && d.sdp) {
     const p = pc, polite = !call.mine, clash = d.sdp.type === 'offer' && (making || p.signalingState !== 'stable'); ignore = !polite && clash; if (ignore) return;
-    try { await p.setRemoteDescription(d.sdp); if (pc !== p) return; if (!wire) fill(p); for (const x of early.splice(0)) await p.addIceCandidate(x).catch(() => { }); if (d.sdp.type === 'offer') { await p.setLocalDescription(); to({ k: 'sdp', sdp: p.localDescription }); } } catch (e) { (window as any).LOG.push('ERR ' + e); }
+    try { await p.setRemoteDescription(d.sdp); if (pc !== p) return; if (!wire) fill(p); for (const x of early.splice(0)) await p.addIceCandidate(x).catch(() => { }); if (d.sdp.type === 'offer') { await p.setLocalDescription(); to({ k: 'sdp', sdp: p.localDescription }); } } catch { /* the connection watch above ends a call that stays broken */ }
   } else if (d.k === 'ice' && pc && d.ice) { if (!pc.remoteDescription) early.push(d.ice); else pc.addIceCandidate(d.ice).catch(() => { }); }
 }
 onSignal(m => {
